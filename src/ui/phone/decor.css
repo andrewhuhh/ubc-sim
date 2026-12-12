@@ -16,6 +16,7 @@
 .ph-decor-list { display: flex; flex-direction: column; gap: var(--ui-s1); margin: 0; padding: 0; list-style: none; }
 .ph-decor-row { display: flex; align-items: center; gap: var(--ui-gap); padding: var(--ui-s1) var(--ui-s2) var(--ui-s1) var(--ui-s1); border-radius: var(--ui-r-lg); background: var(--ph-card); cursor: pointer; }
 .ph-decor-row:hover { background: var(--ui-raised); }
+.ph-decor-row[aria-disabled="true"], .ph-decor-row[aria-disabled="true"]:hover { opacity: 0.6; cursor: default; background: var(--ph-card); }
 .ph-decor-thumb { flex: none; width: calc(var(--ui-s7) + var(--ui-s2)); height: calc(var(--ui-s7) + var(--ui-s2)); border-radius: var(--ui-r); background: var(--ui-sunken); }
 .ph-decor-name { display: flex; flex: 1; flex-direction: column; gap: var(--ui-s0); min-width: 0; }
 .ph-decor-name b { overflow: hidden; color: var(--ph-ink); font-size: var(--ui-t-ml); font-weight: var(--ui-w-bold); text-overflow: ellipsis; white-space: nowrap; }

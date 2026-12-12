@@ -34,7 +34,7 @@ const ERR = {
   funds: 'Not enough on your meal plan', full: 'No room for it', locked: 'Rent a room first', gone: 'Someone else got it first', price: 'The price changed. Check it and buy again',
   failed: 'Couldn\'t reach the market. Try again', busy: 'The market is busy. Try again', queue_full: 'Still saving. Try again in a moment',
   day_cap: 'Over today\'s transfer limit', their_day_cap: 'Over the seller\'s transfer limit', verify: 'Verify your email to sell', too_new: 'New accounts can sell after a day',
-  owned: 'You own one already', pending: 'You can have ' + PRINTQ.pending + ' prints in review', cooldown: 'You can list prints again tomorrow', rejected: 'That image wasn\'t approved',
+  owned: 'You own one already', pending: 'You can have ' + PRINTQ.pending + ' prints in review', cooldown: 'You can list prints again tomorrow', rejected: 'That image wasn\'t approved', sold_out: 'Sold out',
   listed: 'That print is listed already', closet: 'Your closet is full', worn: 'Take it off first', hung: 'You have that print already', prints: 'The walls hold no more prints', closed: 'Not on sale yet', too_many: 'You can list ' + LISTINGS.open + ' at a time', rate_limited: 'Slow down a little', out: 'Pack it away first', not_listable: 'That can\'t be sold here', own: 'That\'s your listing',
 };
 /** A buy refused for room says which room: the home's decor for furniture and prints, else the backpack. */
@@ -66,6 +66,10 @@ const ago = (t) => {
 /** Why a print listing came back without selling. */
 const BACK = { stale: 'Not reviewed in time', revoked: 'Approval withdrawn', poster: 'Poster taken down', down: 'Poster taken down' };
 const art = (id) => API + POSTERS.path + '/' + id;
+/** A print's edition as text: what is left to buy, and a sold print's number in it. */
+const leftOf = (ed) => (ed.sold >= ed.of ? 'Sold out' : ed.of - ed.sold + ' left');
+const noOf = (no, ed) => 'No. ' + no + ' of ' + ed.of;
+const byOf = (r) => (r?.seller ? 'by ' + esc(r.seller.name || r.seller.code) : '');
 const STOCK = DECOR_PIECES.filter((p) => p.store === 'market');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
@@ -96,7 +100,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const bag = items().filter(listable).map((e) => ({ item: e, what: { u: e.u }, key: 'u:' + e.u }));
     const h = home(), deco = keyOpens() ? (h.decor || []).map((e, i) => [e, i]).filter(([e]) => e.s == null && DECOR_PIECE[e.id] && !DECOR_PIECE[e.id].print).map(([e, i]) => ({ item: { decor: e.id }, what: { decor: i }, key: 'd:' + i })) : [];
     const up = new Set((market?.mine || []).filter((r) => r.item.print && (r.state === 'open' || r.state === 'pending')).map((r) => r.item.print));
-    const prints = (posters || []).filter((p) => !up.has(p.id)).map((p) => ({ item: { print: p.id }, what: { print: p.id }, key: 'p:' + p.id }));
+    const prints = (posters || []).filter((p) => !up.has(p.id)).map((p) => ({ item: { print: p.id }, what: { print: p.id }, key: 'p:' + p.id, ed: Number.isInteger(p.sold) ? { sold: p.sold, of: p.of } : null }));
     const worn = new Set(Object.values(fit()).map((e) => e?.[4]));
     const clothes = clothesOn ? (economy().closet?.pieces || []).filter((x) => PIECE[x.id] && !x.lk && !pieceBound(PIECE[x.id]) && !worn.has(x.u))
       .map((x) => ({ item: { piece: x.id, ...(Number.isInteger(x.c) ? { c: x.c } : {}), s: x.s }, what: { piece: x.u }, key: 'k:' + x.u })) : [];
@@ -120,7 +124,10 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const n = it.decor ? owned(it.decor) : it.car && carOf(it.car) ? 1 : 0;
     return n ? '<span class="ph-decor-tag">Owned' + (n > 1 ? ' ×' + n : '') + '</span>' : '';
   };
-  const lineOf = (x) => '<span>' + (x.item.car || x.item.piece ? (filter === groupOf(x.item) ? '' : WORD[groupOf(x.item)] + ' · ') + factsOf(x.item) : WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '')) + '</span>';
+  /** A print's line: the artist on a listing, then what is left of its edition. */
+  const printLine = (x) => [WORD.print, byOf(x.row), x.row?.ed || x.ed ? leftOf(x.row?.ed || x.ed) : ''].filter(Boolean).join(' · ');
+  const soldOut = (x) => !!x.ed && x.ed.sold >= x.ed.of;
+  const lineOf = (x) => '<span>' + (x.item.print ? printLine(x) : x.item.car || x.item.piece ? (filter === groupOf(x.item) ? '' : WORD[groupOf(x.item)] + ' · ') + factsOf(x.item) : WORD[groupOf(x.item)] + (factsOf(x.item) && !x.item.decor ? ' · ' + factsOf(x.item) : '')) + '</span>';
   const noLease = () => (keyOpens() ? '' : '<p class="ph-decor-line">' + (home().unit ? 'Renew your lease to buy furniture' : 'Rent a room to buy furniture') + '</p>');
   const canBuy = (x) => (x.item.decor || x.item.print ? keyOpens() : x.car ? !carOf(x.car) : true);
 
@@ -136,7 +143,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const all = buyRows(), rows = all.filter((x) => filter === 'all' || groupOf(x.item) === filter), store = mixed();
     return '<div class="ph-decor">' + modes() + noLease() + filters(all)
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-open="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>'
-        + (x.store && store ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + lineOf(x) + (x.row ? '<span class="ph-mk-left">· ' + left(x.row.until) + '</span>' : '') + '</small></span>'
+        + (x.store && store ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + lineOf(x) + (x.row && !x.item.print ? '<span class="ph-mk-left">· ' + left(x.row.until) + '</span>' : '') + '</small></span>'
         + (x.car ? '<span class="ph-mk-ref">' + money(x.c) + '</span>' : armBtn('buy', x.key, money(x.c), 'Confirm · ' + money(x.c), 'ui-btn sm', canBuy(x))) + '</li>').join('') + '</ul>' : empty('Nothing here yet'))
       + '</div>';
   };
@@ -159,14 +166,15 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go')) + '</div>' + (mine ? '' : purse(x.c)) + '</div>';
   };
   const buyPage = (x) => x.car ? carPage(x) : '<div class="ph-decor ph-decor-page">' + (x.item.decor || x.item.print ? noLease() : '') + '<div class="ph-decor-hero">' + thumb(x.item, '', 576).replace('<canvas class=""', '<canvas').replace('data-set="decor"', 'data-set="decorBig"').replace('data-set="items"', 'data-set="itemsBig"').replace('data-piece=', 'data-big data-piece=') + '</div>'
-    + '<p class="ph-mk-facts">' + (x.store && mixed() ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + '<span>' + WORD[groupOf(x.item)] + ' · ' + factsOf(x.item) + '</span></p>'
-    + (x.row ? '<p class="ph-mk-facts"><span>' + (x.row.seller ? 'Sold by ' + esc(x.row.seller.name || x.row.seller.code) + ' · ' : '') + left(x.row.until) + '</span></p>' : '')
+    + '<p class="ph-mk-facts">' + (x.store && mixed() ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + '<span>' + (x.item.print ? [WORD.print, byOf(x.row)].filter(Boolean).join(' · ') : WORD[groupOf(x.item)] + ' · ' + factsOf(x.item)) + '</span></p>'
+    + (x.item.print ? (x.row?.ed ? '<p class="ph-mk-facts"><span>' + noOf(x.row.ed.sold + 1, x.row.ed) + ' · ' + leftOf(x.row.ed) + '</span></p>' : '')
+      : x.row ? '<p class="ph-mk-facts"><span>' + (x.row.seller ? 'Sold by ' + esc(x.row.seller.name || x.row.seller.code) + ' · ' : '') + left(x.row.until) + '</span></p>' : '')
     + '<div class="ph-decor-acts">' + armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Confirm · ' + money(x.c), 'ph-go', canBuy(x)) + '</div>' + (canBuy(x) ? purse(x.c) : '') + '</div>';
 
   const sellList = () => {
     const rows = sellRows();
     return '<div class="ph-decor">' + modes()
-      + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-sell="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span>'
+      + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row"' + (soldOut(x) ? ' aria-disabled="true"' : ' data-sell="' + esc(x.key) + '"') + '>' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span>'
         + (x.item.decor || x.item.print ? '' : '<span class="ph-mk-ref">' + (x.item.piece ? 'In Shop ' : 'Shops pay ') + money(marketBand(x.item)[0]) + '</span>') + '</li>').join('') + '</ul>' : empty('Nothing to sell'))
       + '</div>';
   };
@@ -193,9 +201,9 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       + (listed.length ? '<ul class="ph-decor-list">' + listed.map((r) => (r.state === 'open' || r.state === 'pending'
         ? row(r, armBtn('delist', r.id, 'Delist', 'Confirm', 'ui-btn sm'), '<span>' + WORD[groupOf(r.item)] + ' · ' + money(r.c) + '</span><span class="ph-mk-left">· ' + (r.state === 'pending' ? 'In review' : left(r.until)) + '</span>')
         : row(r, '<button type="button" class="ui-btn sm" data-claim="' + esc(r.id) + '">Claim</button>', '<span>' + (r.item.decor ? 'Needs a room to come back' : r.item.piece ? 'Needs closet room' : 'Needs backpack room') + '</span>'))).join('') + '</ul>' : empty('Nothing listed'))
-      + (done.length ? '<p class="ph-mk-head">Sold</p><ul class="ph-decor-list">' + done.map((r) => row(r, '<span class="ph-decor-tag out">+' + money(r.c - (r.fee || 0)) + '</span>', '<span>' + (r.buyer ? 'Sold to ' + esc(r.buyer) + ' · ' : 'Sold · ') + ago(r.sold) + '</span>')).join('') + '</ul>' : '')
+      + (done.length ? '<p class="ph-mk-head">Sold</p><ul class="ph-decor-list">' + done.map((r) => row(r, '<span class="ph-decor-tag out">+' + money(r.c - (r.fee || 0)) + '</span>', '<span>' + (r.item.print && r.no ? noOf(r.no, r.ed) + ' · ' : '') + (r.buyer ? 'Sold to ' + esc(r.buyer) + ' · ' : 'Sold · ') + ago(r.sold) + '</span>')).join('') + '</ul>' : '')
       + (back.length ? '<p class="ph-mk-head">Not listed</p><ul class="ph-decor-list">' + back.map((r) => row(r, '', '<span>' + (r.state === 'rejected' ? 'Not approved · ' + esc(PRINTQ.reasons[r.why] || '') : BACK[r.why]) + '</span>')).join('') + '</ul>' : '')
-      + (bought.length ? '<p class="ph-mk-head">Bought prints</p><ul class="ph-decor-list">' + bought.map((r) => row(r, '<button type="button" class="ui-btn sm ghost" data-report="' + esc(r.id) + '">Report</button>', '<span>' + (r.seller ? 'From ' + esc(r.seller.name || r.seller.code) + ' · ' : '') + ago(r.sold) + '</span>')).join('') + '</ul>' : '')
+      + (bought.length ? '<p class="ph-mk-head">Bought prints</p><ul class="ph-decor-list">' + bought.map((r) => row(r, '<button type="button" class="ui-btn sm ghost" data-report="' + esc(r.id) + '">Report</button>', '<span>' + [r.no ? noOf(r.no, r.ed) : '', byOf(r), ago(r.sold)].filter(Boolean).join(' · ') + '</span>')).join('') + '</ul>' : '')
       + '</div>';
   };
 

@@ -26,7 +26,7 @@ import { requireSession } from './session.js';
 import { requireRole, guard, audit, target } from './staff.js';
 import { linkedOf } from './courier.js';
 import { putEconomy, logAnomaly } from './save.js';
-import { load, room, deliver, payOut, itemOfRow, isConstraint, guard as moved } from './market.js';
+import { load, room, deliver, payOut, itemOfRow, isConstraint, guard as moved, EDITION_COLS } from './market.js';
 import { presence } from './social.js';
 
 const TRIES = 4, HOUR = 3600e3;
@@ -90,6 +90,10 @@ const ITEM_NOTE = {
 
 /** The two notes: neutral, the reason's category, what moved; no staff name or free text. */
 function notes(x, name) {
+  if (x.auto) return {
+    seller: ['Your sale of print No. ' + x.no + ' was refunded (' + MARKET_REV.auto[x.why] + ').', x.clawed ? money(x.clawed) + ' was taken back.' : ''].filter(Boolean).join(' '),
+    buyer: ['Refunded · Print No. ' + x.no + ' removed.', x.refund ? money(x.refund) + ' is back in your wallet.' : ''].filter(Boolean).join(' '),
+  };
   const why = MARKET_REV.reasons[x.why];
   const seller = ['A moderator reversed your sale of ' + name + ' (' + why + ').', x.clawed ? money(x.clawed) + ' was taken back.' : '', ITEM_NOTE.seller[x.item]];
   const buyer = ['A moderator reversed your purchase of ' + name + ' (' + why + ').', x.refund ? money(x.refund) + ' refunded.' : 'No refund.', ITEM_NOTE.buyer[x.item]];
@@ -101,8 +105,12 @@ const shown = (v) => v && { why: v.why, note: v.note || '', mode: v.mode, rule: 
 
 const reversalOf = (env, id) => env.DB.prepare('SELECT v.*, a.name AS by_name FROM market_reversals v LEFT JOIN accounts a ON a.id = v.actor WHERE v.listing_id = ?').bind(id).first();
 
-/** Plans and writes the reversal of sale r; resolves with the market_reversals row. Throws 409 item_gone, reversed. */
-async function undo(env, actor, r, { why, note, premium, linked }, now) {
+/**
+ * Plans and writes the reversal of sale r; resolves with the market_reversals row. Throws 409 item_gone, reversed.
+ * auto (refundPrints): the print's number `no` goes in the notes, a print the buyer threw away is refunded all the same,
+ * and a seller who is short still leaves an unlinked buyer refunded in full.
+ */
+async function undo(env, actor, r, { why, note, premium, linked, auto = false, no = 0 }, now) {
   const item = itemOfRow(r), name = itemName(item);
   for (let t = 0; t < TRIES; t++) {
     const cur = await env.DB.prepare('SELECT * FROM market_listings WHERE id = ?').bind(r.id).first();
@@ -115,7 +123,7 @@ async function undo(env, actor, r, { why, note, premium, linked }, now) {
     if (!sb || !ss) throw new HttpError(409, 'gone');
     let where = premium ? null : held(sb.s, r, item), relist = null;
     if (!premium && !where) relist = await relistOf(env, r, item);
-    if (!premium && !where && !relist) throw new HttpError(409, 'item_gone');
+    if (!premium && !where && !relist && !auto) throw new HttpError(409, 'item_gone');
     let buyerTouched = false, sellerTouched = false;
     if (where?.bag != null) sb.s.backpack.items.splice(where.bag, 1);
     if (where?.decor != null) sb.s.home.decor.splice(where.decor, 1);
@@ -133,7 +141,7 @@ async function undo(env, actor, r, { why, note, premium, linked }, now) {
     }
     const owed = premium ? r.c - r.ref : r.c - r.fee, back = premium ? r.c - r.ref : r.c;
     const clawed = Math.min(owed, Math.max(0, ss.s.wallet.cents)), short = owed - clawed;
-    const rule = why === MARKET_REV.burn ? 'burn' : short && (linked || !MARKET_REV.refund.includes(why)) ? 'recovered' : 'refund';
+    const rule = why === MARKET_REV.burn ? 'burn' : short && (linked || !(auto || MARKET_REV.refund.includes(why))) ? 'recovered' : 'refund';
     const due = rule === 'burn' ? 0 : rule === 'recovered' ? back - short : back;
     const refund = Math.max(0, Math.min(due, WALLET_MAX - sb.s.wallet.cents));
     if (clawed) {
@@ -144,10 +152,10 @@ async function undo(env, actor, r, { why, note, premium, linked }, now) {
       sb.s.wallet.cents += refund;
       buyerTouched = true;
     }
-    const x = { why, item: outcome, refund, clawed };
+    const x = { why, item: outcome, refund, clawed, auto, no };
     const told = notes(x, name);
     const row = {
-      listing_id: r.id, seller_id: r.seller_id, buyer_id: r.buyer_id, actor: actor.id, role: actor.role, why, note: note || null, mode: premium ? 'premium' : 'full', rule, item: outcome,
+      listing_id: r.id, seller_id: r.seller_id, buyer_id: r.buyer_id, actor: actor.id, role: actor.role, why, note: note || null, mode: auto ? 'auto' : premium ? 'premium' : 'full', rule, item: outcome,
       relist: relist?.id || null, refund, clawed, short, seller_note: told.seller, buyer_note: told.buyer, at: now,
     };
     const cols = Object.keys(row);
@@ -162,7 +170,7 @@ async function undo(env, actor, r, { why, note, premium, linked }, now) {
     );
     if (buyerTouched) batch.push(saveWrite(env, r.buyer_id, sb, now), moved(env, r.buyer_id, 'mkt:' + r.id + ':rb-buyer', refund, now));
     if (sellerTouched) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rb-seller', -clawed, now));
-    if (outcome === 'removed') batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
+    if (outcome === 'removed' && where) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
     try {
       await env.DB.batch(batch);
       return row;
@@ -181,6 +189,106 @@ async function ping(env, ids) {
   } catch (err) {
     console.error('market reverse tell', String(err));
   }
+}
+
+/**
+ * Refunds every sale of a print that staff took away for good: by { poster } when its poster was removed
+ * (server/posters.js), by { hash } when its image was revoked (server/printqueue.js). Each sale not yet reversed is
+ * reversed once (market_reversals mode auto, why removed, the actor who removed it): the buyer gets the price back and
+ * the print leaves their home, the seller gives back what the sale paid them, down to $0. A buyer who shares a device
+ * with a short seller gets back only what was recovered; any other shortfall is logged as a market_debt anomaly. Both
+ * are told by a market note. A sale staff had reversed for its premium only left its buyer the print and out the
+ * floor: that reversal is completed (settle). Never throws: resolves with { refunded, failed } so the removal stands either way.
+ */
+export async function refundPrints(env, actor, by, now = Date.now()) {
+  const out = { refunded: 0, failed: 0 };
+  let rows;
+  try {
+    rows = (await env.DB.prepare(
+      'SELECT m.*, ' + EDITION_COLS + " FROM market_listings m WHERE m.k = 'print' AND m.state IN ('sold', 'paid') AND m.buyer_id IS NOT NULL AND " + (by.poster ? 'm.item_id = ?' : 'm.hash = ?') +
+        ' AND NOT EXISTS (SELECT 1 FROM market_reversals v WHERE v.listing_id = m.id) ORDER BY m.sold_at ASC LIMIT 200',
+    ).bind(by.poster || by.hash).all()).results;
+  } catch (err) {
+    console.error('print refunds', String(err));
+    return out;
+  }
+  for (const r of rows) {
+    try {
+      if (r.state === 'sold' && (await payOut(env, r, now))) throw new Error('unpaid');
+      const linked = (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
+      const v = await undo(env, actor, r, { why: 'removed', linked, auto: true, no: r.ed_no }, now);
+      if (v.short && v.rule === 'refund') await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short: v.short, why: v.why } }, now);
+      await ping(env, [r.seller_id, r.buyer_id]);
+      out.refunded++;
+    } catch (err) {
+      console.error('print refund', r.id, String(err));
+      out.failed++;
+    }
+  }
+  try {
+    const { results } = await env.DB.prepare(
+      'SELECT m.*, ' + EDITION_COLS + " FROM market_listings m JOIN market_reversals v ON v.listing_id = m.id AND v.mode = 'premium' AND v.item = 'kept' AND v.rule != 'burn' WHERE m.k = 'print' AND " +
+        (by.poster ? 'm.item_id = ?' : 'm.hash = ?') + ' ORDER BY m.sold_at ASC LIMIT 200',
+    ).bind(by.poster || by.hash).all();
+    for (const r of results) {
+      try {
+        if (await settle(env, r, r.ed_no, now)) out.refunded++;
+      } catch (err) {
+        console.error('print refund', r.id, String(err));
+        out.failed++;
+      }
+    }
+  } catch (err) {
+    console.error('print refunds', String(err));
+  }
+  return out;
+}
+
+/**
+ * Completes the premium-only reversal of print sale r once its artwork is removed for good: the buyer, who kept the
+ * print, gets the rest of what they paid (the price less what that reversal refunded) and the print leaves their home;
+ * the seller gives back the rest of what the sale paid them, down to $0. A sale is reversed once, so this finishes its
+ * market_reversals row instead of adding one: item kept -> removed, the amounts added to refund and clawed, short set
+ * to what is still owed, fresh notes for both; who reversed it, why and when stay. The row's change guards the batch
+ * (market_moves 'mkt:<id>:rest'), so a retry or a second removal pays nothing. An alt reversal (rule burn) is never
+ * topped up; a buyer who shares a device with a short seller gets only what was recovered; any other shortfall is
+ * logged as a market_debt anomaly. True when it paid.
+ */
+async function settle(env, r, no, now) {
+  const item = itemOfRow(r);
+  for (let t = 0; t < TRIES; t++) {
+    const v = await env.DB.prepare("SELECT * FROM market_reversals WHERE listing_id = ? AND mode = 'premium' AND item = 'kept' AND rule != 'burn'").bind(r.id).first();
+    if (!v) return false;
+    const [sb, ss] = await Promise.all([load(env, r.buyer_id), load(env, r.seller_id)]);
+    if (!sb || !ss) throw new HttpError(409, 'gone');
+    const where = held(sb.s, r, item);
+    if (where) sb.s.home.decor.splice(where.decor, 1);
+    const owed = Math.max(0, r.c - r.fee - v.clawed), back = Math.max(0, r.c - v.refund);
+    const clawed = Math.min(owed, Math.max(0, ss.s.wallet.cents)), short = owed - clawed;
+    const linked = short > 0 && (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
+    const refund = Math.max(0, Math.min(linked ? back - short : back, WALLET_MAX - sb.s.wallet.cents));
+    ss.s.wallet.cents -= clawed;
+    sb.s.wallet.cents += refund;
+    const told = notes({ why: 'removed', refund, clawed, auto: true, no }, itemName(item));
+    const batch = [
+      env.DB.prepare("UPDATE market_reversals SET item = 'removed', refund = refund + ?, clawed = clawed + ?, short = ?, rule = ?, seller_note = ?, buyer_note = ?, seller_told = NULL, buyer_told = NULL WHERE listing_id = ? AND mode = 'premium' AND item = 'kept'")
+        .bind(refund, clawed, short, linked ? 'recovered' : 'refund', told.seller, told.buyer, r.id),
+      moved(env, r.buyer_id, 'mkt:' + r.id + ':rest', refund, now),
+    ];
+    if (where || refund) batch.push(saveWrite(env, r.buyer_id, sb, now), moved(env, r.buyer_id, 'mkt:' + r.id + ':rest-buyer', refund, now));
+    if (clawed) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rest-seller', -clawed, now));
+    if (where) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
+    try {
+      await env.DB.batch(batch);
+    } catch (e) {
+      if (!isConstraint(e)) throw e;
+      continue;
+    }
+    if (short && !linked) await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short, why: 'removed' } }, now);
+    await ping(env, [r.seller_id, r.buyer_id]);
+    return true;
+  }
+  throw new HttpError(503, 'busy');
 }
 
 /**
@@ -211,7 +319,7 @@ export async function adminReverse(request, env, now = Date.now()) {
     const mine = await linkedOf(env, actor.id, now);
     if (mine.includes(seller.id) || mine.includes(buyer.id)) throw new HttpError(403, 'linked');
     const cap = MARKET_REV.hour[actor.role];
-    if (cap != null && (await env.DB.prepare('SELECT COUNT(*) AS n FROM market_reversals WHERE actor = ? AND at > ?').bind(actor.id, now - HOUR).first('n')) >= cap) throw new HttpError(429, 'cap');
+    if (cap != null && (await env.DB.prepare('SELECT COUNT(*) AS n FROM market_reversals WHERE actor = ? AND at > ? AND mode != ?').bind(actor.id, now - HOUR, 'auto').first('n')) >= cap) throw new HttpError(429, 'cap');
   }
   if (r.state === 'sold' && (await payOut(env, r, now))) throw new HttpError(503, 'busy');
   const linked = (await linkedOf(env, buyer.id, now)).includes(seller.id);

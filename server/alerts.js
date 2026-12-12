@@ -163,7 +163,7 @@ function auditDetail(action, d) {
   if (action === 'confirm') return ['permanent'];
   if (action === 'market_reverse') return reversed(d);
   if (action.startsWith('photo_')) return [d.why ? safe(NEWSPHOTO.reasons[d.why] || d.why) : '', d.note ? '"' + safe(d.note) + '"' : '', d.asked ? 'the player withdrew it' : ''];
-  if (action.startsWith('print_')) return [d.c ? usd(d.c) : '', d.why ? safe(PRINTQ.reasons[d.why] || d.why) : '', d.sold ? d.sold + ' sold' : ''];
+  if (action.startsWith('print_')) return [d.c ? usd(d.c) : '', d.why ? safe(PRINTQ.reasons[d.why] || d.why) : '', d.sold ? d.sold + ' sold' : '', d.refunded ? d.refunded + ' refunded' : ''];
   const text = detailText(d);
   return [text];
 }
@@ -173,7 +173,7 @@ const RULE = { refund: 'buyer refunded in full', recovered: 'buyer refunded what
 const MOVED = { back: 'item back to seller', waiting: 'item waiting for seller', destroyed: 'item destroyed', removed: 'print taken down', kept: 'item kept' };
 /** A market reversal (server/marketreverse.js): the buyer, the item and price, the reason, the rule and what moved. */
 function reversed(d) {
-  return ['→ ' + who(d.buyer || {}), safe(d.item), usd(d.c || 0), safe(MARKET_REV.reasons[d.why] || d.why) + (d.mode === 'premium' ? ', premium only' : ''), safe(RULE[d.rule] || d.rule), safe(MOVED[d.moved] || d.moved),
+  return ['→ ' + who(d.buyer || {}), safe(d.item), usd(d.c || 0), safe(MARKET_REV.reasons[d.why] || MARKET_REV.auto[d.why] || d.why) + (d.mode === 'premium' ? ', premium only' : ''), safe(RULE[d.rule] || d.rule), safe(MOVED[d.moved] || d.moved),
     'refund ' + usd(d.refund || 0) + ', clawed ' + usd(d.clawed || 0) + (d.short ? ', short ' + usd(d.short) : '')];
 }
 

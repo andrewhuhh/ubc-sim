@@ -19,7 +19,8 @@ import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
 import { addEmitter } from '../../render/emitters.js';
 import { unitRoom, POSTERS } from '../../net/protocol.js';
-import { posterImage } from '../../net/posters.js';
+import { printImage } from '../../net/posters.js';
+import { drawPrint } from '../posters/printface.js';
 import { account } from '../../net/account.js';
 import { stat, stats } from '../../core/stats.js';
 import { outline } from '../../render/highlight.js';
@@ -548,7 +549,8 @@ export class Units {
 
   /**
    * The faces of the prints out in room b: each draws its poster's image (GET /api/posters/:id, served only while the poster
-   * is live, so a print that moderation hides or removes stays a blank frame). A room shows at most PRINT.out, each a
+   * is live, so a print that moderation hides or removes stays a blank frame); one bought on the Marketplace is matted,
+   * signed and numbered (posters/printface.js). A room shows at most PRINT.out, each a
    * POSTERS.w x POSTERS.h RGBA texture with mipmaps, about 1 MB of GPU memory.
    */
   hangPrints(b, prints) {
@@ -557,10 +559,11 @@ export class Units {
       const k = e.k || 1, c = [1, 0, -1, 0][e.r], n = [0, 1, 0, -1][e.r], out = 0.006 * k, y0 = e.y ?? PRINT_PIECE.y;
       const face = { mesh: null, dead: false };
       b.prints.push(face);
-      posterImage(e.poster, e.m).then((img) => {
+      printImage(e.poster, e.m).then((got) => {
+        const img = got?.img;
         if (face.dead || !img) return img?.close?.();
-        const cv = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
-        cv.getContext('2d').drawImage(img, 0, 0);
+        const cv = document.createElement('canvas');
+        drawPrint(cv, img, got);
         img.close?.();
         const tex = new THREE.CanvasTexture(cv);
         tex.colorSpace = THREE.SRGBColorSpace;
