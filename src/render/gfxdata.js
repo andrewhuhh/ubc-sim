@@ -48,7 +48,7 @@ export const GFX_MIN_TEXT = 4;
  */
 export const GFX = {
   'ubc-wordmark': { cell: 0, on: 'chest', size: [0.26, 0.26], ops: [text('UBC', 40, 7)] },
-  'arch-wordmark': { cell: 1, on: 'chest', size: [0.26, 0.26], ops: [text('UBC', 24, 7, { arch: 16 }), ...[-3, -2, -1, 0, 1, 2, 3].map((i) => rect(60 + i * 16 - 8, 92 + Math.round(16 * (i / 3.5) ** 2), 17, 7))] },
+  'arch-wordmark': { cell: 1, on: 'chest', size: [0.26, 0.26], ops: [text('UBC', 34, 7, { arch: 16 })] },
   faculty: { cell: 0, on: 'chest', size: [0.26, 0.26] },
   'faculty-arts': { cell: 2, on: 'chest', size: [0.26, 0.26], ops: faculty('ARTS') },
   'faculty-science': { cell: 3, on: 'chest', size: [0.26, 0.26], ops: faculty('SCI') },
