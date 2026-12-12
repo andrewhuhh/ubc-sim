@@ -70,9 +70,9 @@ export async function awards(env, ev) {
   ];
 }
 
-/** One Discord line on the winners: up to `max` species leaders, heaviest first. */
+/** One Discord line per leading species, heaviest first, up to `max`: the species and the weight, never a player (the events channel is public). */
 export async function summary(env, ev, max = 8) {
-  const { results } = await env.DB.prepare(`SELECT species, account_id, kg, name FROM (SELECT b.species, b.account_id, b.kg, a.name, ROW_NUMBER() OVER (PARTITION BY b.species ORDER BY b.kg DESC, b.at ASC) AS r
-    FROM derby_best b LEFT JOIN accounts a ON a.id = b.account_id WHERE b.event_id = ?) WHERE r = 1 ORDER BY kg DESC LIMIT ?`).bind(ev.id, max).all();
-  return results.map((r) => (FISH[r.species]?.name || r.species) + ': ' + (r.name || generatedName(r.account_id)) + ' · ' + r.kg + ' kg');
+  const { results } = await env.DB.prepare(`SELECT species, kg FROM (SELECT b.species, b.kg, ROW_NUMBER() OVER (PARTITION BY b.species ORDER BY b.kg DESC, b.at ASC) AS r
+    FROM derby_best b WHERE b.event_id = ?) WHERE r = 1 ORDER BY kg DESC LIMIT ?`).bind(ev.id, max).all();
+  return results.map((r) => (FISH[r.species]?.name || r.species) + ': ' + r.kg + ' kg');
 }
