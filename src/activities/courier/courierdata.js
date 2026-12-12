@@ -22,7 +22,7 @@ export const PICKUPS = [
 
 /** Where orders go: residence doors and landmarks. */
 export const DROPOFFS = [
-  { id: 'totem', name: 'Totem Park', at: [-640, 206.2], hand: [-640, 206.2, 0] },
+  { id: 'totem', name: 'Totem Park', at: [-640, 208.2], hand: [-640, 208.2, 0] },
   { id: 'vanier', name: 'Place Vanier', at: [-990, -386.8], hand: [-990, -386.8, 0] },
   { id: 'orchard', name: 'Orchard Commons', at: [-468.2, 48.7], hand: [-468.2, 48.7, -157] },
   { id: 'gage', name: 'Walter Gage', at: [-395.3, -1018.1], hand: [-395.3, -1018.1, 0] },

@@ -1,5 +1,6 @@
 import { pointInRing } from './physics.js';
 import { isClear } from './clear.js';
+import { surveyed } from './survey.js';
 import { SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
 
 // The forest filler (AGA-458): where the canopy height map shows forest the planted trees leave open, in the zones of
@@ -63,7 +64,7 @@ export function planFill(data) {
   for (const t of data.trees) add(t, crownRadius(t));
   for (const zone of zones) {
     decodePoints(zone.trees, x0, z0, (x, z, v) => {
-      if (near(x, z, TAKEN, (t) => Math.hypot(t[0] - x, t[1] - z) < TAKEN) || !isClear(x, z, CLEAR)) return;
+      if (surveyed(data, x, z) || near(x, z, TAKEN, (t) => Math.hypot(t[0] - x, t[1] - z) < TAKEN) || !isClear(x, z, CLEAR)) return;
       const h = v / 5, sp = species(zone.kind, h, x, z), S = SPECIES[sp];
       const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / S.H)) * 100) / 100, S.conifer ? 1 : 0, sp];
       trees.push(t);
