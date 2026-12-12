@@ -3,7 +3,8 @@
 // PIECE and keeps them out of the box POOLS. A piece's band, cat, src and retired belong to Gameplay; base, pattern,
 // gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'held' is in the catalog
 // and priced but sold and dropped by nothing; 'quest' is granted by the server only. ways[i] is a colourway
-// [name, c1, c2, gfx?] picked by a fit entry's variant index. gfx names a graphic the builders do not draw yet.
+// [name, c1, c2, gfx?] picked by a fit entry's variant index. gfx names a graphic in render/gfxdata.js GFX; a key with no
+// entry there draws nothing (the varsity's letter is part of its model).
 const NAVY = '#002145', GOLD = '#f2a900', WHITE = '#f4f2ec', HEATHER = '#9aa3ad', BLACK = '#1d1d1f', FOREST = '#2f5d3a', RED = '#a6192e';
 
 /** Collections by id, in the order they shipped. */
