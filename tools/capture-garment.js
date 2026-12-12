@@ -2,7 +2,8 @@
 // A row per piece (a catalog id such as campus.varsity, a cast costume such as cast.bird, or a draft base not in the
 // catalog yet as dev:<slot>.<base>[.<c1>.<c2>[.<gfx>[.<pattern>]]], colours as six hex digits): front, three-quarter,
 // side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
-// A head piece is framed on the head, shoes on the feet, an outfit on the whole body; @head after an id frames the head instead.
+// A head piece is framed on the head, shoes on the feet, an outfit on the whole body; @head or @body after an id frames
+// the head or the whole body instead, and !<piece id>[~<colourway>] after a row wears another piece with it.
 // stats: triangles and buffer KB each piece adds over the same avatar without it.
 import * as THREE from 'three';
 import { Avatar } from '../src/player/avatar.js';
@@ -15,15 +16,17 @@ const bytes = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).redu
 const tris = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
 
 export async function garmentShot(spec, SIZE, stage) {
-  const rows = String(spec).split(',').map((s) => {
-    const [, id, way, head] = s.match(/^([^~@]+)(?:~(\d+))?(@head)?$/);
+  const rows = String(spec).split(',').map((all) => {
+    const [s, ...more] = all.split('!');
+    const [, id, way, at] = s.match(/^([^~@]+)(?:~(\d+))?(@head|@body)?$/), head = at === '@head';
+    const also = more.map((m) => m.split('~')).filter(([i]) => PIECE[i]).map(([i, c]) => [PIECE[i].slot, [i, c == null ? null : +c, 0, 0]]);
     if (id.startsWith('dev:')) {
       const [slot, base, c1 = '8d939c', c2 = '22304a', gfx = null, pattern = 'solid'] = id.slice(4).split('.');
-      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2], ...(base === 'slipdress' ? { fills: ['bottom'] } : {}) };
+      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2] };
     }
     const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
-    return { id, p, c: way == null ? null : +way, head: !!head || p.slot === 'head' };
+    return { id: all, p, c: way == null ? null : +way, head: !!head || p.slot === 'head', body: at === '@body', also };
   });
   const w = SIZE, h = Math.round(SIZE * 1.25), cols = VIEWS.length * 2, label = Math.round(SIZE * 0.14);
   const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: (h + label) * rows.length, className: 'shot wide' });
@@ -36,11 +39,11 @@ export async function garmentShot(spec, SIZE, stage) {
   scene.add(rig.group);
   const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 50), tile = Object.assign(document.createElement('canvas'), { width: w, height: h }), stats = {};
   for (const [r, row] of rows.entries()) {
-    const { p, c } = row, cast = !!CAST[p.id], whole = p.slot === 'outfit';
+    const { p, c } = row, cast = !!CAST[p.id], whole = p.slot === 'outfit' || row.body;
     for (const [b, build] of ['broad', 'slim'].entries()) {
       const base = { ...DEFAULT_LOOK, name: 'Me', build, hair: cast ? 'none' : row.head ? 'buzz' : b ? 'long' : 'short', bag: 'none', top: 'tee', topColor: '#8d939c', pantsColor: '#3b4252' };
-      const bare = new Avatar(base), av = new Avatar({ ...base, fit: { [p.slot]: [p.id, c, 0, 0] } });
-      stats[row.id + (c == null ? '' : '~' + c)] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
+      const bare = new Avatar(base), av = new Avatar({ ...base, fit: { ...Object.fromEntries(row.also), [p.slot]: [p.id, c, 0, 0] } });
+      stats[row.id] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
       scene.add(av.root);
@@ -55,10 +58,10 @@ export async function garmentShot(spec, SIZE, stage) {
       }
       scene.remove(av.root);
     }
-    const st = stats[row.id + (c == null ? '' : '~' + c)];
+    const st = stats[row.id];
     g.fillStyle = '#1c1c1e';
     g.font = '700 ' + Math.round(label * 0.5) + 'px sans-serif';
-    g.fillText(p.name + (p.ways?.[c] ? ' · ' + p.ways[c][0] : '') + '   ' + (st.tris >= 0 ? '+' : '') + st.tris + ' tris  ' + st.kb + ' KB', w * 0.06, r * (h + label) + h + label * 0.62);
+    g.fillText(p.name + (p.ways?.[c] ? ' · ' + p.ways[c][0] : '') + row.also.map(([, e]) => ' + ' + PIECE[e[0]].name).join('') + '   ' + (st.tris >= 0 ? '+' : '') + st.tris + ' tris  ' + st.kb + ' KB', w * 0.06, r * (h + label) + h + label * 0.62);
   }
   return stats;
 }

@@ -15,12 +15,14 @@ export const BASES = {
   tee: ['top', 'Tee'], longsleeve: ['top', 'Longsleeve'], tank: ['top', 'Tank'], polo: ['top', 'Polo'], crewneck: ['top', 'Crewneck'],
   hoodie: ['top', 'Hoodie'], zip: ['top', 'Zip Jacket'], flannel: ['top', 'Flannel'], windbreaker: ['top', 'Windbreaker'], vest: ['top', 'Puffer Vest'],
   varsity: ['top', 'Varsity Jacket'], halfzip: ['top', 'Half-zip'], gown: ['top', 'Gown'],
+  babytee: ['top', 'Baby Tee'], boxytee: ['top', 'Boxy Tee'], squareneck: ['top', 'Square-neck Top'], sweatervest: ['top', 'Sweater Vest'], cardigan: ['top', 'Cardigan'], puffercrop: ['top', 'Cropped Puffer'], trench: ['top', 'Trench'], slipdress: ['top', 'Slip Dress'],
   jeans: ['bottom', 'Jeans'], chinos: ['bottom', 'Chinos'], shorts: ['bottom', 'Shorts'], joggers: ['bottom', 'Joggers'], cargo: ['bottom', 'Cargos'], skirt: ['bottom', 'Skirt'], overalls: ['bottom', 'Overalls'],
-  sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'],
+  pleatskirt: ['bottom', 'Pleated Skirt'], wideleg: ['bottom', 'Wide-leg Jeans'], flares: ['bottom', 'Flares'], parachute: ['bottom', 'Parachute Pants'],
+  sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'], platforms: ['shoes', 'Platform Sneakers'], maryjanes: ['shoes', 'Mary Janes'], loafers: ['shoes', 'Loafers'], kneeboots: ['shoes', 'Knee Boots'],
   cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'], pompom: ['head', 'Pompom Beanie'],
   roundglasses: ['eyes', 'Round Glasses'], squareglasses: ['eyes', 'Square Glasses'], sunglasses: ['eyes', 'Sunglasses'], goggles: ['eyes', 'Goggles'],
-  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'],
-  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'], hcscarf: ['acc', 'Striped Scarf'],
+  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'], baguette: ['bag', 'Baguette Bag'],
+  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'], hcscarf: ['acc', 'Striped Scarf'], hoopchain: ['acc', 'Hoops & Chain'],
 };
 
 /** Patterns the wear shader draws (index = its id there), with the word they add to a name. */

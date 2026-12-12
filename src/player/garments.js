@@ -110,7 +110,7 @@ export function resolveFit(fit) {
     if (out[slot]) continue;
     const [p, c, w, s] = entry(fit[slot]), way = p?.ways?.[c];
     if (p?.slot !== slot) continue;
-    out[slot] = style(slot, p.base, p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
+    out[slot] = style(slot, p.base, way?.[4] || p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
     for (const f of p.fills || []) if (SLOTS.includes(f) && !out.covers.includes(f)) out.covers.push(f);
   }
   for (const f of out.covers) delete out[f];
