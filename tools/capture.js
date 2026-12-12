@@ -5393,6 +5393,7 @@ try {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     stats = await UI[q.get('ui')](q.get('arg'));
   } else if (q.get('model')?.startsWith('koerner:')) stats = await (await import('./capture-koerner.js')).koernerShot(q.get('model').slice(8), SIZE, stage);
+  else if (q.get('model')?.startsWith('gateway:')) stats = await (await import('./capture-gateway.js')).gatewayShot(q.get('model').slice(8), SIZE, stage);
   else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
@@ -5425,6 +5426,7 @@ try {
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
+  else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
