@@ -85,7 +85,7 @@ export class Quests {
     this.set(r.step);
     const next = r.step < Q.steps.length ? Q.steps[r.step].say : Q.done;
     if (by) by[0].say(by[1], next);
-    if (r.done) this.ctx.toast('Homecoming complete · Scarf and badge earned', 5000, 'good');
+    if (r.done) this.ctx.toast('Homecoming complete · Scarf added to your Closet', 5000, 'good');
     else if (r.passed != null) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
   }
 
