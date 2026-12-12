@@ -8,7 +8,8 @@
 // - pieceModel(piece, { c, w, s }) returns one piece as a standalone, centred THREE.Object3D for display.
 // - main.js tryOn(entry) / endTryOn(keep) wear a resolved fit entry on the local avatar for a while.
 import * as THREE from 'three';
-import { PIECE, PATTERNS, SLOTS } from './cosmeticdata.js';
+import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
+import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
 
 export const BONE_GROUP = [0, 0, 0, 0, 1, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 3, 3, 3, 3];
@@ -89,7 +90,7 @@ export function resolveFit(fit) {
   const out = { extra: [], outfit: null };
   if (!fit || typeof fit !== 'object') return out;
   const entry = (e) => (Array.isArray(e) ? [PIECE[e[0]], Number.isInteger(e[1]) ? e[1] : null, num(e[2], 0, 1, 0), Math.round(num(e[3], 0, 999, 0))] : [null]);
-  const [lp, lc, lw, ls] = entry(fit.outfit);
+  const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
   if (lp?.slot === 'outfit') {
     out.outfit = lp;
     const prism = lp.chroma && lc === lp.chroma.length - 1 ? 'prism' : null;
@@ -103,8 +104,8 @@ export function resolveFit(fit) {
   }
   for (const slot of SLOTS) {
     if (out[slot]) continue;
-    const [p, , w, s] = entry(fit[slot]);
-    if (p?.slot === slot) out[slot] = style(slot, p.base, p.pattern, p.c[0], p.c[1], p.trim, p.fx, w, s);
+    const [p, c, w, s] = entry(fit[slot]), way = p?.ways?.[c];
+    if (p?.slot === slot) out[slot] = style(slot, p.base, p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s);
   }
   return out;
 }
@@ -566,6 +567,10 @@ const EXTRAS = {
   },
 };
 
+Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS);
+Object.assign(HEADS, MERCH_HEADS);
+Object.assign(ACCS, HOMECOMING_ACCS);
+Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
 const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS, acc: ACCS };
 
 /** Draws one slot's piece (and its trims) into list. */
