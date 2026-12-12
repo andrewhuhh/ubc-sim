@@ -91,7 +91,7 @@ const FRAG = [
   '  else if ( id < 22.5 ) {',
   '    cf = fract( vec2( u + v, u - v ) * 0.55 );',
   '    d = max( step( cf.x, 0.1 ), step( cf.y, 0.1 ) );',
-  '    return mix( c1, mix( c1 * 0.78, c1 + vec3( 0.07 ), 1.0 - smoothstep( 0.03, 0.12, dot( c1, vec3( 0.3333 ) ) ) ), d ) * ( 0.9 + 0.1 * sin( cf.x * 3.1416 ) * sin( cf.y * 3.1416 ) );',
+  '    return mix( c1, mix( c1 * 0.78, c1 + vec3( 0.03 ), 1.0 - smoothstep( 0.03, 0.12, dot( c1, vec3( 0.3333 ) ) ) ), d ) * ( 0.9 + 0.1 * sin( cf.x * 3.1416 ) * sin( cf.y * 3.1416 ) );',
   '  }',
   '  else if ( id < 23.5 ) return c1 * 0.85 + vec3( 0.55 ) * pow( abs( sin( u * 0.45 + v * 0.3 ) ), 16.0 );',
   '  else if ( id < 24.5 ) {',
