@@ -8,7 +8,7 @@ export const BUNDLES = [
   { id: 'library', name: 'Koerner Night', pieces: [['campus.faculty-hoodie', 0], ['campus.sweatpants', 2], ['campus.koerner-tote', 0]] },
   { id: 'y2k', name: 'Y2K Errand', pieces: [['street.leopard-babytee', 0], ['street.lowrise-flares', 0], ['street.platform-sneakers', 0], ['street.baguette-bag', 0]] },
   { id: 'library-girl', name: 'Library Girl', pieces: [['street.cable-cardigan', 0], ['street.tennis-skirt', 2], ['street.mary-janes', 0], ['street.hoops-chain', 0]] },
-  { id: 'downtown', name: 'Downtown', pieces: [['street.belted-trench', 1], ['street.boxy-tee', 1], ['street.wideleg-jeans', 2], ['street.chunky-loafers', 0]] },
+  { id: 'downtown', name: 'Downtown', pieces: [['street.belted-trench', 1], ['street.wideleg-jeans', 2], ['street.chunky-loafers', 0], ['street.baguette-bag', 1]] },
 ];
 
 export const BUNDLE = Object.fromEntries(BUNDLES.map((b) => [b.id, b]));
