@@ -38,14 +38,14 @@ function roadGraph(roads) {
       const a = node(p[i], p[i + 1]), b = node(p[i + 2], p[i + 3]);
       if (a === b) continue;
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.sqrt(dx * dx + dz * dz);
-      const s = { a, b, len, ux: dx / len, uz: dz / len, mx: p[i] + dx / 2, mz: p[i + 1] + dz / 2, w: r.w, n: r.n || '', ri, one: r.o || (ring ? (area > 0 ? -1 : 1) : 0), osm: !!r.o, lanes: r.l || 0, limit: r.v ? r.v / 3.6 : 0, ring };
+      const s = { a, b, len, ux: dx / len, uz: dz / len, mx: p[i] + dx / 2, mz: p[i + 1] + dz / 2, w: r.w, cw: r.cw || r.w, n: r.n || '', ri, one: r.o || (ring ? (area > 0 ? -1 : 1) : 0), osm: !!r.o, lanes: r.l || 0, limit: r.v ? r.v / 3.6 : 0, ring };
       segs.push(s);
       nodes[a].adj.push(s);
       nodes[b].adj.push(s);
     }
   });
   const byName = new Map();
-  for (const s of segs) if (s.n && !s.ring && s.w >= 9) (byName.get(s.n) || byName.set(s.n, []).get(s.n)).push(s);
+  for (const s of segs) if (s.n && !s.ring && s.cw >= 9) (byName.get(s.n) || byName.set(s.n, []).get(s.n)).push(s);
   for (const list of byName.values()) {
     for (const s of list) {
       for (const o of list) {
@@ -63,7 +63,7 @@ function roadGraph(roads) {
   return { nodes, segs };
 }
 
-const cost = (s, dir) => s.len * (s.one && s.one !== dir ? (s.osm ? 60 : 8) : 1) * (s.w < 6 ? 3 : 1);
+const cost = (s, dir) => s.len * (s.one && s.one !== dir ? (s.osm ? 60 : 8) : 1) * (s.cw < 6 ? 3 : 1);
 
 /** Offset of the lane a vehicle keeps right of a segment's centre line: the right lane of a one-way, else the inner lane of its half. */
 function laneOffset(s) {
@@ -79,7 +79,7 @@ function goal(G, [x, z], r = 0) {
   let best = -1, bd = Infinity;
   const near = new Set();
   G.nodes.forEach((n, i) => {
-    if (!n.adj.some((s) => s.w >= 6)) return;
+    if (!n.adj.some((s) => s.cw >= 6)) return;
     const d = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
     if (d < bd) { bd = d; best = i; }
     if (d < r * r) near.add(i);

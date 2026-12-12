@@ -155,7 +155,7 @@ import { FightNudge, zoneSnap } from './activities/ballfight/fightnudge.js';
 import { Notices, joinNote, waveNote, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
-import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
+import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN, SHOP_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
@@ -168,6 +168,7 @@ import { Rapture } from './activities/residences/rapture.js';
 import { Decor } from './activities/residences/decor.js';
 import { Painter } from './activities/residences/painting.js';
 import { decorApp } from './ui/phone/decor.js';
+import { shopApp } from './ui/phone/shop.js';
 import { marketApp } from './ui/phone/market.js';
 import { Market } from './net/market.js';
 import { UNIT } from './activities/residences/homedata.js';
@@ -209,7 +210,8 @@ import { settingsApp } from './ui/phone/settings.js';
 import { SaveNudge } from './ui/phone/savenudge.js';
 import { whoAsk } from './ui/phone/whoask.js';
 import { Tips } from './ui/tips.js';
-import { loadEvents } from './net/events.js';
+import { loadEvents, onEvents, refreshEvents } from './net/events.js';
+import { eventShouts } from './activities/events/shouts.js';
 import { POSTERS } from './activities/events/eventdata.js';
 import { DerbyProps } from './activities/events/derbyprops.js';
 import { derbyApp, greetDerby } from './ui/phone/derby.js';
@@ -644,6 +646,7 @@ fight.attachNet(net, mp.players);
 const inviteLanding = new InviteLanding({ room: () => net.room, at: () => [P.pos.x, P.pos.z], toast, land: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; } });
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer, onUi: (on) => cinematic.changed(on) });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden, hub: hubs.zone }) });
+social.listen('events', refreshEvents);
 const roster = roomList(net);
 const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
@@ -766,6 +769,8 @@ function start(onboarded = false) {
   saveProfile(avatar.look);
   if (phone.screen === 'onboard') phone.saveStarterIdentity();
   net.setPlaying(true);
+  onEvents(eventShouts(mp.chat, notices));
+  refreshEvents();
   touch?.fullscreen();
   held.close();
   if (phone.screen === 'onboard') phone.lockscreen();
@@ -1433,6 +1438,7 @@ parcels = new Parcels({
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, 0, got.s, got.u]),
   endTryOn,
+  shop: SHOP_OPEN || devQuery.has('shop') ? () => openPhone('shop', false, 'boxes') : null,
 });
 held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
@@ -1606,8 +1612,10 @@ phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
 if (decorPhone) phone.addApp(decorPhone);
-const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); } }) : null;
+const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); }, clothesOn: SHOP_OPEN || devQuery.has('shop'), fit: () => avatar.look.fit || {} }) : null;
 if (marketPhone) phone.addApp(marketPhone);
+const shopPhone = SHOP_OPEN || devQuery.has('shop') ? shopApp({ toast, sound, tryOn: (list) => tryOn(...list), endTryOn, selfie: (f) => { selfie = f; } }) : null;
+if (shopPhone) phone.addApp(shopPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
@@ -1961,12 +1969,12 @@ function updateLook(patch) {
 }
 
 /**
- * Try-on hook for Parcels: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
+ * Try-on hook for Parcels and the Shop: wears resolved fit entries [id, c, w, s, u] on the local avatar, seen by peers too,
  * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
  */
-function tryOn(entry) {
+function tryOn(...entries) {
   trying ??= avatar.look;
-  avatar.setLook({ ...trying, fit: wearPiece(trying.fit, entry) });
+  avatar.setLook({ ...trying, fit: entries.reduce(wearPiece, trying.fit) });
   mp.setLook(avatar.look);
 }
 function endTryOn(keep = false) {
@@ -2026,7 +2034,7 @@ watchLongFrames({
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...quests.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
-const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
+const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).then(() => shopPhone?.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
 const warming = Promise.all([

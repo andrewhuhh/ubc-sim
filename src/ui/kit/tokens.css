@@ -29,6 +29,7 @@
   Apps         --ui-app-<id>: each phone app's tile colour, white glyph (4:1 or better) unless --ui-app-<id>-ink is set
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
   Badges       --ui-contributor fill and --ui-on-contributor ink: the Contributor badge (ui/badges.js), in every scope
+  Wish         --ui-wish: the Shop's wishlist heart (ui/phone/shop.js), a mark only, never text
   Health       --ui-hp-hi, -mid, -lo (a fight's health pips at full, one hit down, one pip left), --ui-hp-regen (a pip coming back)
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus, --ui-ring-w wide)
   Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
@@ -159,6 +160,7 @@
   --ui-newcomer-mark: 2px;
   --ui-party: #d4a8ff;
   --ui-contributor: #6a3fc9;
+  --ui-wish: #d64f86;
   --ui-on-contributor: var(--ui-white);
   --ui-paper: #fbf7ee;
   --ui-paper-2: #f4ead2;
@@ -219,6 +221,7 @@
   --ui-app-transcript: #002145;
   --ui-app-decor: #87573a;
   --ui-app-market: #1f6f8b;
+  --ui-app-shop: #b0306a;
   --ui-app-mod: #56657f;
   --ui-app-flip: var(--ui-gold);
   --ui-app-flip-ink: var(--ui-on-gold);

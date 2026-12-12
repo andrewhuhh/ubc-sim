@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   # The required check is `verify` (main's ruleset, tools/promote-pr.mjs): it passes when every job below it did. The
-  # checks, the API tests and each unlock-check walk (a tier, as a player or as staff) run side by side on runners of
+  # checks, the API tests and each unlock-check walk (a tier, as a player, as staff or with no hubs cap) run side by side on runners of
   # their own, so the gate takes as long as the slowest of them; `node tools/verify.mjs` still runs them all locally.
   checks:
     name: checks
@@ -76,19 +76,26 @@ jobs:
       fail-fast: false
       matrix:
         tier: [low, lean, medium, high]
-        as: [player, staff]
+        as: [player, staff, nocap]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - name: Whether the walk runs (nocap only once players have the hubs cap, server/hubzone.js hubsFor)
+        id: walk
+        run: echo "on=$(node tools/unlock-check.mjs --as ${{ matrix.as }} --ways)" >> "$GITHUB_OUTPUT"
+      - if: steps.walk.outputs.on == '1'
+        run: npm ci --no-audit --no-fund
       - name: Bake the world tiles (world-check does this in checks)
+        if: steps.walk.outputs.on == '1'
         run: node tools/bake-world.mjs
       - name: unlock-check
+        if: steps.walk.outputs.on == '1'
         run: node tools/unlock-check.mjs --tier ${{ matrix.tier }} --as ${{ matrix.as }}
       - name: The walk leaves tracked files unchanged
+        if: steps.walk.outputs.on == '1'
         run: git diff --exit-code
 
   verify:

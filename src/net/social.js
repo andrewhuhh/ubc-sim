@@ -244,6 +244,8 @@ export class Social {
     let ping = 0;
     ws.onopen = () => {
       this.up = true;
+      if (this.connectedBefore) this.emit('events');
+      this.connectedBefore = true;
       this.backoff = 1000;
       this.sent = null;
       this.report();
@@ -282,6 +284,8 @@ export class Social {
       this.emit('presence');
     } else if (m[0] === 'r') {
       this.refresh();
+    } else if (m[0] === 'events') {
+      this.emit('events');
     } else if (m[0] === 't') {
       this.emit('transfers');
     } else if (m[0] === 'm' && m[1]?.from) {

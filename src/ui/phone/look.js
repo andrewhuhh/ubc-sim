@@ -6,7 +6,7 @@ import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
 import { OUTFITS, perkLines } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
-import { CATALOG, PIECE, SLOTS, BANDS, THEMES, pieceName } from '../../player/cosmeticdata.js';
+import { CATALOG, PIECE, SLOTS, BANDS, THEMES, pieceName, listed } from '../../player/cosmeticdata.js';
 import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
@@ -16,7 +16,7 @@ import { nameField } from './namefield.js';
 import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
-const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
+const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras' };
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
   hair: HAIR_LIST.map((id) => [id, HAIR[id].name]),
@@ -90,7 +90,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
 
   const items = () => {
     const mine = groups(), have = new Set(mine.map((x) => x.id));
-    const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, s: 0, ghost: true }))];
+    const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => listed(p) && !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, s: 0, ghost: true }))];
     const out = all.filter((x) => {
       const p = PIECE[x.id];
       return (f.slot === 'all' || p.slot === f.slot) && (f.band === 'all' || p.band === Number(f.band)) && (f.box === 'all' || p.box === f.box);
