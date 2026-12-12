@@ -61,9 +61,19 @@ export const HEADWEAR = {
   beret: { cut: 0.064, r: 0.136 },
   headband: { open: true },
   visor: { open: true },
+  pompom: { cut: 0.012, r: 0.148 },
+  catears: { open: true },
+  halo: { open: true },
+  horns: { open: true },
   'extra:toque': { cut: 0.05, r: 0.134 },
   'extra:hardhat': { cut: 0.045, r: 0.158 },
   'extra:spores': { open: true },
+  'extra:mortarboard': { cut: 0.05, r: 0.14 },
+  'extra:raccoonhood': { cut: 0.045, r: 0.158 },
+  'extra:bunnyhood': { cut: 0.045, r: 0.158 },
+  'extra:dinohood': { cut: 0.045, r: 0.158 },
+  'extra:crestedhood': { cut: 0.045, r: 0.158 },
+  'extra:orbithelmet': { hide: true },
   'hat:cap': { cut: 0.03, r: 0.143 },
   'hat:toque': { cut: 0.012, r: 0.148 },
 };
@@ -72,14 +82,15 @@ export const HEADWEAR = {
 export const TUCK = { tol: 0.001, deep: 1.05 };
 
 /**
- * The rule for a set of worn headwear keys: null when nothing covers, else the lowest cut and the smallest radius
- * among the covering pieces.
+ * The rule for a set of worn headwear keys: null when nothing covers, { hide: true } when a sealed piece (a helmet)
+ * hides all hair, else the lowest cut and the smallest radius among the covering pieces.
  */
 export function coverOf(keys) {
   let out = null;
   for (const k of keys) {
     const c = HEADWEAR[k];
     if (!c || c.open) continue;
+    if (c.hide) return { hide: true };
     out = out ? { cut: Math.min(out.cut, c.cut), r: Math.min(out.r, c.r) } : { cut: c.cut, r: c.r };
   }
   return out;

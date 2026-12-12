@@ -41,6 +41,8 @@ const UI = {
   /**
    * arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page.
    * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
+   * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack. A piece id
+   * 'quest' is a stand-in bound quest scarf (src 'quest', granted with a q key) added to the catalog for the capture.
    */
   async inventory(arg) {
     localStorage.clear();
@@ -52,9 +54,17 @@ const UI = {
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
     const home = arg && !award && arg !== 'parcelnudge' ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
-    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home });
-    const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
-    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
+    if ((q.get('pieces') || '').split(',').some((s) => s.split('*')[0] === 'quest')) {
+      const { PIECE } = await import('../src/player/cosmeticdata.js');
+      PIECE.quest = { id: 'quest', box: 'homecoming', band: 2, slot: 'acc', name: 'Homecoming Scarf', base: 'scarf', pattern: 'stripe', c: ['#f2a900', '#002145'], trim: null, src: 'quest' };
+    }
+    const pieces = (q.get('pieces') || '').split(',').filter(Boolean).flatMap((s) => { const [id, n = 1] = s.split('*'); return Array.from({ length: +n }, () => id); })
+      .map((id, i) => ({ u: 'cap' + String(i).padStart(5, '0'), id, s: i * 37, at: i, ...(id === 'quest' ? { q: 'homecoming-2026:scarf' } : {}) }));
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home, ...(pieces.length ? { closet: { v: 2, pieces } } : {}) });
+    const [{ Inventory }, { bagItemModel }, { PIECE }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js'),
+      import('../src/player/cosmeticdata.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
+    const pieceShot = (id, c, w, s) => ({ object: pieceModel(PIECE[id], { c, w, s }), view: pieceView(PIECE[id]) });
+    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
@@ -65,6 +75,7 @@ const UI = {
       inv.root.querySelector('[data-tab="tools"]').scrollIntoView({ inline: 'center' });
     }
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
+    else if (q.get('pick') === 'piece') inv.pick(inv.groups.find((g) => g.kind === 'piece'));
     else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
   },
@@ -871,6 +882,7 @@ const UI = {
     const hud = new Hud({ mp: { net: { peers: new Map() } }, player: P, avatar: { tag: { material: {} } }, settings: {}, save() {}, state: () => 'play', mark() {}, onUi: (on) => cine.changed(on) });
     cine = new Cinematic({ hud, tips: { active: null, toast: null, crowded: () => false }, player: P, fishing: { equipped: false }, drone: { on: false }, playing: () => true, busy: none, host: () => document.getElementById('tip-stack'), close() {} });
     window.__cine = { cine, hud, touch };
+    if (arg === 'hud') return touch?.update();
     const tick = () => { cine.update(1 / 30); touch?.update(); };
     for (let i = 0; i < 302; i++) cine.update(1 / 30);
     touch?.update();
@@ -1237,7 +1249,8 @@ const UI = {
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
    * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
-   * link is sent.
+   * link is sent; 'name' the name step with its Sign in, 'name.signin' the sign-in it opens over a typed name, and
+   * 'name.back' the name step after Back, the typed name kept.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -1251,8 +1264,17 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg.startsWith('signin')) {
+    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('name')) {
+      root.dataset.boot = 'name';
+      const form = document.getElementById('shell');
+      nameSignIn(form, async () => 'sent');
+      if (arg !== 'name') {
+        form.querySelector('input').value = 'Sam';
+        form.querySelector('.bd-signin').click();
+      }
+      if (arg === 'name.back') [...document.querySelectorAll('.bd-note .ui-btn')].find((b) => b.textContent === 'Back').click();
+    } else if (arg.startsWith('signin')) {
       root.dataset.boot = 'load';
       signInGate(async () => 'sent');
       if (arg === 'signin.sent') {
@@ -1365,11 +1387,83 @@ const UI = {
     await frames(4);
   },
   /**
+   * The Shop app (ui/phone/shop.js) with the stock as shipped (the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
+   * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
+   * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
+   * page with its cap owned), y2k (the Y2K Errand outfit page), bottoms (the Catalogue, Bottom picked), eyewear (the Catalogue, Eyewear picked), frames (the Square Frames' page), costumes (Today on a day with the Rare and Epic costumes in the drop), onesie (the Bunny Onesie's page from that Today), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
+   * pity under way and the intro price) boxbuy (the same, scrolled to its Buy and odds), pack (the Kitchen Reserve Stylebox's Buy and Buy 10, intro used up) or packintro (the same with 3 left at the intro price).
+   */
+  async shop(arg = 'today') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
+    const hero = PIECE['campus.pompom-beanie'];
+    const s = fresh();
+    if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    if (arg === 'outfit') s.closet = { v: 2, pieces: [{ u: 'capshop2', id: 'campus.ball-cap', c: 0, s: 0, at: 1 }] };
+    if (arg === 'pack' || arg === 'packintro') s.closet = { v: 2, pieces: [], intro: { reserve: arg === 'pack' ? 10 : 7 } };
+    if (['boxes', 'box', 'boxbuy'].includes(arg)) s.closet = { v: 2, pieces: CATALOG.filter((p) => p.box === 'tidewater').filter((_, i) => i % 23 === 0).map((p, i) => ({ u: 'capbox' + i, id: p.id, s: 0, at: 1 })), pity: { style: { e: 9, l: 37 } }, intro: { style: 3 } };
+    store.set('shopWish', ['today', 'wish', 'tryon'].includes(arg) ? [hero.id, 'campus.varsity', 'campus.knit-scarf'] : []);
+    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : ['pack', 'packintro'].includes(arg) ? 91200 : 9120, owned: [] } });
+    const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(shopApp({ toast: noop, sound: null, tryOn: noop, endTryOn: noop, selfie: noop, now: () => (['costumes', 'onesie'].includes(arg) ? Date.UTC(2026, 11, 22, 20) : Date.UTC(2026, 11, 12, 18)) }));
+    phone.openApp('shop');
+    if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
+    else if (['boxes', 'box', 'boxbuy', 'pack', 'packintro'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
+    else if (!['today', 'costumes', 'onesie'].includes(arg)) document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'bottoms') document.querySelector('[data-slot="bottom"]').click();
+    if (arg === 'eyewear' || arg === 'frames') document.querySelector('[data-slot="eyes"]').click();
+    if (arg === 'onesie') document.querySelector('[data-open="costume.bunny-onesie"]').click();
+    if (arg === 'frames') document.querySelector('[data-open="eyewear.square-frames"]').click();
+    if (arg === 'box' || arg === 'boxbuy') document.querySelector('[data-open="b:tidewater"]').click();
+    if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
+    if (['item', 'owned', 'short', 'tryon'].includes(arg)) {
+      document.querySelector('[data-open="' + hero.id + '"]').click();
+      document.querySelector('[data-way="1"]').click();
+    }
+    if (arg === 'tryon') document.querySelector('[data-act="try"]').click();
+    if (arg === 'outfit') {
+      document.querySelector('[data-open="campus.wordmark-hoodie"]').click();
+      document.querySelector('[data-open="o:gameday"]').click();
+    }
+    if (arg === 'y2k') {
+      document.querySelector('[data-open="street.leopard-babytee"]').click();
+      document.querySelector('[data-open="o:y2k"]').click();
+    }
+    if (arg === 'pack' || arg === 'packintro') {
+      document.querySelector('[data-open="b:kitchen"]').click();
+      document.querySelector('[data-tier="reserve"]').click();
+      document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
+    }
+    if (arg === 'boxbuy') document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
+    await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
+  /**
+   * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
+   * Tidewater boxes, none selected).
+   */
+  async parcels(arg = 'empty') {
+    localStorage.clear();
+    const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    const s = fresh();
+    if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: 9120, owned: [] } });
+    const { Parcels } = await import('../src/ui/parcels/parcels.js');
+    const parcels = new Parcels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), avatar: null, sound: null, toast: () => {}, tips: null, net: null, settings: {}, chat: null, players: new Map(), shop: () => {} });
+    parcels.show(true);
+    await new Promise((done) => setTimeout(done, 800));
+    await frames(4);
+  },
+  /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number); resalebuy (a resold print among the Prints: its artist and number), resalepage (its page: number and seller), resalelist (Sell with a bought print) or resalesell (pricing it: fee, artist royalty and what you get); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
@@ -1380,18 +1474,21 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg.startsWith('clothes')) s.closet = { v: 2, pieces: [{ u: 'capmk001', id: 'campus.pompom-beanie', c: 1, s: 0, at }, { u: 'capmk002', id: 'tidewater.e.oilskin', s: 0, at }] };
     if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
-    store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
+    store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }, ...(arg.startsWith('resale') ? [{ id: 'print', poster: posterAt(2), m: '00000000000000b1' }] : [])] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'printpage', 'printlist', 'resalebuy', 'resalepage', 'resalelist', 'resalesell', 'clothes', 'clothessell', 'clotheslist'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
-        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : [])],
+        ...(arg === 'resalebuy' || arg === 'resalepage' ? [row('a8', { print: 'p3', m: '00000000000000b1', roy: 800 }, 8000, 500, 90, { name: 'kelpie', by: { code: 'KJ', name: 'june_paints' }, ed: { sold: 12, of: 25 }, no: 7 })] : []),
+        ...(arg === 'printbuy' || arg === 'printpage' || arg === 'resalebuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints', ed: { sold: 7, of: 25 } }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws', ed: { sold: 24, of: 25 } })] : []),
+        ...(arg === 'clothes' ? [row('a6', { piece: 'campus.pompom-beanie', c: 1, s: 0 }, 2500, 1000, 140, { name: 'june_paints' }), row('a7', { piece: 'tidewater.e.oilskin', s: 0 }, 9000, 6000, 60, { name: 'tbird_angler' })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
@@ -1402,14 +1499,15 @@ const UI = {
         { ...row('q2', { print: 'p2' }, 6000, 500, 120), mine: true, fee: 600 },
         { ...row('q3', { print: 'p3' }, 1500, 500, 0), mine: true, state: 'rejected', why: 'text' },
         { ...row('q4', { print: 'p4' }, 1500, 500, 0), mine: true, state: 'returned', why: 'stale' },
+        { ...row('q6', { print: 'p2' }, 6000, 500, 0, { ed: { sold: 3, of: 25 }, no: 3 }), mine: true, state: 'paid', fee: 600, buyer: 'Kelpie', sold: at - 3 * H },
       ] : [],
-      bought: arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints' }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
+      bought: arg.startsWith('resale') ? [{ ...row('00000000000000b1', { print: posterAt(2) }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : arg === 'printmine' ? [{ ...row('q5', { print: 'p5' }, 4000, 500, 0, { name: 'june_paints', ed: { sold: 12, of: 25 }, no: 7 }), state: 'paid', bought: true, sold: at - 5 * H }] : [],
       listen: (fn) => (window.marketPing = fn), refresh: noop,
       buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1423,6 +1521,25 @@ const UI = {
     if (arg === 'mine') click('[data-mode="mine"]');
     if (arg === 'printmine') click('[data-mode="mine"]');
     if (arg === 'printbuy') click('[data-filter="print"]');
+    if (arg === 'printpage') click('[data-open="l:a4"] .ph-decor-name');
+    if (arg === 'resalebuy') click('[data-filter="print"]');
+    if (arg === 'resalepage') click('[data-open="l:a8"] .ph-decor-name');
+    if (arg === 'resalelist' || arg === 'resalesell') {
+      window.fetch = async () => new Response(JSON.stringify({ posters: [] }), { headers: { 'Content-Type': 'application/json' } });
+      click('[data-mode="sell"]');
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    if (arg === 'resalesell') {
+      click('[data-sell="d:1"] .ph-decor-name');
+      const input = document.querySelector('.ph-mk-price');
+      input.value = '80';
+      input.dispatchEvent(new Event('input'));
+    }
+    if (arg === 'printlist') {
+      window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: posterAt(1), at, sold: 7, of: 25 }, { id: posterAt(2), at, sold: 25, of: 25 }] }), { headers: { 'Content-Type': 'application/json' } });
+      click('[data-mode="sell"]');
+      await new Promise((done) => setTimeout(done, 100));
+    }
     if (arg === 'printsell') {
       window.fetch = async () => new Response(JSON.stringify({ posters: [{ id: '00000000-0000-4000-8000-000000000001', at }] }), { headers: { 'Content-Type': 'application/json' } });
       click('[data-mode="sell"]');
@@ -1432,6 +1549,9 @@ const UI = {
       input.value = '25';
       input.dispatchEvent(new Event('input'));
     }
+    if (arg === 'clothes') click('[data-filter="piece"]');
+    if (arg === 'clotheslist') click('[data-mode="sell"]');
+    if (arg === 'clothessell') { click('[data-mode="sell"]'); click('[data-sell="k:capmk001"] .ph-decor-name'); }
     if (arg === 'cars') click('[data-filter="car"]');
     if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
     if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');
@@ -2463,6 +2583,35 @@ const UI = {
     const now = Date.now();
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
+  },
+  async eventshout(arg) {
+    await UI.cinematic('hud');
+    const [{ Chat }, { Notices }, { eventShouts }, { EVENTS }, { fillToast }, { autoclose }] = await Promise.all([
+      import('../src/net/chat.js'), import('../src/ui/notices.js'), import('../src/activities/events/shouts.js'), import('../src/activities/events/eventdata.js'),
+      import('../src/ui/toast.js'), import('../src/ui/ui.js'),
+    ]);
+    const el = document.getElementById('toast');
+    const notices = new Notices({ el, phone: { ctx: {}, renderNotes() {} }, out: () => false, open: (id) => { el.dataset.opened = id; }, toast(text, ms) {
+      fillToast(el, text);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    } });
+    const chat = new Chat({ net: { on() {} }, players: { clearBubbles() {} }, safety: { onMute() {} }, enabled: arg !== 'hidden', name: () => 'Ann' });
+    chat.setScope('global');
+    const ev = { ...EVENTS[0], state: 'soon' };
+    let t = ev.start - 3600e3;
+    const update = eventShouts(chat, notices, () => t);
+    t = ev.start - (arg === 'lead' ? 300e3 : 42500);
+    update([ev], t);
+    if (arg !== 'lead') {
+      t = ev.start - 12500;
+      update([ev], t);
+      if (arg !== 'clock') {
+        t = ev.start;
+        update([{ ...ev, state: 'live' }], t);
+      }
+    }
+    await new Promise((done) => setTimeout(done, 350));
   },
   /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
@@ -3804,7 +3953,7 @@ async function decorRun(q, { P, W, group, renderer, scene, cam, s, t, yaw }) {
  * home in that unit and draws the result as units.js furnish does: the room without its stock chairs, the chairs not put
  * away and the decor out, through decorfit.js. Returns each act's answer (ok or its err).
  */
-/** Test poster ids for prints (posterAt(n)) and a fetch stub that answers GET /api/posters/<id> with a drawn design. */
+/** Test poster ids for prints (posterAt(n)) and a fetch stub that answers GET /api/posters/<id> with a drawn design; asked with ?m=<listing>, as a bought print asks, it adds the print's number of 25 and an artist as the server does. */
 const posterAt = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 function stubPosters() {
   const real = window.fetch, hues = [0, 205, 25, 140];
@@ -3822,7 +3971,8 @@ function stubPosters() {
     g.font = 'bold 64px sans-serif';
     g.textAlign = 'center';
     g.fillText('UBC', 192, 450);
-    return new Response(await new Promise((res) => cv.toBlob(res, 'image/webp')), { headers: { 'Content-Type': 'image/webp' } });
+    const sale = new URL(url, location.href).searchParams.get('m');
+    return new Response(await new Promise((res) => cv.toBlob(res, 'image/webp')), { headers: { 'Content-Type': 'image/webp', ...(sale ? { 'X-Print-No': String(parseInt(sale, 16) % 25 + 1), 'X-Print-Of': '25', 'X-Print-By': encodeURIComponent(sale.endsWith('f') ? 'a_very_long_artist_name_here' : 'june_paints') } : {}) } });
   };
 }
 
@@ -3830,6 +3980,9 @@ const ARRANGE = {
   /** Brock Commons' desk wall: a poster print, a framed print and the sunset and Clock Tower prints ({ t: 'own', id } puts a Marketplace piece in the home as a purchase does) between the hooks, and a beanbag. */
   wallart: [{ t: 'printadd', poster: posterAt(2) }, { t: 'decorplace', i: 0, at: [0, 4.75, 1, 1, 1.25] }, { t: 'decorbuyplace', id: 'art', at: [0, 5.5, 1, 1, 1.35] },
     { t: 'own', id: 'sunsetprint' }, { t: 'decorplace', i: 2, at: [0, 6.25, 1, 0.8, 1.95] }, { t: 'own', id: 'clockprint' }, { t: 'decorplace', i: 3, at: [0, 6.2, 1, 0.8, 1.3] }, { t: 'decorbuyplace', id: 'beanbag', at: [1.6, 6.6, 0] }],
+  /** Brock Commons' desk wall: a print of your own poster beside two bought on the Marketplace ({ t: 'own', id: 'print', poster, m }), numbered and signed, the second by a long name. */
+  editions: [{ t: 'printadd', poster: posterAt(1) }, { t: 'decorplace', i: 0, at: [0, 4.7, 1, 1, 1.3] }, { t: 'own', id: 'print', poster: posterAt(2), m: '0000000000000006' }, { t: 'decorplace', i: 1, at: [0, 5.5, 1, 1, 1.3] },
+    { t: 'own', id: 'print', poster: posterAt(3), m: '000000000000002f' }, { t: 'decorplace', i: 2, at: [0, 6.3, 1, 1, 1.3] }],
   /** Brock Commons with two prints of your posters on the walls, one scaled up and one down, and one packed away. */
   prints: [{ t: 'printadd', poster: posterAt(1) }, { t: 'printadd', poster: posterAt(2) }, { t: 'printadd', poster: posterAt(3) }, { t: 'decorplace', i: 0, at: [0, 5.6, 1, 1.2, 1.25] },
     { t: 'decorplace', i: 1, at: [0, 4.7, 1, 0.8, 1.4] }],
@@ -3846,7 +3999,7 @@ async function actsRun(q, { id, P, W, group, renderer, scene, cam, hl }) {
   st.home = { v: 1, unit: id, items: [], own: true };
   const v = q.get('acts'), acts = v.startsWith('[') ? JSON.parse(v) : ARRANGE[v];
   if (!acts) throw new Error('acts: a JSON list or one of ' + Object.keys(ARRANGE).join(', '));
-  const own = (a) => ((st.home.decor ||= []).push({ id: a.id }), { ok: true });
+  const own = ({ t, ...e }) => ((st.home.decor ||= []).push(e), { ok: true });
   const out = acts.map((a) => (a.t === 'own' ? own(a) : apply(st, a, { now: Date.now(), server: true, trusted: true }))).map((r) => r.ok || r.err);
   const h = st.home, boxes = [...stockBoxes(P, h.gone), ...(h.decor || []).flatMap((e) => (e.s != null ? pieceBoxes(DECOR_PIECE[e.id], P, e) : []))];
   group.add(decorMesh(P, merge(boxes.map(([bs, bt, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(bs - W / 2, y + hh / 2, -bt), c]))));
@@ -5274,6 +5427,7 @@ try {
     if (!UI[q.get('ui')]) throw new Error('ui targets: ' + Object.keys(UI).join(', '));
     stats = await UI[q.get('ui')](q.get('arg'));
   } else if (q.get('model')?.startsWith('koerner:')) stats = await (await import('./capture-koerner.js')).koernerShot(q.get('model').slice(8), SIZE, stage);
+  else if (q.get('model')?.startsWith('gateway:')) stats = await (await import('./capture-gateway.js')).gatewayShot(q.get('model').slice(8), SIZE, stage);
   else if (q.has('model')) await model(q.get('model'));
   else if (q.has('fp')) stats = await firstPerson(q.get('fp'));
   else if (q.has('interior')) stats = await interior(q.get('interior'));
@@ -5296,6 +5450,8 @@ try {
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
+  else if (q.has('garmentperf')) stats = await (await import('./capture-garmentperf.js')).garmentPerf(q.get('garmentperf'), stage);
+  else if (q.has('garment')) stats = await (await import('./capture-garment.js')).garmentShot(q.get('garment'), SIZE, stage);
   else if (q.has('hairsheet')) stats = await (await import('./capture-hairsheet.js')).hairSheet(q.get('hairsheet'), SIZE, stage, (await import('../src/player/hairdata.js').catch(() => ({}))).HAIR);
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
@@ -5304,6 +5460,7 @@ try {
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
+  else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');

@@ -44,6 +44,17 @@ const fishAt = async (c, t) => {
 afterEach(() => vi.useRealTimers());
 
 describe('admin schedule', () => {
+  it('directs guests to the next schedule edge including each reminder and the final minute', async () => {
+    at(T0 - 2 * DAY_MS - 1);
+    await schedule({ id: 'edges', kind: 'derby', name: 'Test', start: T0, mins: 30 });
+    const guest = client();
+    for (const offset of [-2 * DAY_MS, -60 * MIN, -15 * MIN, -5 * MIN, -MIN, 0, 30 * MIN, 30 * MIN + EVENT.after]) {
+      const { data } = await guest.call('GET', '/api/events');
+      expect(data.next).toBe(T0 + offset);
+      at(data.next);
+    }
+  });
+
   it('needs the admin key, and schedules, moves and cancels an event', async () => {
     at(T0);
     expect((await client().call('POST', '/api/admin/events', { body: { id: 'x1', kind: 'derby', name: 'Test', start: T0 } })).status).toBe(404);
