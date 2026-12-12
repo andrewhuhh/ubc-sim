@@ -1431,7 +1431,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print); clothes (the Clothing filter with two listed pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
@@ -1442,6 +1442,7 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg === 'clothessell') s.closet = { v: 2, pieces: [{ u: 'capmk001', id: 'campus.pompom-beanie', c: 1, s: 0, at }] };
     if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
     store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
@@ -1449,11 +1450,12 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'clothes', 'clothessell'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
-        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : [])],
+        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : []),
+        ...(arg === 'clothes' ? [row('a6', { piece: 'campus.pompom-beanie', c: 1, s: 0 }, 2500, 1000, 140, { name: 'june_paints' }), row('a7', { piece: 'tidewater.e.oilskin', s: 0 }, 9000, 6000, 60, { name: 'tbird_angler' })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
@@ -1471,7 +1473,7 @@ const UI = {
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1494,6 +1496,8 @@ const UI = {
       input.value = '25';
       input.dispatchEvent(new Event('input'));
     }
+    if (arg === 'clothes') click('[data-filter="piece"]');
+    if (arg === 'clothessell') { click('[data-mode="sell"]'); click('[data-sell="k:capmk001"] .ph-decor-name'); }
     if (arg === 'cars') click('[data-filter="car"]');
     if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
     if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');

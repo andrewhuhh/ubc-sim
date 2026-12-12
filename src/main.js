@@ -1609,7 +1609,7 @@ phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
 if (decorPhone) phone.addApp(decorPhone);
-const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); } }) : null;
+const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); }, clothesOn: SHOP_OPEN || devQuery.has('shop'), fit: () => avatar.look.fit || {} }) : null;
 if (marketPhone) phone.addApp(marketPhone);
 if (SHOP_OPEN || devQuery.has('shop')) phone.addApp(shopApp({ toast, sound, tryOn: (list) => tryOn(...list), endTryOn, selfie: (f) => { selfie = f; } }));
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));

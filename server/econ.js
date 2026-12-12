@@ -237,7 +237,7 @@ export async function econ(request, env, now = Date.now()) {
 }
 
 /** The account's saved look, for the pieces it wears. */
-async function lookOf(env, accountId) {
+export async function lookOf(env, accountId) {
   const row = await env.DB.prepare('SELECT look FROM accounts WHERE id = ?').bind(accountId).first();
   try {
     return JSON.parse(row?.look || 'null') || {};
