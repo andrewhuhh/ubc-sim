@@ -41,7 +41,7 @@ describe('the deep-sea rod', () => {
     expect(deepKg / n).toBeGreaterThan(0.55);
     expect(plainKg / 4000).toBeLessThan(0.45);
     expect(over.length).toBeGreaterThan(0);
-    const big = over[0], e = cleanItem({ k: 'catch', id: big.item.id, kg: big.kg });
+    const big = over.find((a) => !a.item.release), e = cleanItem({ k: 'catch', id: big.item.id, kg: big.kg });
     expect(e.kg).toBeCloseTo(big.kg, 1);
     expect(price(e)).toBeGreaterThan(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] }));
     expect(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * 9 })).toBe(price({ k: 'catch', id: big.item.id, kg: big.item.kg[1] * ROD.deep.deep.cap }));

@@ -16,7 +16,7 @@ import { apply, fresh, LINE } from '../src/economy/actions.js';
 import { AMBUSH, seeded, newFight, stepFight, catchOf, parOf } from '../src/activities/fishing/fishloot.js';
 import { newFabledFight, stepFabled, fabledPar } from '../src/activities/fishing/fabled.js';
 import { FABLED } from '../src/activities/fishing/fableddata.js';
-import { RODS, ROD } from '../src/activities/fishing/roddata.js';
+import { RODS, ROD, paceOf } from '../src/activities/fishing/roddata.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { offshoreZone } from '../src/activities/fishing/offshore.js';
 import { biteAt, snagAt, freeMs } from '../src/activities/fishing/tackle.js';
@@ -213,7 +213,7 @@ export function session(rodId, S, spot, start, hours, seed, pin = null, open = f
       const hot = !!meter.line?.hh, depth = meter.line?.dd || 0, f = fab ? playFabled({ ...c, line: on }, S, rand, hot) : playFight(c, S, rand, ambusher ? { rod, ambush: true, hot, depth } : { rod, fast: !!rod?.fast && r <= rod.fast.ms, hot, depth });
       const ls = meter.line?.ls, snapped = ls != null && f.t * 1000 > ls;
       if (snapped) out.snap++;
-      const won = f.result === 'won' && !snapped, par = fab ? fabledPar(hot) : (parOf(c, hot) / (rod?.fight?.pace ?? 1)) * stretchAt(depth), ml = meter.line;
+      const won = f.result === 'won' && !snapped, par = fab ? fabledPar(hot) : (parOf(c, hot) / paceOf(rod, c.item.kind === 'junk' ? 0 : c.item.tier)) * stretchAt(depth), ml = meter.line;
       now = snapped ? (ml?.hk ?? now) + ls : Math.max(now + f.t * 1000, (ml?.hk ?? now) + par * (rod?.par ?? LINE.par) * 1000 + 50, (ml?.at ?? now) + LINE.land + 50);
       const land = apply(s, { t: 'land', won, q: { ...f.q, r, t: Math.round(f.t * 1000) } }, ctx());
       if (!won || !land.ok) { now += 2500 + reelMs; break; }
