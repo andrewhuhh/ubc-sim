@@ -72,13 +72,11 @@ const cyl = (rt, rb, h, seg, x, y, z, sz = 1, open = false) => new THREE.Cylinde
 const ball = (r, ws, hs, x, y, z) => new THREE.SphereGeometry(r, ws, hs).translate(x, y, z);
 const C2 = { col: 'c2', plain: true };
 
-/** A onesie: one loose suit worn as an outfit's top and bottom, with a belly panel and cuffs in the second colour. */
-export const COSTUME_TOPS = {
-  onesie: (k) => {
-    const { D, B, add, front } = k, w = D.waist + 0.024, c = D.chest + 0.02;
+/** The loose body and sleeves of a one-piece suit, with cuffs in the second colour. Returns the waist radius. */
+function suit(k) {
+    const { D, B, add } = k, w = D.waist + 0.024, c = D.chest + 0.02;
     add(cyl(w + 0.01, w + 0.006, 0.25, 8, 0, 1.1, 0, 0.78), B.spine);
     add(cyl(c, w + 0.01, 0.28, 8, 0, 1.35, 0, 0.72), B.chest);
-    add(new THREE.SphereGeometry(0.12, 8, 5).scale(1, 1.4, 0.3).translate(0, 1.2, w * 0.78 - 0.005), B.spine, C2);
     add(new THREE.TorusGeometry(0.1, 0.034, 4, 10).rotateX(Math.PI / 2).translate(0, 1.5, -0.01), B.chest);
     k.sleeve = { kind: 'long' };
     for (let i = 0; i < 2; i++) {
@@ -89,7 +87,28 @@ export const COSTUME_TOPS = {
       add(cyl(0.06, 0.056, 0.22, 7, ax, 1.03, 0), B.elbows[i]);
       add(cyl(0.054, 0.05, 0.04, 7, ax, 0.9, 0), B.elbows[i], C2);
     }
-    void front;
+    return w;
+}
+
+/** Tops used only inside an outfit's parts. */
+export const COSTUME_TOPS = {
+  /** A onesie: one loose suit worn as an outfit's top and bottom, with a belly panel in the second colour. */
+  onesie: (k) => {
+    const w = suit(k);
+    k.add(new THREE.SphereGeometry(0.12, 8, 5).scale(1, 1.4, 0.3).translate(0, 1.2, w * 0.78 - 0.005), k.B.spine, C2);
+  },
+  /** The Orbit Suit's body: the same loose suit with a small control box on the chest and a belt. */
+  orbitsuit: (k) => {
+    const w = suit(k);
+    k.add(box(0.1, 0.07, 0.03, 0, 1.36, k.front + 0.06), k.B.chest, C2);
+    k.add(box(0.03, 0.012, 0.034, -0.02, 1.37, k.front + 0.062), k.B.chest, { col: 'dark' });
+    k.add(cyl(w + 0.014, w + 0.014, 0.04, 8, 0, 1.0, 0, 0.78, true), k.B.spine, C2);
+  },
+  /** Plume suit: a bird's body, with three rows of scalloped chest feathers in the second colour and a short forked tail. An original bird, not the Homecoming host's. */
+  plumesuit: (k) => {
+    const w = suit(k), { add, B, front } = k;
+    for (let r = 0; r < 3; r++) for (let j = -1 + r * 0.5; j <= 1 - r * 0.5 + 1e-6; j += 1) add(new THREE.ConeGeometry(0.045, 0.075, 4).scale(1, 1, 0.3).rotateX(Math.PI).translate(j * 0.062, 1.42 - r * 0.075, front + 0.058 - r * 0.004), B.chest, C2);
+    for (const sx of [-1, 1]) add(blade(0.26, 0.09).rotateZ(-Math.PI / 2).rotateX(-0.6).rotateY(sx * 0.3).translate(sx * 0.03, 0.97, -w * 0.72), B.hips, { col: 'dark' });
   },
 };
 export const COSTUME_BOTTOMS = {
@@ -110,7 +129,7 @@ export const COSTUME_BOTTOMS = {
 function hood(k, o = {}) {
   const { add, B, hy } = k;
   add(new THREE.SphereGeometry(0.176, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.02, 1.08).translate(0, hy + 0.045, -0.005), B.head, o);
-  add(new THREE.CylinderGeometry(0.178, 0.15, 0.2, 10, 1, true, Math.PI * 0.38, Math.PI * 1.24).scale(1, 1, 1.08).translate(0, hy - 0.05, -0.005), B.neck, o);
+  add(new THREE.CylinderGeometry(0.2, 0.19, 0.27, 10, 1, true, Math.PI * 0.4, Math.PI * 1.2).scale(1, 1, 1.12).translate(0, hy - 0.085, -0.012), B.neck, o);
   add(new THREE.TorusGeometry(0.11, 0.035, 4, 10).rotateX(Math.PI / 2).translate(0, 1.51, -0.01), B.chest, o);
 }
 /** A tail off the back of the hips: n segments from r0 to r1, dropping at `pitch`, coloured by `col(i)`. */
@@ -171,8 +190,8 @@ export const COSTUME_EXTRAS = {
   /** Dino tail: a thick tail that tapers to a point, with plates along the top. */
   dinotail: (k) => {
     const { add, B, D } = k, z0 = -(D.waist + 0.02) * 0.74;
-    tail(k, 4, 0.56, 0.1, 0.012, 1.95, () => ({}));
-    for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.035, 0.08, 4).scale(0.5, 1, 1).translate(0, 0.05 + 0.09 - i * 0.022, 0).rotateX(-0.4).translate(0, 0.9 - i * 0.055, z0 - 0.1 - i * 0.13), B.hips, C2);
+    tail(k, 4, 0.42, 0.1, 0.012, 1.95, () => ({}));
+    for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.035, 0.08, 4).scale(0.5, 1, 1).translate(0, 0.05 + 0.09 - i * 0.03, 0).rotateX(-0.4).translate(0, 0.9 - i * 0.04, z0 - 0.08 - i * 0.095), B.hips, C2);
   },
   /** Orbit helmet: a round helmet with a wide dark visor and a collar ring. */
   orbithelmet: (k) => {
@@ -181,6 +200,22 @@ export const COSTUME_EXTRAS = {
     add(new THREE.SphereGeometry(0.218, 10, 5, Math.PI / 2 - 0.95, 1.9, Math.PI * 0.3, Math.PI * 0.33).scale(1, 1, 1.03).translate(0, hy + 0.02, 0), B.head, { col: '#1c2433', fx: WEAR_FX.lens });
     add(new THREE.CylinderGeometry(0.19, 0.16, 0.09, 12, 1, true).translate(0, 1.545, 0), B.chest, C2);
     add(new THREE.TorusGeometry(0.16, 0.03, 4, 12).rotateX(Math.PI / 2).translate(0, 1.5, 0), B.chest);
+  },
+  /** Crested hood: a hood with one tall pointed crest swept back, a short second-colour beak over the brow and a dark mask round the face opening. */
+  crestedhood: (k) => {
+    const { add, B, hy } = k;
+    hood(k);
+    add(new THREE.ConeGeometry(0.075, 0.3, 4).scale(0.45, 1, 1).translate(0, 0.15, 0).rotateX(-0.7).translate(0, hy + 0.17, -0.02), B.head);
+    add(new THREE.ConeGeometry(0.05, 0.2, 4).scale(0.45, 1, 1).translate(0, 0.1, 0).rotateX(-1.15).translate(0, hy + 0.14, -0.08), B.head, { col: 'dark' });
+    add(new THREE.ConeGeometry(0.04, 0.09, 4).scale(1.1, 1, 0.7).rotateX(Math.PI / 2 + 0.5).translate(0, hy + 0.085, 0.2), B.head, C2);
+    add(new THREE.CylinderGeometry(0.182, 0.182, 0.034, 12, 1, true, -1.0, 2.0).scale(1, 1, 1.08).translate(0, hy + 0.062, -0.005), B.head, { col: '#16171c' });
+  },
+  /** Wing cape: long feathers hanging off each arm from shoulder to wrist, longest at the elbow, tipped in the second colour. */
+  wingcape: ({ add, B, D }) => {
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1, ax = sx * D.sh;
+      for (const [y, len, bone, c] of [[1.38, 0.2, B.uppers[i], 0], [1.29, 0.27, B.uppers[i], 1], [1.2, 0.32, B.uppers[i], 0], [1.09, 0.3, B.elbows[i], 1], [1.0, 0.24, B.elbows[i], 0], [0.93, 0.17, B.elbows[i], 1]]) add(blade(len, 0.085).rotateY(Math.PI / 2).scale(sx, 1, 1).rotateX(-0.25).translate(ax + sx * 0.035, y, -0.04), bone, c ? C2 : {});
+    }
   },
   /** Orbit pack: a life-support pack with two tanks. */
   orbitpack: ({ add, B }) => {

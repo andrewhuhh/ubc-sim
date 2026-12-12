@@ -49,12 +49,12 @@ export async function garmentShot(spec, SIZE, stage) {
   if (night) spec = String(spec).slice(6);
   const rows = String(spec).split(',').map((all) => {
     const [s, ...more] = all.split('!');
-    const [, id, way, at, hair] = s.match(/^([^~@^]+)(?:~(\d+))?(@head|@body)?(?:\^([a-z]+))?$/), head = at === '@head';
+    const [, id, way, at, hair, mode] = s.match(/^([^~@^*]+)(?:~(\d+))?(@head|@body)?(?:\^([a-z]+))?(?:\*([a-zA-Z]+))?$/), head = at === '@head';
     const also = more.map((m) => m.split('~')).filter(([i]) => PIECE[i]).map(([i, c]) => [PIECE[i].slot, [i, c == null ? null : +c, 0, 0]]);
     dev(id);
     const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
-    return { id: all, p, c: way == null ? null : +way, head: !!head || p.slot === 'head', body: at === '@body', also, hair };
+    return { id: all, p, c: way == null ? null : +way, head: !!head || p.slot === 'head', body: at === '@body', also, hair, mode };
   });
   const w = SIZE, h = Math.round(SIZE * 1.25), cols = VIEWS.length * 2, label = Math.round(SIZE * 0.14);
   const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: (h + label) * rows.length, className: 'shot wide' });
@@ -73,7 +73,7 @@ export async function garmentShot(spec, SIZE, stage) {
       const bare = new Avatar(base), av = new Avatar({ ...base, fit: { ...Object.fromEntries(row.also), [p.slot]: [p.id, c, 0, 0] } });
       stats[row.id] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
       av.tag.visible = false;
-      for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
+      for (let i = 0; i < 60; i++) av.animate(1 / 60, row.mode || 'idle', 0, row.mode || b ? {} : { stance: 'hero' });
       scene.add(av.root);
       av.root.updateMatrixWorld(true);
       const feet = p.slot === 'shoes', y = row.head ? 1.76 : whole ? 1.05 : feet ? 0.16 : p.slot === 'bottom' ? 0.6 : 1.25, d = row.head ? 2.5 : whole ? 5.4 : feet ? 1.7 : 3.6;
