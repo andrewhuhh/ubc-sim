@@ -257,8 +257,14 @@ export const boxesPrice = (box, cl, n) => {
   const cheap = Math.min(n, introLeft(box, cl));
   return cheap * box.intro + (n - cheap) * box.price;
 };
-/** A piece's shopkeeper price in cents (PIECE_BAND), for catalog piece p in chromatic variant c. */
 /** Whether a cosmetic piece is bound to the account that got it: a quest reward (src 'quest') unless it says trade. Shopkeepers and the Marketplace refuse it and it is worth nothing. */
 export const pieceBound = (p) => p?.src === 'quest' && !p.trade;
 
+/** What the Shop app charges for a cosmetic piece, in dollars by band (economy/shopdrop.js says what is on sale). Always above PIECE_BAND's buyback, chroma included. */
+export const SHOP_BAND = [5, 10, 25, 60, 180, 600];
+
+/** A piece's Shop price in cents (SHOP_BAND). Every colourway costs the same. */
+export const pieceShopPrice = (p) => SHOP_BAND[p.band] * 100;
+
+/** A piece's shopkeeper price in cents (PIECE_BAND), for catalog piece p in chromatic variant c. */
 export const piecePrice = (p, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));
