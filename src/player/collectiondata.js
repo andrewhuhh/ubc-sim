@@ -117,7 +117,7 @@ const EYEWEAR = [
     c: [METAL, PALE], ways: [['Gold', METAL, PALE], ['Silver', SILVER, PALE], ['Black', BLACK, PALE]] },
   // 38: the existing square mesh; "Clear" is the translucent-look frame (frame and bridge #c9d6de).
   { id: 'eyewear.square-frames', band: 1, slot: 'eyes', cut: 'u', name: 'Square Frames', base: 'squareglasses', pattern: 'solid',
-    c: [CLEAR, PALE], ways: [['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE], ['Black', BLACK, PALE]] },
+    c: [BLACK, PALE], ways: [['Black', BLACK, PALE], ['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE]] },
   // 39: upswept silhouette.
   { id: 'eyewear.cat-eye', band: 0, slot: 'eyes', cut: 'f', name: 'Cat-eye Frames', base: 'cateye', pattern: 'solid',
     c: [BLACK, SMOKE], ways: [['Black', BLACK, SMOKE], ['Tortoise', TORT, SMOKE], ['Cream', S_CREAM, SMOKE], ['Red', S_RED, SMOKE]] },
