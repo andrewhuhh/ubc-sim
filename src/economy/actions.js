@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
-import { onSale } from './shopdrop.js';
+import { onSale, bundlesOnSale, bundlePrice } from './shopdrop.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../activities/residences/decordata.js';
@@ -13,7 +13,7 @@ import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities
 import { POSTERS_OPEN, CARS_OPEN, SHOP_OPEN } from '../core/flags.js';
 import { PARKADES } from '../world/parkingdata.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
-import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
+import { freshCloset, cleanCloset, rollBox, receive, roomFor, PIECES_MAX } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
 import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
@@ -356,11 +356,13 @@ function remove(bag, us) {
  * { t: 'mktbuy', car, paint, at? } buys one into garage.cars as { id, paint, got, keys: 0, spot }, at most one of a kind (`owned`),
  * `spot` the parkade (world/parkingdata.js PARKADES) nearest `fix` on the server, else `at` ([x, z]); { t: 'carkeys', id }
  * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack (shop 'phone', the Shop app, only
+ * while the Shop is open); { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`. { t: 'piecebuy', id, c } buys a piece the Shop has on sale
  * (economy/shopdrop.js) at pieceShopPrice into the closet (server only, while the Shop is open), refusing one already
- * owned in that colourway.
+ * owned in that colourway. { t: 'outfitbuy', id } buys an outfit on sale (economy/bundledata.js): its pieces not owned in
+ * their colourway, at bundlePrice.
  * Locks (economy/locks.js): { t: 'lock', us, ps, on } locks (or with `on` false unlocks) backpack items by uid and closet
  * pieces by id; sell and piecesell refuse a locked one (`locked`). { t: 'autolock', rules } sets the backpack's auto-lock
  * rules (`auto`), which lock new items and pieces that match as they arrive; a rule switched on also locks what already
@@ -561,7 +563,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'boxbuy': {
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
-      if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
+      if (a.shop === 'phone' ? !shop : a.shop !== box.shop) return { ok: false, err: a.shop === 'phone' ? 'closed' : 'bad_shop' };
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const c = boxPrice(box, s.closet);
       if (c > w.cents) return { ok: false, err: 'funds' };
@@ -815,6 +817,20 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const got = receive(s.closet, { id: a.id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) }, now, rand);
       if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
       return { ok: true, c: cost, out: got };
+    }
+    case 'outfitbuy': {
+      if (!server) return { ok: false, err: 'server_only' };
+      if (!shop) return { ok: false, err: 'closed' };
+      const b = bundlesOnSale(now).find((x) => x.id === a.id);
+      if (!b) return { ok: false, err: 'bad_item' };
+      const { missing, c: cost } = bundlePrice(b, s.closet);
+      if (!missing.length) return { ok: false, err: 'owned' };
+      if (s.closet.pieces.filter((x) => !x.q).length + missing.length > PIECES_MAX) return { ok: false, err: 'full' };
+      if (cost > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= cost;
+      const got = missing.map(([id, c]) => receive(s.closet, { id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) }, now, rand).piece);
+      for (const p of got) if (autoMatch(bag.auto, p, true)) p.lk = 1;
+      return { ok: true, c: cost, out: { pieces: got } };
     }
     case 'lock': {
       const us = Array.isArray(a.us) ? a.us : [], ps = Array.isArray(a.ps) ? a.ps : [];

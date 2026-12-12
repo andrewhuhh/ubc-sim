@@ -1388,8 +1388,11 @@ const UI = {
   },
   /**
    * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
-   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
-   * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
+   * for the capture; the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
+   * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
+   * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
+   * page with its cap owned), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
+   * pity under way and the intro price) or boxbuy (the same, scrolled to its Buy and odds).
    */
   async shop(arg = 'today') {
     localStorage.clear();
@@ -1399,21 +1402,49 @@ const UI = {
     const hero = PIECE['campus.pompom-beanie'];
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    if (arg === 'outfit') s.closet = { v: 2, pieces: [{ u: 'capshop2', id: 'campus.ball-cap', c: 0, s: 0, at: 1 }] };
+    if (['boxes', 'box', 'boxbuy'].includes(arg)) s.closet = { v: 2, pieces: CATALOG.filter((p) => p.box === 'tidewater').filter((_, i) => i % 23 === 0).map((p, i) => ({ u: 'capbox' + i, id: p.id, s: 0, at: 1 })), pity: { style: { e: 9, l: 37 } }, intro: { style: 3 } };
+    store.set('shopWish', ['today', 'wish', 'tryon'].includes(arg) ? [hero.id, 'campus.varsity', 'campus.knit-scarf'] : []);
     store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
     const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(shopApp({ toast: noop, sound: null, now: () => Date.UTC(2026, 11, 12, 18) }));
+    phone.addApp(shopApp({ toast: noop, sound: null, tryOn: noop, endTryOn: noop, selfie: noop, now: () => Date.UTC(2026, 11, 12, 18) }));
     phone.openApp('shop');
-    if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
+    else if (['boxes', 'box', 'boxbuy'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
+    else if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'box' || arg === 'boxbuy') document.querySelector('[data-open="b:tidewater"]').click();
     if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
-    if (['item', 'owned', 'short'].includes(arg)) {
+    if (['item', 'owned', 'short', 'tryon'].includes(arg)) {
       document.querySelector('[data-open="' + hero.id + '"]').click();
       document.querySelector('[data-way="1"]').click();
     }
+    if (arg === 'tryon') document.querySelector('[data-act="try"]').click();
+    if (arg === 'outfit') {
+      document.querySelector('[data-open="campus.wordmark-hoodie"]').click();
+      document.querySelector('[data-open="o:gameday"]').click();
+    }
+    if (arg === 'boxbuy') document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
     await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
+  /**
+   * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
+   * Tidewater boxes, none selected).
+   */
+  async parcels(arg = 'empty') {
+    localStorage.clear();
+    const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    const s = fresh();
+    if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: 9120, owned: [] } });
+    const { Parcels } = await import('../src/ui/parcels/parcels.js');
+    const parcels = new Parcels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), avatar: null, sound: null, toast: () => {}, tips: null, net: null, settings: {}, chat: null, players: new Map(), shop: () => {} });
+    parcels.show(true);
+    await new Promise((done) => setTimeout(done, 800));
     await frames(4);
   },
   /**
@@ -1421,7 +1452,7 @@ const UI = {
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed
    * Kraken mount's page), armed (the Sturgeon listing's price button after one tap), sell (what you can sell), price (pricing the Tyee) or mine (two listed, one waiting for room,
-   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print).
+   * one sold); printbuy (the Prints filter), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, and a bought print); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
    */
@@ -1432,6 +1463,7 @@ const UI = {
     const s = fresh();
     s.backpack.items = [{ k: 'catch', id: 'tyee', kg: 32.4, shiny: true, q: 3, u: 1, at }, { k: 'fungi', id: 'matsutake', kg: 1.1, u: 2, at }];
     s.backpack.next = 3;
+    if (arg.startsWith('clothes')) s.closet = { v: 2, pieces: [{ u: 'capmk001', id: 'campus.pompom-beanie', c: 1, s: 0, at }, { u: 'capmk002', id: 'tidewater.e.oilskin', s: 0, at }] };
     if (arg === 'carkeys') s.garage = { cars: [{ id: 'coupe', paint: 1, got: at, keys: 0, spot: 'thunderbird' }] };
     store.set('ledger.base', { ...s, wallet: { cents: 512040, owned: [] }, home: arg === 'norent' ? fresh().home : { ...fresh().home, unit: 'brock', since: until - 4 * HOME.week, until, decor: [{ id: 'arcade' }] } });
     const [{ Phone }, { marketApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/market.js')]);
@@ -1439,11 +1471,12 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const row = (id, item, c, ref, hours, extra = {}) => ({ id, item, c, ref, state: 'open', until: at + hours * H, mine: false, seller: { code: 'K' + id, name: extra.name || 'kelpie' }, ...extra });
-    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy'].includes(arg);
+    const on = ['mixed', 'listing', 'sell', 'price', 'mine', 'armed', 'printmine', 'printsell', 'printbuy', 'clothes', 'clothessell', 'clotheslist'].includes(arg);
     const market = on ? {
       on: true, max: 10,
       open: [row('a1', { k: 'trophy', id: 'kraken', kg: 410, q: 2 }, 450000, 216000, 50, { name: 'ms_frizzle' }), row('a2', { k: 'catch', id: 'sturgeon', kg: 184, q: 1 }, 14500, 12000, 120, { name: 'tbird_angler' }), row('a3', { decor: 'tv' }, 11000, 6000, 96, { name: 'gage4life' }),
-        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : [])],
+        ...(arg === 'printbuy' ? [row('a4', { print: 'p1' }, 2500, 500, 150, { name: 'june_paints' }), row('a5', { print: 'p2' }, 12000, 500, 30, { name: 'rio.draws' })] : []),
+        ...(arg === 'clothes' ? [row('a6', { piece: 'campus.pompom-beanie', c: 1, s: 0 }, 2500, 1000, 140, { name: 'june_paints' }), row('a7', { piece: 'tidewater.e.oilskin', s: 0 }, 9000, 6000, 60, { name: 'tbird_angler' })] : [])],
       mine: arg === 'mine' ? [
         { ...row('m1', { k: 'catch', id: 'tyee', kg: 22.4, shiny: true, q: 3 }, 240000, 156000, 167), mine: true, fee: 24000 },
         { ...row('m2', { k: 'fungi', id: 'chanterelle', kg: 0.8 }, 6800, 4500, 3), mine: true, fee: 680 },
@@ -1461,7 +1494,7 @@ const UI = {
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true }));
+    phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1484,6 +1517,9 @@ const UI = {
       input.value = '25';
       input.dispatchEvent(new Event('input'));
     }
+    if (arg === 'clothes') click('[data-filter="piece"]');
+    if (arg === 'clotheslist') click('[data-mode="sell"]');
+    if (arg === 'clothessell') { click('[data-mode="sell"]'); click('[data-sell="k:capmk001"] .ph-decor-name'); }
     if (arg === 'cars') click('[data-filter="car"]');
     if (arg === 'car') { click('[data-open="c:coupe"] .ph-decor-name'); click('[data-paint="1"]'); }
     if (arg === 'carkeys') click('[data-open="c:coupe"] .ph-decor-name');
@@ -5377,6 +5413,7 @@ try {
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
+  else if (q.has('garmentperf')) stats = await (await import('./capture-garmentperf.js')).garmentPerf(q.get('garmentperf'), stage);
   else if (q.has('garment')) stats = await (await import('./capture-garment.js')).garmentShot(q.get('garment'), SIZE, stage);
   else if (q.has('hairsheet')) stats = await (await import('./capture-hairsheet.js')).hairSheet(q.get('hairsheet'), SIZE, stage, (await import('../src/player/hairdata.js').catch(() => ({}))).HAIR);
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);

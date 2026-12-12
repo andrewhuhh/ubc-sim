@@ -1436,6 +1436,7 @@ parcels = new Parcels({
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, 0, got.s, got.u]),
   endTryOn,
+  shop: SHOP_OPEN || devQuery.has('shop') ? () => openPhone('shop', false, 'boxes') : null,
 });
 held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
@@ -1609,9 +1610,9 @@ phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.close(), toast, sound, goHome: (p) => { held.close(); marks.track(p); } }) : null;
 if (decorPhone) phone.addApp(decorPhone);
-const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); } }) : null;
+const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); }, clothesOn: SHOP_OPEN || devQuery.has('shop'), fit: () => avatar.look.fit || {} }) : null;
 if (marketPhone) phone.addApp(marketPhone);
-if (SHOP_OPEN || devQuery.has('shop')) phone.addApp(shopApp({ toast, sound }));
+if (SHOP_OPEN || devQuery.has('shop')) phone.addApp(shopApp({ toast, sound, tryOn: (list) => tryOn(...list), endTryOn, selfie: (f) => { selfie = f; } }));
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
@@ -1963,12 +1964,12 @@ function updateLook(patch) {
 }
 
 /**
- * Try-on hook for Parcels: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
+ * Try-on hook for Parcels and the Shop: wears resolved fit entries [id, c, w, s, u] on the local avatar, seen by peers too,
  * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
  */
-function tryOn(entry) {
+function tryOn(...entries) {
   trying ??= avatar.look;
-  avatar.setLook({ ...trying, fit: wearPiece(trying.fit, entry) });
+  avatar.setLook({ ...trying, fit: entries.reduce(wearPiece, trying.fit) });
   mp.setLook(avatar.look);
 }
 function endTryOn(keep = false) {

@@ -3,6 +3,8 @@
 // Exotics and Legendaries, the same for everyone and new each day at DROP.hour UTC, 04:00 Pacific standard time).
 // A piece is on sale only with src 'shop' (or 'vault' in a drop) and not retired. Pure.
 import { CATALOG, PIECE } from '../player/cosmeticdata.js';
+import { BUNDLES, OUTFIT_SHARE } from './bundledata.js';
+import { pieceShopPrice } from './prices.js';
 
 export const DROP = { n: 8, hour: 12, day: 24 * 3600e3 };
 
@@ -38,4 +40,21 @@ export function onSale(id, now) {
   const p = PIECE[id];
   if (!p || !forSale(p)) return false;
   return (p.src === 'shop' && p.band <= 1) || todayDrop(now).ids.includes(id);
+}
+
+/** The outfits on sale at `now`: every piece in them is. */
+export const bundlesOnSale = (now) => BUNDLES.filter((b) => b.pieces.every(([id]) => onSale(id, now)));
+
+/** The outfits a piece is part of that are on sale. */
+export const bundlesOf = (id, now) => bundlesOnSale(now).filter((b) => b.pieces.some(([x]) => x === id));
+
+/**
+ * What outfit `b` costs a closet: its pieces not owned in their colourway (`missing`), their price one by one (`full`)
+ * and the outfit's price for them (`c`, OUTFIT_SHARE of full, in cents).
+ */
+export function bundlePrice(b, closet) {
+  const owned = (id, c) => (closet?.pieces || []).some((x) => x.id === id && x.c === c);
+  const missing = b.pieces.filter(([id, c]) => !owned(id, c));
+  const full = missing.reduce((s, [id]) => s + pieceShopPrice(PIECE[id]), 0);
+  return { missing, full, c: Math.round(full * OUTFIT_SHARE) };
 }
