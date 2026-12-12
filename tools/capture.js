@@ -1388,8 +1388,10 @@ const UI = {
   },
   /**
    * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
-   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
-   * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
+   * for the capture; the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
+   * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
+   * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
+   * page with its cap owned).
    */
   async shop(arg = 'today') {
     localStorage.clear();
@@ -1399,19 +1401,27 @@ const UI = {
     const hero = PIECE['campus.pompom-beanie'];
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    if (arg === 'outfit') s.closet = { v: 2, pieces: [{ u: 'capshop2', id: 'campus.ball-cap', c: 0, s: 0, at: 1 }] };
+    store.set('shopWish', ['today', 'wish', 'tryon'].includes(arg) ? [hero.id, 'campus.varsity', 'campus.knit-scarf'] : []);
     store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
     const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
-    phone.addApp(shopApp({ toast: noop, sound: null, now: () => Date.UTC(2026, 11, 12, 18) }));
+    phone.addApp(shopApp({ toast: noop, sound: null, tryOn: noop, endTryOn: noop, selfie: noop, now: () => Date.UTC(2026, 11, 12, 18) }));
     phone.openApp('shop');
-    if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
+    else if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
     if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
-    if (['item', 'owned', 'short'].includes(arg)) {
+    if (['item', 'owned', 'short', 'tryon'].includes(arg)) {
       document.querySelector('[data-open="' + hero.id + '"]').click();
       document.querySelector('[data-way="1"]').click();
+    }
+    if (arg === 'tryon') document.querySelector('[data-act="try"]').click();
+    if (arg === 'outfit') {
+      document.querySelector('[data-open="campus.wordmark-hoodie"]').click();
+      document.querySelector('[data-open="o:gameday"]').click();
     }
     await new Promise((done) => setTimeout(done, 1200));
     await frames(4);

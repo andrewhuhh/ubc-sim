@@ -5,7 +5,8 @@ import { PRODUCE } from '../src/activities/farm/farmproduce.js';
 import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, SHOP_BAND, pieceShopPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
 import { DRIVE, PAINTS } from '../src/world/vehicledata.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
-import { BANDS, BOXES, THEMES, CATALOG, POOLS } from '../src/player/cosmeticdata.js';
+import { BANDS, BOXES, THEMES, CATALOG, POOLS, PIECE } from '../src/player/cosmeticdata.js';
+import { BUNDLES, OUTFIT_SHARE } from '../src/economy/bundledata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 import { VENUES } from '../src/activities/venues/venuedata.js';
 
@@ -66,6 +67,16 @@ for (const b of BOXES) {
 if (SHOP_BAND.length !== BANDS.length || SHOP_BAND.some((d, i) => !(d > PIECE_BAND[i]))) bad.push('SHOP_BAND must cover every band and stay above PIECE_BAND');
 for (const p of CATALOG) if ((p.src === 'shop' || p.src === 'vault') && !(pieceShopPrice(p) > Math.max(...(p.chroma ? p.chroma.map((_, i) => i) : [undefined]).map((c) => piecePrice(p, c))))) bad.push(p.id + ' sells in the Shop for no more than a shopkeeper pays');
 for (const p of CATALOG) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, c) > 0)) bad.push(p.id + ' has no worth');
+if (!(OUTFIT_SHARE > 0 && OUTFIT_SHARE <= 1)) bad.push('OUTFIT_SHARE must be in (0, 1]');
+for (const b of BUNDLES) {
+  if (b.pieces.length < 2 || new Set(b.pieces.map(([id]) => id)).size < b.pieces.length) bad.push('outfit ' + b.id + ' needs two or more different pieces');
+  for (const [id, c] of b.pieces) {
+    const p = PIECE[id], n = p?.ways?.length || 0;
+    if (!p) bad.push('outfit ' + b.id + ' names unknown piece ' + id);
+    else if (n ? !(Number.isInteger(c) && c >= 0 && c < n) : c !== undefined) bad.push('outfit ' + b.id + ' has a bad colourway for ' + id);
+  }
+}
+if (new Set(BUNDLES.map((b) => b.id)).size !== BUNDLES.length) bad.push('duplicate outfit ids');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);

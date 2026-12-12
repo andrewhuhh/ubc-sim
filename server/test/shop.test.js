@@ -86,3 +86,35 @@ describe('piecebuy', () => {
     expect(r.data.results[0]).toMatchObject({ ok: false, err: 'funds' });
   });
 });
+
+describe('outfitbuy', () => {
+  const GAMEDAY = ['campus.wordmark-hoodie', 'campus.sweatpants', 'campus.ball-cap', 'campus.knit-scarf'];
+  const before = {};
+  beforeAll(() => {
+    for (const id of GAMEDAY) {
+      before[id] = PIECE[id].src;
+      PIECE[id].src = 'shop';
+    }
+  });
+  afterAll(() => {
+    for (const id of GAMEDAY) PIECE[id].src = before[id];
+  });
+
+  it('buys the pieces not owned in their colourway at the outfit share, and refuses once all are owned', async () => {
+    const { BUNDLE, OUTFIT_SHARE } = await import('../../src/economy/bundledata.js');
+    const b = BUNDLE.gameday, s = state(10000, [{ u: 'abcdefg1', id: 'campus.ball-cap', c: 0, s: 0, at: 0 }]);
+    const full = b.pieces.filter(([id]) => id !== 'campus.ball-cap').reduce((n, [id]) => n + pieceShopPrice(PIECE[id]), 0);
+    const r = apply(s, { t: 'outfitbuy', id: 'gameday' }, ctx);
+    expect(r).toMatchObject({ ok: true, c: Math.round(full * OUTFIT_SHARE) });
+    expect(r.out.pieces.map((x) => [x.id, x.c])).toEqual([['campus.wordmark-hoodie', 0], ['campus.sweatpants', 1], ['campus.knit-scarf', 0]]);
+    expect(s.closet.pieces.length).toBe(4);
+    expect(apply(s, { t: 'outfitbuy', id: 'gameday' }, ctx)).toEqual({ ok: false, err: 'owned' });
+  });
+
+  it('refuses an outfit off sale, short funds, the client and a closed Shop', () => {
+    expect(apply(state(), { t: 'outfitbuy', id: 'rowing' }, ctx)).toEqual({ ok: false, err: 'bad_item' });
+    expect(apply(state(100), { t: 'outfitbuy', id: 'gameday' }, ctx)).toEqual({ ok: false, err: 'funds' });
+    expect(apply(state(), { t: 'outfitbuy', id: 'gameday' }, { ...ctx, server: false })).toEqual({ ok: false, err: 'server_only' });
+    expect(apply(state(), { t: 'outfitbuy', id: 'gameday' }, { ...ctx, shop: false })).toEqual({ ok: false, err: 'closed' });
+  });
+});
