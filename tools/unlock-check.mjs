@@ -8,8 +8,12 @@
 // and render. After unlock it fails on fetch, Cache Storage, Worker, WebAssembly compiles, DecompressionStream,
 // createImageBitmap, gl.compileShader or gl.linkProgram; on a frame whose world.update or interiors.update does more
 // than LIMIT_MS of work on the CPU, garbage collection aside; or on a frame that uploads more than UPLOAD_MAX bytes of
-// buffers and textures. A player's boot compiles no program of the Nest's faux glass (activities/hubs/, staff only);
-// staff compile it in the boot warm (Hubs.prime before warmLate).
+// buffers and textures. With hub realms on, a walk with the welcome's hubs cap keeps the Nest shut in place and compiles
+// its faux glass (activities/hubs/) in the boot warm (Hubs.prime before warmLate); one without it compiles no faux
+// program and opens the Nest in place, so it stands at the south door until the Nest is pending or open (NEST_WAIT
+// frames at most). Who gets the cap is read from the server (server/hubzone.js hubsFor, for a role-less player with
+// HUBS on), so the walks follow the access rule: while it is staff only, the player walk is hubs off and the staff walk
+// hubs on; once players have it, both are hubs on and a nocap walk (the kill switch: HUBS off) is the hubs-off one.
 // GC aside means every collection the GC observer reports and the incremental-marking steps V8 runs on the main thread
 // between them, which it doesn't: while a marking cycle runs, V8 charges a share of it (up to 12 ms a step) to whatever
 // allocates, so a build step that costs 0.2 ms otherwise can read as 6. Both are read from V8's own trace events (every
@@ -40,8 +44,9 @@
 // that is over in most runs does. Every pass is printed, and each site with its work in every pass. A site over
 // LIMIT_MS in any pass that doesn't fail is a warning, written to the job summary in CI too: it goes on the watch list
 // (docs/STREAMING.md, After unlock, and AGA-429) as work to do (docs/ARCHITECTURE.md, Review boundaries).
-// node tools/unlock-check.mjs [--report] [--tier low] [--as player|staff]   every tier in TIERS, each walked both ways;
-// --report lists the worst frames (CI runs one job per tier and way, .github/workflows/ci.yml)
+// node tools/unlock-check.mjs [--report] [--tier low] [--as player|staff|nocap]   every tier in TIERS, each walked every way;
+// --report lists the worst frames (CI runs one job per tier and way, .github/workflows/ci.yml); --ways prints 1 when
+// there is a walk to take (CI skips a nocap job while players have no hubs cap) and 0 when there isn't
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,7 +54,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const TIERS = ['low', 'lean', 'medium', 'high'], LIMIT_MS = 4, UPLOAD_MAX = 1 << 20, TIMING = 2, SAMPLE_US = 250, GAP = 2, PASSES = 3, VOTES = 2, NEAR = 30, HARD_MS = 6, PROBES = 3, PROBE_TRIES = 3, PROBE_MS = 8;
-const HOPS = 80, RUN_IN = 120, SETTLE = 900;
+const HOPS = 80, RUN_IN = 120, SETTLE = 900, NEST_WAIT = 600;
 // Spawn starts: the title shot the load runs under, where each player spawns (null: the first spawn, world/places.js),
 // the title's frames after unlock and the seconds of play after them that must paint and upload no near cover.
 const TITLE_SHOT = 'clock', SPAWNS = { first: null, far: [1100, 1400] }, TITLE_FRAMES = 60, SPAWN_S = 10;
@@ -57,14 +62,19 @@ const args = process.argv.slice(2), REPORT = args.includes('--report');
 const TIER = process.env.UNLOCK_TIER;
 if (!TIER) {
   const only = args.includes('--tier') ? [args[args.indexOf('--tier') + 1]] : TIERS;
+  // With hub realms on, each tier is walked as a player and as staff (the Nest shut in place, its doors' stand-ins
+  // shown); while the hubs cap is staff only the player's walk has none and the Nest opens in place as before, and once
+  // players have it a nocap walk (hubs off) is added for that.
+  const { HUB_REALMS } = await import('../src/core/flags.js'), { hubsFor } = await import('../server/hubzone.js');
+  const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : null, open = hubsFor({ HUBS: '1' }, null);
+  const ways = (HUB_REALMS ? ['', 'staff', ...(open ? ['nocap'] : [])] : ['']).filter((w) => !as || (w || 'player') === as);
+  if (args.includes('--ways')) {
+    console.log(ways.length ? 1 : 0);
+    process.exit(0);
+  }
+  if (!ways.length) console.log('unlock: no ' + as + ' walk (' + (HUB_REALMS ? 'players have no hubs cap, so the player walk is the hubs-off one: server/hubzone.js hubsFor' : 'hub realms are off') + ')');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unlock-'));
   let failed = 0;
-  // With hub realms on, each tier is walked twice: as a player (the welcome's hubs cap is staff only, so the Nest opens in
-  // place as before) and as staff (the Nest shut in place, its doors' stand-ins shown).
-  const { HUB_REALMS } = await import('../src/core/flags.js');
-  const as = args.includes('--as') ? args[args.indexOf('--as') + 1] : null;
-  const ways = (HUB_REALMS ? ['', 'staff'] : ['']).filter((w) => !as || (w || 'player') === as);
-  if (!ways.length) console.log('unlock: no ' + as + ' walk (hub realms are off)');
   const run = (tier, pass) => {
     const [t, way = ''] = tier.split(' '), out = path.join(dir, t + (way && '-' + way) + '-' + pass + '.json');
     let code = 0;
@@ -231,11 +241,14 @@ const physics = new Physics(data);
 for (const run = drawnColliders(world.drawn, physics); !run.next().done;);
 useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
-// With hub realms on (core/flags.js HUB_REALMS, main.js) and the welcome's hubs cap (staff only), a hub building stays shut
-// in place and its doors show the stand-ins; a player's welcome has no cap and the building opens in place as before.
-const { HUB_REALMS } = await S('core/flags.js');
-const STAFF = HUB_REALMS && process.env.UNLOCK_HUBS === 'staff', NEST = (await S('interiors/hubdata.js')).HUBS.nest.id;
-const hubFronts = STAFF ? await (async () => {
+// With hub realms on (core/flags.js HUB_REALMS, main.js) and the welcome's hubs cap (server/hubzone.js hubsFor), a hub
+// building stays shut in place and its doors show the stand-ins; a welcome without the cap opens it in place as before.
+// The player walk (UNLOCK_HUBS '') has the cap when hubsFor gives it to a role-less player, the staff walk always, the
+// nocap walk never. Only the player walk sweeps the fresh tiles.
+const { HUB_REALMS } = await S('core/flags.js'), { hubsFor } = await import('../server/hubzone.js'), WAY = process.env.UNLOCK_HUBS || '';
+const CAP = HUB_REALMS && (WAY === 'staff' || (WAY === '' && hubsFor({ HUBS: '1' }, null))), SWEEP = WAY === '';
+const { HUBS } = await S('interiors/hubdata.js'), NEST = HUBS.nest.id, SOUTH = HUBS.nest.doors[0];
+const hubFronts = CAP ? await (async () => {
   const [{ hubOn }, { frontMaterials, hubFronts: fronts }] = await Promise.all([S('interiors/hubdata.js'), S('activities/hubs/hubfront.js')]);
   interiors.shut = (id) => !!hubOn(id);
   const mats = frontMaterials();
@@ -474,8 +487,8 @@ const courierBag = bagMaterial(), courierEye = { pos: new THREE.Vector3(), ridin
 const courierFolk = new CourierFolk({ scene, camera, player: courierEye, material: courierBag });
 await warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: [...world.vehicles.materials, ...courierFolk.materials, courierBag, ...interiors.materials, ...hubFronts, ...players.materials, HELD_BALL, displayMaterial(), ...cardWarmMaterials()], pairs: () => players.fadePairs(avatar) });
 // Staff with the welcome's cap in by the boot warm: Hubs.prime puts the Nest's faux glass in before warmLate, which
-// compiles it behind the loading screen. A player never has it in the scene and compiles no faux program at all.
-if (STAFF) {
+// compiles it behind the loading screen. A walk without the cap never has it in the scene and compiles no faux program.
+if (CAP) {
   const [{ swapGlass, frontCuts }, { FAUX }] = await Promise.all([S('activities/hubs/hubfront.js'), S('render/fauxroom.js')]);
   FAUX.uFaux.value = 1;
   for (const { key, c } of frontCuts()) interiors.cut(key, c);
@@ -550,7 +563,7 @@ peers.set('peer', { id: 'peer', name: 'Peer', look: {}, state: { x: focus.x, y: 
 const frames = [];
 // What Parcels and the item previews show in the world after unlock (AGA-525): a piece as the reveal shows it and a photo card.
 const previews = [fitPiece(pieceModel(PIECE[Object.keys(PIECE)[0]])), heldModel({ k: 'photo', id: 'coho' }).object, new THREE.Mesh(bagGeometry(), courierBag)];
-let nestOpen = false;
+let nestOpen = false, nestHeld = 0;
 const seenNest = (f) => ((nestOpen ||= interiors.pending?.e.id === NEST || [...interiors.open.values()].some((st) => st.e.id === NEST)), f);
 for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
   const to = ROUTE[r];
@@ -584,6 +597,9 @@ for (let r = 1, from = ROUTE[0]; r < ROUTE.length; r++) {
       if (courier) courierFolk.update(1 / 60, false);
       frames.push(seenNest(frame()));
     }
+    // Without the cap, the Nest opens in place: stand at its south door until it is pending or open, as whatever the pump
+    // was still building when the walk came by can hold it off (wall-time budgets, so a slower machine takes longer).
+    for (; !CAP && !nestOpen && nestHeld < NEST_WAIT && Math.hypot(from[0] - SOUTH.x, from[1] - SOUTH.z) < 10; nestHeld++) frames.push(seenNest(frame()));
     for (const o of shown) scene.remove(o);
     if (courier) {
       courierFolk.set(null);
@@ -627,7 +643,7 @@ const ghostText = 'clear course: ghosted ' + ghosted.length + ' vehicles (1 owne
 // The fresh-tile sweep (players' walks don't reach every tile): until every streamed ground and paint tile has been
 // made after unlock and near cover has painted every ground tile after unlock, teleport RUN_IN m short of the nearest
 // tile still owed (a streamed tile made before unlock waits until it has been dropped), drive in at SPEED and stand
-// until the streams and near cover are idle (at most SETTLE frames). The player's walk only, not staff's.
+// until the streams and near cover are idle (at most SETTLE frames). The player's walk only, not staff's or nocap's.
 const owed = () => {
   for (const e of queuedAfter) if (e.state === 'shown' || e.state === 'empty') madeAfter.add(e);
   const out = [];
@@ -641,7 +657,7 @@ const owed = () => {
 const idle = () => ![...streamed.keys()].some((e) => e.state === 'queued') && !(cover && (cover.todo.length || cover.tile || cover.strips.length));
 let hops = 0;
 const sweepFrom = frames.length;
-for (let left = owed(); !STAFF && left.length && hops < HOPS; left = owed(), hops++) {
+for (let left = owed(); SWEEP && left.length && hops < HOPS; left = owed(), hops++) {
   const [x0, z0] = [focus.x, focus.z], pick = (left.some((o) => o.ready) ? left.filter((o) => o.ready) : left).sort((a, b) => Math.hypot(a.x - x0, a.z - z0) - Math.hypot(b.x - x0, b.z - z0))[0];
   const far = !left.some((o) => o.ready), d = Math.hypot(pick.x - x0, pick.z - z0) || 1;
   // Only tiles made before unlock and still kept are owed: go the other way, far enough that they drop.
@@ -656,7 +672,7 @@ for (let left = owed(); !STAFF && left.length && hops < HOPS; left = owed(), hop
   }
   for (let i = 0; i < SETTLE && (i < 30 || !idle()); i++) frames.push(frame());
 }
-const unswept = STAFF ? [] : owed();
+const unswept = SWEEP ? owed() : [];
 // The drape negative test: a first-visit ground tile draped whole in one frame (the device drape the bake and the
 // resident tiers run, world/groundtiles.js GROUND_TILES), the one with the most vertices, must read over HARD_MS in VOTES of PROBES.
 const drapeKey = [...GROUND_TILES].map(([key, make]) => {
@@ -736,8 +752,8 @@ if (TIER === 'lean') {
   Object.assign(released, { canvases: n, bytes });
 }
 const fails = [...compiled.map((p) => 'after unlock: compiled ' + p), ...[...unlocked.events].map(([e, k]) => 'after unlock: ' + e + (k > 1 ? ' (' + k + ' times)' : ''))];
-if (!STAFF && renderer.info.programs.some((p) => p.cacheKey.includes('-faux'))) fails.push('a player compiled the Nest\'s faux glass program (hubs are off for them)');
-if (STAFF && world.nestGlass && !fauxBoot) fails.push('staff: the Nest\'s faux glass did not compile in the boot warm');
+if (!CAP && renderer.info.programs.some((p) => p.cacheKey.includes('-faux'))) fails.push('the ' + (WAY || 'player') + ' walk compiled the Nest\'s faux glass program (hubs are off for it)');
+if (CAP && world.nestGlass && !fauxBoot) fails.push((WAY || 'player') + ': the Nest\'s faux glass did not compile in the boot warm');
 if (TIER === 'lean' && !canvasTrap) fails.push('negative test failed: a draw to a released canvas was not caught (render/canvasart.js)');
 for (const d of lateCanvasDraws) fails.push('a canvas released after upload was drawn again (' + d.what + '): mark its texture liveCanvas (render/canvasart.js). ' + d.at);
 if (TIER === 'lean') console.log('unlock ' + TIER + ': ' + released.canvases + ' static canvases released (' + (released.bytes / 1048576).toFixed(1) + ' MB), ' + lateCanvasDraws.length + ' drawn again');
@@ -846,11 +862,11 @@ if (ghostBatch.geometry !== bodyBatch.geometry) fails.unshift('the clear course\
 if (unswept.length) fails.unshift('the fresh-tile sweep left ' + unswept.length + ' tile(s) not made after unlock in ' + hops + ' hops, e.g. ' + unswept.slice(0, 3).map((o) => o.what).join(', '));
 if (process.env.UNLOCK_OUT) fs.writeFileSync(process.env.UNLOCK_OUT, JSON.stringify({ slow, cpu, world: frames.map((f) => +f.world.toFixed(2)), interiors: frames.map((f) => +f.interiors.toFixed(2)) }));
 fails.splice(hard, 0, ...frames.filter((f) => f.up > UPLOAD_MAX).map((f) => 'frame ' + f.n + ' at ' + spot(f) + ': uploaded ' + (f.up / 1024).toFixed(0) + ' KB'));
-if (nestOpen === STAFF) fails.unshift(STAFF ? 'the Nest opened in place for staff (hub realms shut it)' : 'the Nest never opened in place for a player on the walk past its south door');
+if (nestOpen === CAP) fails.unshift(CAP ? 'the Nest opened in place on the ' + (WAY || 'player') + ' walk (hub realms shut it)' : 'the Nest never opened in place on the ' + (WAY || 'player') + ' walk, ' + NEST_WAIT + ' frames at its south door');
 const timingOnly = fails.length && fails.every((f) => / took /.test(f));
 const worst = (k) => Math.max(...frames.map((f) => f[k]));
 const worstCpu = (k) => Math.max(0, ...cpu[k]).toFixed(1);
-const summary = TIER + (STAFF ? ' staff' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot (' + warmed.size + ' programs, ' + fauxBoot + ' faux); worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (STAFF ? '' : '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms') + '; drape negative test: ' + drapeText + '; ' + ghostText;
+const summary = TIER + (WAY ? ' ' + WAY : '') + (HUB_REALMS ? ' (hubs ' + (CAP ? 'on' : 'off') + ')' : '') + ': ' + frames.length + ' frames after a ' + (bootMs / 1000).toFixed(1) + ' s boot (' + warmed.size + ' programs, ' + fauxBoot + ' faux); worst world.update ' + worst('world').toFixed(1) + ' ms, interiors.update ' + worst('interiors').toFixed(1) + ' ms (less GC), upload ' + (worst('up') / 1024).toFixed(0) + ' KB; worst work on the CPU world ' + worstCpu('world') + ' ms, interiors ' + worstCpu('interiors') + ' ms (' + (clocked ? 'thread CPU clock' : sampled ? 'samples' : 'wall time') + ', less GC)' + (sampled ? '; a sample every ' + (sampled.every * 1000).toFixed(0) + ' µs (median)' : '') + (traceFile ? '; ' + markSteps.length + ' incremental-marking steps on the main thread counted as GC (largest ' + Math.max(0, ...markSteps).toFixed(1) + ' ms)' : '; incremental marking not read (run through the parent for its trace file)') + '; negative test: ' + probeText + (CAP ? '' : '; the Nest ' + (nestOpen ? 'opened' : 'never opened') + ' in place' + (nestHeld ? ' (' + nestHeld + ' frames held at its south door)' : '')) + (SWEEP ? '; fresh-tile sweep: ' + hops + ' hops, ' + (frames.length - sweepFrom) + ' frames, ' + madeAfter.size + ' of ' + streamed.size + ' streamed tiles made and ' + [...GROUND_TILES.keys()].filter((k) => coveredAfter.has(k)).length + ' of ' + GROUND_TILES.size + ' ground tiles near-covered after unlock, worst work on the CPU world ' + Math.max(0, ...cpu.world.slice(sweepFrom)).toFixed(1) + ' ms' : '') + '; drape negative test: ' + drapeText + '; ' + ghostText;
 if (REPORT) {
   const seen = new Map();
   for (const f of frames) for (const w of f.who) seen.set(w, (seen.get(w) || 0) + 1);
