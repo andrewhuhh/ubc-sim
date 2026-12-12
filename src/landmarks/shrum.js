@@ -45,9 +45,10 @@ export function prepareShrum(data, ground = heightAt, base = baseOf) {
   const eave = b.H * 0.8;
   const frame = { x: front.mx, z: front.mz, a: -front.ry };
   const half = front.len * 0.38;
+  const shop = shopPlan(b, front, walls, grade);
+  if (!shop) return null;
   b.shell = true;
   b.tower = { y: eave, p: rect(frame, -half, half, -20, -0.65) };
-  const shop = shopPlan(b, front, walls, grade);
   return { b, front, walls, y, eave, entry: front.along(main), sill: grade(main), shop, service, grade };
 }
 

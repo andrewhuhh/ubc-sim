@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { Acc, TRIM_ATTRS, UP, geometryFrom } from '../buildings/buildkit.js';
 import { ARCH, colliders } from '../world/colliders.js';
 import { artCanvas, uploadOnce } from '../render/canvasart.js';
@@ -16,14 +16,14 @@ export function shopPlan(b, front, walls, grade) {
   const [x, , z] = side.P(side.len - (jamb + end) / 2, 0, 0);
   const floor = grade({ x, z, nx: side.nx, nz: side.nz }) + 0.22;
   const cos = side.ux * front.nx + side.uz * front.nz;
-  if (cos < 0.9) throw new Error('SHRM courtyard angle changed');
+  if (cos < 0.9) return null;
   const rear = side.P(side.len - depth / cos, 0, 0);
   const left = front.along({ x: rear[0], z: rear[2] });
   // Cut back the collision prism just at grade. The two glazed walls, floor
   // and lintel below are solid separately, leaving one opening into the shop.
   const p = b.p.slice(), corner = front.P(0, 0, 0);
   const index = p.findIndex((v, j) => j % 2 === 0 && Math.hypot(v - corner[0], p[j + 1] - corner[2]) < 0.01);
-  if (index < 0) throw new Error('SHRM storefront corner changed');
+  if (index < 0) return null;
   const pt = (x, d) => { const [a, , b] = front.P(x, 0, -d); return [a, b]; };
   p.splice(index, 2, ...pt(left, depth), ...pt(width, depth), ...pt(width, 0));
   b.recess = { y: floor + high, p };
@@ -90,7 +90,7 @@ export function addSandwichShop(group, { front, shop }, glass, canopy) {
   const { side, floor, left, cos } = shop, fine = QUALITY.level >= 2;
   for (const s of [1, 3.8, 6, 8]) {
     const [x, , z] = side.P(side.len - s, 0, 0.95);
-    reserve(x, z, 1.75);
+    reserve(x, z, 1.75, LANDMARK);
   }
   const batch = new Acc({ ...TRIM_ATTRS, uv: 2 });
   batch.ex = [0.95, 0.08];
