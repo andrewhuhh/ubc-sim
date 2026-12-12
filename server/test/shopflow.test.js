@@ -47,13 +47,15 @@ async function player(name, c) {
 }
 
 describe('Shop activation, end to end', () => {
-  it('ships with the Shop and the Marketplace on, Campus in stock and the scarf bound', async () => {
+  it('ships with the Shop and the Marketplace on, Campus and Street in stock and the scarf bound', async () => {
     expect(SHOP_OPEN).toBe(true);
     expect(MARKET_OPEN).toBe(true);
     const shelf = catalogue().map((p) => p.id), now = Date.now(), today = todayDrop(now).ids;
     expect(shelf).toContain(BEANIE);
-    expect(shelf.every((id) => PIECE[id].box === 'campus' && PIECE[id].band <= 1)).toBe(true);
-    expect(today).toEqual(expect.arrayContaining(['campus.varsity', 'campus.arch-crewneck', 'campus.track-jacket', 'campus.rowing-halfzip', 'campus.grad']));
+    expect(shelf).toContain('street.leopard-babytee');
+    expect(shelf.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band <= 1)).toBe(true);
+    expect(today).toHaveLength(8);
+    expect(today.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band >= 2 && PIECE[id].band <= 3)).toBe(true);
     expect(onSale('campus.prismatic-varsity', now)).toBe(false);
     expect(onSale(SCARF, now)).toBe(false);
 

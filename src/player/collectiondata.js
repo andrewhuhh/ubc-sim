@@ -2,7 +2,7 @@
 // are frozen once shipped (tools/catalog-check.mjs). Pure data: player/cosmeticdata.js appends them to CATALOG and
 // PIECE and keeps them out of the box POOLS. A piece's band, cat, src and retired belong to Gameplay; base, pattern,
 // gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'shop' sells in the Shop
-// app (economy/shopdrop.js; Campus does); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
+// app (economy/shopdrop.js; Campus and Street do); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
 // is granted by the server only. ways[i] is a colourway [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant
 // index (a fifth entry swaps the pattern for that colourway). fills lists the other slots a piece covers (a dress fills
 // 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
@@ -107,7 +107,7 @@ const STREET = [
     c: [BLACK, METAL], ways: [['Quilted Black', BLACK, METAL], ['Quilted Cream', S_CREAM, METAL], ['Croc Brown', BROWN, METAL, null, 'croc'], ['Croc Green', '#2f4a3a', METAL, null, 'croc']] },
   { id: 'street.hoops-chain', band: 2, slot: 'acc', cut: 'f', name: 'Gold Hoops & Layered Chain', base: 'hoopchain', pattern: 'metal',
     c: [METAL, METAL], ways: [['Gold', METAL, METAL], ['Silver', SILVER, SILVER]] },
-].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'shop', retired: false, ...p }));
 
 /** Eyewear (drop 3): c[0] is the frame and c[1] the lens tint; the round and square frames have open lenses. */
 const TORT = '#6a3d22', CLEAR = '#c9d6de', SMOKE = '#3a3f44', LENS_GREEN = '#2f3f36', AMBER = '#c8782a', BLUSH = '#e7c3c8', PALE = '#dfe8ec', TEAL = '#2a7f86';
