@@ -27,7 +27,7 @@ export const QUESTS = [
       { id: 'crew', kind: 'crew', at: 'nest-in', name: 'Bring someone to the Nest', say: 'Last thing: a party needs people. Bring someone in, or send your invite link.' },
     ],
     done: 'Best Homecoming yet. Thank you.',
-    reward: { award: { k: 'award', id: 'badge', ev: 'homecoming', t: 'Thunderbird Homecoming' } },
+    reward: { award: { k: 'award', id: 'badge', ev: 'homecoming', t: 'Thunderbird Homecoming' }, piece: { key: 'homecoming-2026:scarf', id: 'homecoming.scarf' } },
   },
 ];
 

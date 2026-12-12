@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { QUEST, placeOf, statKeys } from '../../src/activities/quests/questdata.js';
@@ -9,6 +9,7 @@ import { fresh } from '../../src/economy/actions.js';
 import { putEconomy, stored, economyOf } from '../save.js';
 import { bump } from '../stats.js';
 import { getQuests, postQuests, stateOf } from '../quests.js';
+import { PIECE } from '../../src/player/cosmeticdata.js';
 
 const Q = QUEST.homecoming;
 const OPENED = 1;
@@ -57,6 +58,19 @@ async function setStep(id, n, base = 0, at = 0) {
   for (const [stat, v] of [[k.step, n], [k.base, base], [k.at, at]]) await env.DB.prepare('INSERT INTO player_stats (account_id, stat, n) VALUES (?, ?, ?) ON CONFLICT (account_id, stat) DO UPDATE SET n = excluded.n').bind(id, stat, v).run();
 }
 const door = () => SPOTS['nest-door'];
+/** A stand-in quest scarf while UBCS-508's homecoming.scarf isn't in the catalog. */
+const STAND_IN = { id: 'homecoming.scarf', box: 'homecoming', band: 2, slot: 'acc', name: 'Homecoming Scarf', base: 'scarf', pattern: 'solid', c: ['#f2a900', '#002145'], trim: null, src: 'quest' };
+let added = false;
+beforeAll(() => {
+  if (!PIECE[STAND_IN.id]) (PIECE[STAND_IN.id] = STAND_IN), (added = true);
+});
+afterAll(() => {
+  if (added) delete PIECE[STAND_IN.id];
+});
+async function scarves(id) {
+  const s = economyOf(stored(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first()));
+  return s.closet.pieces.filter((x) => x.q === Q.reward.piece.key);
+}
 const inside = () => SPOTS['nest-in'];
 
 describe('quests', () => {
@@ -109,6 +123,23 @@ describe('quests', () => {
     expect((await post(c, 'check', { at: p })).data).toMatchObject({ step: 6, passed: 5 });
   });
 
+  it('grants the scarf on a later visit when the piece reaches the catalog after the quest was done', async () => {
+    const c = await player();
+    const id = Q.reward.piece.id, had = PIECE[id];
+    delete PIECE[id];
+    await setStep(c.id, 6, 0, Date.now());
+    expect((await post(c, 'talk', { at: inside(), crew: true })).data).toMatchObject({ done: true });
+    expect(await scarves(c.id)).toHaveLength(0);
+    PIECE[id] = had ?? STAND_IN;
+    try {
+      await call(c, getQuests);
+      await call(c, getQuests);
+      expect(await scarves(c.id)).toHaveLength(1);
+    } finally {
+      if (!had) delete PIECE[id];
+    }
+  });
+
   it('finishes with company in the Nest: an award, the course and its XP, once', async () => {
     const c = await player();
     await setStep(c.id, 6, 0, Date.now());
@@ -120,6 +151,7 @@ describe('quests', () => {
     expect(r.data).toMatchObject({ step: 7, done: true, passed: 6, xp: 70 });
     const s = economyOf(stored(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(c.id).first()));
     expect(s.backpack.items.filter((x) => x.k === 'award' && x.ev === 'homecoming')).toHaveLength(1);
+    expect(await scarves(c.id)).toEqual([expect.objectContaining({ id: Q.reward.piece.id, q: Q.reward.piece.key })]);
     expect(await env.DB.prepare("SELECT course FROM credits WHERE account_id = ? AND course = 'tbird100'").bind(c.id).first('course')).toBe('tbird100');
     expect((await post(c, 'talk', { at: inside(), crew: true })).data).toEqual({ id: 'homecoming', step: 7, done: true });
   });
