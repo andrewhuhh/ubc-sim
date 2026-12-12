@@ -48,15 +48,16 @@ async function player(name, c) {
 }
 
 describe('Shop activation, end to end', () => {
-  it('ships with the Shop and the Marketplace on, Campus and Street in stock and the scarf bound', async () => {
+  it('ships with the Shop and the Marketplace on, Campus, Street and Eyewear in stock and the scarf bound', async () => {
     expect(SHOP_OPEN).toBe(true);
     expect(MARKET_OPEN).toBe(true);
     const shelf = catalogue().map((p) => p.id), now = Date.now(), today = todayDrop(now).ids;
     expect(shelf).toContain(BEANIE);
     expect(shelf).toContain('street.leopard-babytee');
-    expect(shelf.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band <= 1)).toBe(true);
+    expect(shelf).toContain('eyewear.square-frames');
+    expect(shelf.every((id) => ['campus', 'street', 'eyewear'].includes(PIECE[id].box) && PIECE[id].band <= 1)).toBe(true);
     expect(today).toHaveLength(8);
-    expect(today.every((id) => ['campus', 'street'].includes(PIECE[id].box) && PIECE[id].band >= 2 && PIECE[id].band <= 3)).toBe(true);
+    expect(today.every((id) => ['campus', 'street', 'eyewear'].includes(PIECE[id].box) && PIECE[id].band >= 2 && PIECE[id].band <= 3)).toBe(true);
     expect(onSale('campus.prismatic-varsity', now)).toBe(false);
     expect(onSale(SCARF, now)).toBe(false);
 
@@ -132,5 +133,23 @@ describe('Shop activation, end to end', () => {
     trace.outfit = { id: 'downtown', paid: fit.c, full, pieces: fit.out.pieces.map(({ id, c, u }) => [id, c, u]) };
     trace.reloaded = reload.look.fit;
     console.log('streetflow trace', JSON.stringify(trace));
+  });
+
+  it('sells Eyewear in a colourway, worn with a hat and kept through a reload', async () => {
+    const FRAMES = 'eyewear.square-frames', c = PIECE[FRAMES].ways.length - 1, a = await player('Dee', 20000);
+    const got = await a.act({ t: 'piecebuy', id: FRAMES, c });
+    expect(got).toMatchObject({ ok: true, c: pieceShopPrice(PIECE[FRAMES]), out: { piece: { id: FRAMES, c } } });
+    expect((await a.act({ t: 'piecebuy', id: FRAMES, c })).err).toBe('owned');
+    const hat = await a.act({ t: 'piecebuy', id: BEANIE, c: 0 });
+    expect(hat.ok).toBe(true);
+    expect((await save(a.id)).sections.wallet.keys.wallet.cents).toBe(20000 - got.c - hat.c);
+    const g = got.out.piece, h = hat.out.piece;
+    const worn = wearPiece(wearPiece({}, [h.id, h.c, 0, h.s, h.u]), [g.id, g.c, 0, g.s, g.u]);
+    expect(Object.keys(worn).sort()).toEqual(['eyes', 'head']);
+    expect((await a.call('PUT', '/api/profile', { body: { look: { fit: worn } } })).status).toBe(200);
+    const reload = (await a.call('POST', '/api/session')).data.account;
+    expect(reload.look.fit).toEqual(worn);
+    expect((await closet(a.id)).map(({ id, c, u }) => [id, c, u])).toEqual([[FRAMES, c, g.u], [BEANIE, 0, h.u]]);
+    console.log('eyewearflow trace', JSON.stringify({ piece: g, paid: got.c, hat: { id: h.id, c: h.c, paid: hat.c }, reloaded: reload.look.fit }));
   });
 });
