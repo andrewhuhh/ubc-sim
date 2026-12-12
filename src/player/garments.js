@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
 import { FASHION_TOPS, FASHION_BOTTOMS, FASHION_SHOES, FASHION_BAGS, FASHION_ACCS } from './fashiongarments.js';
+import { EYEWEAR_EYES } from './eyeweargarments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
 import { GFX } from '../render/gfxdata.js';
@@ -579,6 +580,7 @@ Object.assign(BOTTOMS, FASHION_BOTTOMS);
 Object.assign(SHOES, FASHION_SHOES);
 Object.assign(BAGS, FASHION_BAGS);
 Object.assign(HEADS, MERCH_HEADS);
+Object.assign(EYES, EYEWEAR_EYES);
 Object.assign(ACCS, HOMECOMING_ACCS, FASHION_ACCS);
 Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
 const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS, acc: ACCS };
