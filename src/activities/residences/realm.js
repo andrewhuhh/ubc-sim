@@ -46,14 +46,15 @@ export class Realm {
    * stands when leaving, else back), live() (false shows the player
    * out), lapsed (the toast then), leaving() (optional: just before the room is left), close() (after leaving), load()
    * (optional: run once a frame at black, the campus already put away, until it returns true; build() then runs as
-   * usual) }. `instant` skips the fade and waits for ctx.ready()
+   * usual; 'abort' gives the entry up: the campus comes back, the player stands at out() or back, and the fade lifts) }.
+   * `instant` skips the fade and waits for ctx.ready()
    * (waking there on load, once play starts).
    */
   enter(spec, instant = false) {
     if (this.inside || this.fading || this.pending) return false;
     this.ctx.spot(spec.back);
     if (instant) this.pending = spec;
-    else this.run(() => this.swapIn(spec), spec.load ?? null);
+    else this.run(() => this.swapIn(spec), spec.load ?? null, spec);
     return true;
   }
 
@@ -63,8 +64,8 @@ export class Realm {
     this.run(() => this.swapOut(note));
   }
 
-  run(fn, load = null) {
-    this.fading = { t: 0, fn, done: false, load, settle: load ? SETTLE : 0 };
+  run(fn, load = null, spec = null) {
+    this.fading = { t: 0, fn, done: false, load, settle: load ? SETTLE : 0, spec };
     this.veil.hidden = false;
     this.veil.style.opacity = '0';
   }
@@ -74,6 +75,21 @@ export class Realm {
     const { scene } = this.ctx, keep = new Set(this.ctx.keep());
     this.order = new Map(scene.children.map((o, i) => [o, i]));
     for (const o of [...scene.children]) if (!stays(o, keep)) this.stash.add(o);
+  }
+
+  /** Puts the campus back in its order. */
+  restoreCampus() {
+    const { scene } = this.ctx, order = this.order;
+    for (const o of [...this.stash.children]) scene.add(o);
+    scene.children.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
+    this.order = null;
+  }
+
+  /** Puts the player at spec's return point as it stands now. */
+  land(spec) {
+    const at = spec.out?.() ?? spec.back;
+    this.ctx.teleport(at.x, at.z);
+    this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, at.heading);
   }
 
   swapIn(spec) {
@@ -105,20 +121,14 @@ export class Realm {
   }
 
   swapOut(note, back = true) {
-    const { scene, physics, net } = this.ctx, spec = this.inside, order = this.order;
+    const { physics, net } = this.ctx, spec = this.inside;
     this.inside = null;
     physics.scope(null);
     spec.group.removeFromParent();
-    for (const o of [...this.stash.children]) scene.add(o);
-    scene.children.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
-    this.order = null;
+    this.restoreCampus();
     spec.leaving?.();
     if (spec.room) net.join(this.room);
-    if (back) {
-      const at = spec.out?.() ?? spec.back;
-      this.ctx.teleport(at.x, at.z);
-      this.place(this.ctx.player.pos.x, this.ctx.player.pos.y, this.ctx.player.pos.z, at.heading);
-    }
+    if (back) this.land(spec);
     spec.close();
     if (note) this.ctx.toast?.(note, 2400);
   }
@@ -144,7 +154,13 @@ export class Realm {
         this.hold = this.hold ?? { x: this.ctx.player.pos.x, y: this.ctx.player.pos.y, z: this.ctx.player.pos.z };
         this.ctx.player.pos.set(this.hold.x, this.hold.y, this.hold.z);
         this.ctx.player.vel.set(0, 0, 0);
-        if (f.load()) {
+        const r = f.load();
+        if (r === 'abort') {
+          Object.assign(f, { load: null, done: true, settle: 0 });
+          this.hold = null;
+          this.restoreCampus();
+          this.land(f.spec);
+        } else if (r) {
           f.load = null;
           this.hold = null;
         }
