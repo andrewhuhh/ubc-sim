@@ -15,18 +15,44 @@ const VIEWS = [0, 0.7, Math.PI / 2, Math.PI];
 const bytes = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, g.index ? g.index.array.byteLength : 0), 0);
 const tris = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
 
+const dev = (id) => {
+  if (!id.startsWith('dev:')) return;
+  const [slot, base, c1 = '8d939c', c2 = '22304a', gfx = null, pattern = 'solid'] = id.slice(4).split('.');
+  PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2] };
+};
+
+/** garment=tiles:<piece id>,...: each piece alone as its Closet tile draws it (the bake's view), at 128 px and doubled. */
+async function tiles(ids, stage) {
+  const [{ Thumbs }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/render/dressroom.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
+  const S = 128, out = Object.assign(document.createElement('canvas'), { width: ids.length * S * 3, height: S * 2 + 24, className: 'shot wide' });
+  Object.assign(out.style, { width: 'min(100vw, ' + ids.length * S * 3 + 'px)', height: 'auto', background: '#f4efe2' });
+  stage.append(out);
+  const g = out.getContext('2d'), thumbs = new Thumbs({ size: S, cap: 1 });
+  g.fillStyle = '#2a2a2e';
+  g.fillRect(0, 0, out.width, out.height);
+  g.imageSmoothingEnabled = false;
+  g.font = '700 12px sans-serif';
+  ids.forEach((id, i) => {
+    dev(id);
+    const p = PIECE[id], t = thumbs.shoot({ key: id, make: () => ({ object: pieceModel(p, { w: 0, s: 0 }), view: pieceView(p) }) });
+    g.drawImage(t, i * S * 3, S / 2);
+    g.drawImage(t, i * S * 3 + S, 0, S * 2, S * 2);
+    g.fillStyle = '#f4efe2';
+    g.fillText(p.name, i * S * 3 + 6, S * 2 + 16);
+  });
+  return { tiles: ids.length };
+}
+
 export async function garmentShot(spec, SIZE, stage) {
+  if (String(spec).startsWith('tiles:')) return tiles(String(spec).slice(6).split(','), stage);
   const rows = String(spec).split(',').map((all) => {
     const [s, ...more] = all.split('!');
-    const [, id, way, at] = s.match(/^([^~@]+)(?:~(\d+))?(@head|@body)?$/), head = at === '@head';
+    const [, id, way, at, hair] = s.match(/^([^~@^]+)(?:~(\d+))?(@head|@body)?(?:\^([a-z]+))?$/), head = at === '@head';
     const also = more.map((m) => m.split('~')).filter(([i]) => PIECE[i]).map(([i, c]) => [PIECE[i].slot, [i, c == null ? null : +c, 0, 0]]);
-    if (id.startsWith('dev:')) {
-      const [slot, base, c1 = '8d939c', c2 = '22304a', gfx = null, pattern = 'solid'] = id.slice(4).split('.');
-      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2] };
-    }
+    dev(id);
     const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
-    return { id: all, p, c: way == null ? null : +way, head: !!head || p.slot === 'head', body: at === '@body', also };
+    return { id: all, p, c: way == null ? null : +way, head: !!head || p.slot === 'head', body: at === '@body', also, hair };
   });
   const w = SIZE, h = Math.round(SIZE * 1.25), cols = VIEWS.length * 2, label = Math.round(SIZE * 0.14);
   const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: (h + label) * rows.length, className: 'shot wide' });
@@ -41,7 +67,7 @@ export async function garmentShot(spec, SIZE, stage) {
   for (const [r, row] of rows.entries()) {
     const { p, c } = row, cast = !!CAST[p.id], whole = p.slot === 'outfit' || row.body;
     for (const [b, build] of ['broad', 'slim'].entries()) {
-      const base = { ...DEFAULT_LOOK, name: 'Me', build, hair: cast ? 'none' : row.head ? 'buzz' : b ? 'long' : 'short', bag: 'none', top: 'tee', topColor: '#8d939c', pantsColor: '#3b4252' };
+      const base = { ...DEFAULT_LOOK, name: 'Me', build, hair: cast ? 'none' : row.hair || (row.head ? 'buzz' : b ? 'long' : 'short'), bag: 'none', top: 'tee', topColor: '#8d939c', pantsColor: '#3b4252' };
       const bare = new Avatar(base), av = new Avatar({ ...base, fit: { ...Object.fromEntries(row.also), [p.slot]: [p.id, c, 0, 0] } });
       stats[row.id] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
       av.tag.visible = false;
