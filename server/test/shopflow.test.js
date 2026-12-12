@@ -1,0 +1,101 @@
+// Shop activation, end to end (AGA-566) on the real Worker routes with the flags as shipped (no Worker overrides):
+// browse what is on sale, try a colourway on, buy it, wear it and reload, buy a box from the phone and open it, list
+// the bought piece on the Marketplace and have another player buy it in that colourway, while the Homecoming scarf
+// stays bound everywhere.
+import { env } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import { client } from './helpers.js';
+import { LISTINGS } from '../../src/net/protocol.js';
+import { PIECE } from '../../src/player/cosmeticdata.js';
+import { SHOP_OPEN, MARKET_OPEN } from '../../src/core/flags.js';
+import { catalogue, todayDrop, onSale } from '../../src/economy/shopdrop.js';
+import { pieceShopPrice, boxPrice } from '../../src/economy/prices.js';
+import { wearPiece } from '../../src/economy/closet.js';
+import { BOX } from '../../src/player/cosmeticdata.js';
+import { grantPiece } from '../econ.js';
+import { ensureCode } from '../social.js';
+
+const BEANIE = 'campus.pompom-beanie', SCARF = 'homecoming.scarf';
+let seq = 0;
+const nonce = () => 'f' + Date.now().toString(36) + '-' + seq++;
+
+async function save(id) {
+  return JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first('data'));
+}
+async function edit(id, fn) {
+  const data = await save(id);
+  fn(data.sections);
+  await env.DB.prepare('UPDATE saves SET data = ?, version = version + 1 WHERE account_id = ?').bind(JSON.stringify(data), id).run();
+}
+const closet = async (id) => (await save(id)).sections.closet?.keys.closet.pieces || [];
+const bag = async (id) => (await save(id)).sections.backpack.keys.backpack.items;
+
+/** A verified, day-old player with c cents, on the Worker as shipped. */
+async function player(name, c) {
+  const p = client();
+  p.id = (await p.call('POST', '/api/session')).data.account.id;
+  await p.call('PUT', '/api/profile', { body: { name } });
+  await p.call('POST', '/api/econ', { body: { cid: 'seed' + name, acts: [{ n: 1, t: 'earn', src: 'bluechip', c: 100 }] } });
+  await env.DB.prepare('UPDATE accounts SET email = ?, created_at = created_at - ? WHERE id = ?').bind(p.id + '@test.ubc', LISTINGS.age + 1000, p.id).run();
+  await ensureCode(env, p.id);
+  await edit(p.id, (sec) => { sec.wallet.keys.wallet.cents = c; });
+  let n = 1;
+  p.cid = 'flow' + name;
+  p.act = async (a) => (await p.call('POST', '/api/econ', { body: { cid: p.cid, acts: [{ n: n++, ...a }] } })).data.results[0];
+  p.market = (body) => p.call('POST', '/api/market', { body: { nonce: nonce(), ...body } });
+  return p;
+}
+
+describe('Shop activation, end to end', () => {
+  it('ships with the Shop and the Marketplace on, Campus in stock and the scarf bound', async () => {
+    expect(SHOP_OPEN).toBe(true);
+    expect(MARKET_OPEN).toBe(true);
+    const shelf = catalogue().map((p) => p.id), now = Date.now(), today = todayDrop(now).ids;
+    expect(shelf).toContain(BEANIE);
+    expect(shelf.every((id) => PIECE[id].box === 'campus' && PIECE[id].band <= 1)).toBe(true);
+    expect(today).toEqual(expect.arrayContaining(['campus.varsity', 'campus.arch-crewneck', 'campus.track-jacket', 'campus.rowing-halfzip', 'campus.grad']));
+    expect(onSale('campus.prismatic-varsity', now)).toBe(false);
+    expect(onSale(SCARF, now)).toBe(false);
+
+    const funds = 20000, a = await player('Ava', funds), b = await player('Ben', 5000);
+    const trace = {};
+
+    const tried = wearPiece({}, [BEANIE, 1, 0, 0, null]);
+    const bought = await a.act({ t: 'piecebuy', id: BEANIE, c: 1 });
+    expect(bought).toMatchObject({ ok: true, c: pieceShopPrice(PIECE[BEANIE]), out: { piece: { id: BEANIE, c: 1 } } });
+    const u = bought.out.piece.u;
+    expect((await a.act({ t: 'piecebuy', id: BEANIE, c: 1 })).err).toBe('owned');
+    expect((await a.call('PUT', '/api/profile', { body: { look: { fit: tried } } })).status).toBe(200);
+    const reload = (await a.call('POST', '/api/session')).data.account;
+    expect(reload.look.fit.head).toEqual([BEANIE, 1, 0, bought.out.piece.s, u]);
+    trace.wear = { tried: tried.head, bought: bought.out.piece, reloaded: reload.look.fit.head };
+
+    const box = BOX.tidewater, price = boxPrice(box, null);
+    const got = await a.act({ t: 'boxbuy', shop: 'phone', id: 'tidewater' });
+    expect(got).toMatchObject({ ok: true, c: price, item: { k: 'box', id: 'tidewater' } });
+    const opened = await a.act({ t: 'open', u: got.item.u });
+    expect(opened).toMatchObject({ ok: true, out: { box: 'tidewater', piece: { id: expect.stringMatching(/^tidewater\./) } } });
+    expect((await bag(a.id)).some((e) => e.k === 'box')).toBe(false);
+    trace.box = { paid: got.c, rolled: opened.out.piece.id };
+
+    expect((await a.market({ action: 'list', piece: u, c: 2000 })).data.error).toBe('worn');
+    expect((await a.call('PUT', '/api/profile', { body: { look: { outfit: 'none' } } })).status).toBe(200);
+    const listed = (await a.market({ action: 'list', piece: u, c: 2000 })).data.row;
+    expect(listed).toMatchObject({ item: { piece: BEANIE, c: 1 }, ref: pieceShopPrice(PIECE[BEANIE]), state: 'open' });
+    const sale = (await b.market({ action: 'buy', id: listed.id, c: listed.c })).data.row;
+    expect(sale.state).toBe('paid');
+    const bens = await closet(b.id);
+    expect(bens.map(({ id, c }) => ({ id, c }))).toEqual([{ id: BEANIE, c: 1 }]);
+    expect((await closet(a.id)).some((x) => x.u === u)).toBe(false);
+    trace.resale = { listed: listed.item, buyer: bens[0] };
+
+    const scarf = await grantPiece(env, a.id, 'homecoming-2026:scarf', SCARF);
+    expect(scarf.new).toBe(true);
+    expect((await a.market({ action: 'list', piece: scarf.u, c: 2000 })).data.error).toBe('not_listable');
+    expect((await a.act({ t: 'piecesell', shop: 'fish', us: [scarf.u] })).err).toBe('bound');
+    expect((await a.act({ t: 'piecebuy', id: SCARF })).err).toBe('bad_item');
+    expect((await closet(a.id)).some((x) => x.u === scarf.u && x.id === SCARF)).toBe(true);
+    trace.scarf = { granted: scarf, list: 'not_listable', sell: 'bound', buy: 'bad_item' };
+    console.log('shopflow trace', JSON.stringify(trace));
+  });
+});

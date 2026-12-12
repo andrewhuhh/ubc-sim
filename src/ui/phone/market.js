@@ -167,7 +167,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const rows = sellRows();
     return '<div class="ph-decor">' + modes()
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-sell="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span>'
-        + (x.item.decor || x.item.print ? '' : '<span class="ph-mk-ref">' + (x.item.piece ? 'Shop ' : 'Shops pay ') + money(marketBand(x.item)[0]) + '</span>') + '</li>').join('') + '</ul>' : empty('Nothing to sell'))
+        + (x.item.decor || x.item.print ? '' : '<span class="ph-mk-ref">' + (x.item.piece ? 'In Shop ' : 'Shops pay ') + money(marketBand(x.item)[0]) + '</span>') + '</li>').join('') + '</ul>' : empty('Nothing to sell'))
       + '</div>';
   };
 
