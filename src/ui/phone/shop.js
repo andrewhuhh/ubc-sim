@@ -4,7 +4,7 @@ import { pieceView } from '../parcels/pieceshot.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { catalogue, todayDrop, onSale, bundlesOf, bundlePrice } from '../../economy/shopdrop.js';
 import { BUNDLE } from '../../economy/bundledata.js';
-import { pieceShopPrice, boxPrice, introLeft } from '../../economy/prices.js';
+import { pieceShopPrice, boxPrice, boxesPrice, introLeft, bagCap, BOX_PACK } from '../../economy/prices.js';
 import { ITEMS, itemTile } from '../inventory/tiledata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { money } from '../../economy/format.js';
@@ -91,6 +91,14 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     : !sale ? '<button type="button" class="ph-go" disabled>Not on sale</button>'
     : price > wallet() ? '<button type="button" class="ph-go" disabled>Need ' + money(price - wallet()) + '</button>'
     : '<button type="button" class="ph-go" data-act="' + act + '"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>' + label + ' · ' + money(price) + '</button>');
+  /** Buy BOX_PACK of a box at once, priced box by box across the intro meter, or why not. */
+  const packBtn = (box, cl) => {
+    const bag = economy().backpack;
+    const price = boxesPrice(box, cl, BOX_PACK), off = (text) => '<button type="button" class="ph-shop-try ph-shop-pack" disabled>' + text + '</button>';
+    if (bag && bagCap(bag) - bag.items.length < BOX_PACK) return off('No room for ' + BOX_PACK);
+    if (price > wallet()) return off('Buy ' + BOX_PACK + ' · Need ' + money(price - wallet()));
+    return '<button type="button" class="ph-shop-try ph-shop-pack" data-act="boxpack"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>Buy ' + BOX_PACK + ' · ' + money(price) + '</button>';
+  };
   const tryBtn = (key) => '<button type="button" class="ph-shop-try" data-act="try" aria-pressed="' + (trying === key) + '">' + (trying === key ? 'Take off' : 'Try on') + '</button>';
 
   const page = (p) => {
@@ -124,7 +132,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       + '<span><small>Box exclusive' + (top ? ' · ' + pct(top * 100) : '') + '</small><b>' + esc(pieceName(hero)) + '</b><em>Only in ' + esc(t.name) + ' boxes</em></span></button>' + tiers
       + '<div class="ph-shop-boxrow"><canvas width="144" height="144" data-box="' + box.id + '"></canvas><span><b>' + esc(box.name) + '</b><small>Collection ' + collected(t.id) + '</small>' + badges + '</span></div>'
       + (left && price < box.price ? '<p class="ph-shop-price"><s>' + money(box.price) + '</s> ' + money(price) + '</p><p class="ph-shop-sub">' + left + ' left at this price</p>' : '')
-      + '<div class="ph-shop-acts">' + buyBtn('boxbuy', price, { have: false }) + '</div>'
+      + '<div class="ph-shop-acts">' + buyBtn('boxbuy', price, { have: false }) + packBtn(box, cl) + '</div>'
       + '<p class="ph-shop-when">Odds</p><div class="ph-shop-odds">' + odds + '</div>'
       + '<p class="ph-shop-when">Box exclusives</p><div class="ph-shop-grid">' + excl.map(card).join('') + '</div></div>';
   };
@@ -192,10 +200,10 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
 
   const buy = (act) => {
     const b = open.startsWith('o:') && BUNDLE[open.slice(2)], p = !b && PIECE[open], c = p && cOf(p, way);
-    const box = act === 'boxbuy' && BOX[open.slice(2) + TIERS.find((x) => x.key === tier).id];
+    const box = (act === 'boxbuy' || act === 'boxpack') && BOX[open.slice(2) + TIERS.find((x) => x.key === tier).id];
     busy = true;
     render();
-    request(box ? { t: 'boxbuy', shop: 'phone', id: box.id } : b ? { t: 'outfitbuy', id: b.id } : { t: 'piecebuy', id: p.id, ...(c !== undefined ? { c } : {}) }).then((r) => {
+    request(box ? { t: 'boxbuy', shop: 'phone', id: box.id, ...(act === 'boxpack' ? { qty: BOX_PACK } : {}) } : b ? { t: 'outfitbuy', id: b.id } : { t: 'piecebuy', id: p.id, ...(c !== undefined ? { c } : {}) }).then((r) => {
       busy = false;
       if (r.ok && trying) stopTrying(true);
       render();
@@ -240,7 +248,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           tier = b.dataset.tier;
           return render();
         }
-        if (act === 'buy' || act === 'outfitbuy' || act === 'boxbuy') return buy(act);
+        if (act === 'buy' || act === 'outfitbuy' || act === 'boxbuy' || act === 'boxpack') return buy(act);
         if (act === 'wishes') {
           tab = 'catalogue';
           wished = true;

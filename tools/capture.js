@@ -1391,7 +1391,7 @@ const UI = {
    * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
    * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
    * page with its cap owned), y2k (the Y2K Errand outfit page), bottoms (the Catalogue, Bottom picked), eyewear (the Catalogue, Eyewear picked), frames (the Square Frames' page), costumes (Today on a day with the Rare and Epic costumes in the drop), onesie (the Bunny Onesie's page from that Today), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
-   * pity under way and the intro price) or boxbuy (the same, scrolled to its Buy and odds).
+   * pity under way and the intro price) boxbuy (the same, scrolled to its Buy and odds), pack (the Kitchen Reserve Stylebox's Buy and Buy 10, intro used up) or packintro (the same with 3 left at the intro price).
    */
   async shop(arg = 'today') {
     localStorage.clear();
@@ -1400,9 +1400,10 @@ const UI = {
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
     if (arg === 'outfit') s.closet = { v: 2, pieces: [{ u: 'capshop2', id: 'campus.ball-cap', c: 0, s: 0, at: 1 }] };
+    if (arg === 'pack' || arg === 'packintro') s.closet = { v: 2, pieces: [], intro: { reserve: arg === 'pack' ? 10 : 7 } };
     if (['boxes', 'box', 'boxbuy'].includes(arg)) s.closet = { v: 2, pieces: CATALOG.filter((p) => p.box === 'tidewater').filter((_, i) => i % 23 === 0).map((p, i) => ({ u: 'capbox' + i, id: p.id, s: 0, at: 1 })), pity: { style: { e: 9, l: 37 } }, intro: { style: 3 } };
     store.set('shopWish', ['today', 'wish', 'tryon'].includes(arg) ? [hero.id, 'campus.varsity', 'campus.knit-scarf'] : []);
-    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
+    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : ['pack', 'packintro'].includes(arg) ? 91200 : 9120, owned: [] } });
     const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -1411,7 +1412,7 @@ const UI = {
     phone.addApp(shopApp({ toast: noop, sound: null, tryOn: noop, endTryOn: noop, selfie: noop, now: () => (['costumes', 'onesie'].includes(arg) ? Date.UTC(2026, 11, 22, 20) : Date.UTC(2026, 11, 12, 18)) }));
     phone.openApp('shop');
     if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
-    else if (['boxes', 'box', 'boxbuy'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
+    else if (['boxes', 'box', 'boxbuy', 'pack', 'packintro'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
     else if (!['today', 'costumes', 'onesie'].includes(arg)) document.querySelector('[data-tab="catalogue"]').click();
     if (arg === 'bottoms') document.querySelector('[data-slot="bottom"]').click();
     if (arg === 'eyewear' || arg === 'frames') document.querySelector('[data-slot="eyes"]').click();
@@ -1431,6 +1432,11 @@ const UI = {
     if (arg === 'y2k') {
       document.querySelector('[data-open="street.leopard-babytee"]').click();
       document.querySelector('[data-open="o:y2k"]').click();
+    }
+    if (arg === 'pack' || arg === 'packintro') {
+      document.querySelector('[data-open="b:kitchen"]').click();
+      document.querySelector('[data-tier="reserve"]').click();
+      document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
     }
     if (arg === 'boxbuy') document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
     await new Promise((done) => setTimeout(done, 1200));

@@ -256,6 +256,9 @@ export const boxPrice = (box, cl) => ((cl?.intro?.[box.tier] || 0) < INTRO ? box
 /** How many more boxes of the box's tier this closet gets at the intro price. */
 export const introLeft = (box, cl) => Math.max(0, INTRO - (cl?.intro?.[box.tier] || 0));
 
+/** How many boxes the Shop's multi-buy takes at once. */
+export const BOX_PACK = 10;
+
 /** What n boxes bought one after another cost: the intro price for those left on the tier's intro meter, the list price for the rest. */
 export const boxesPrice = (box, cl, n) => {
   const cheap = Math.min(n, introLeft(box, cl));
