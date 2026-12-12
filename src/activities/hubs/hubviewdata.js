@@ -25,6 +25,12 @@ export const CUBE = ['nx', 'px', 'py', 'ny', 'pz', 'nz'];
 /** Face sizes: Low takes the small one. */
 export const VIEW_SIZE = { low: 512, high: 1024 };
 
+/**
+ * The face size for a quality level, whether the device is touch and its connection (navigator.connection): the small
+ * one on Low (and so Lean), on touch and on a connection that saves data or is 2G, else the large one.
+ */
+export const viewSize = (level, touch, net) => (level === 0 || touch || net?.saveData || /^(slow-)?2g$/.test(net?.effectiveType ?? '') ? VIEW_SIZE.low : VIEW_SIZE.high);
+
 /** The band a game hour falls in. */
 export const bandAt = (hour) => (hour >= 6.5 && hour < 19.5 ? 'day' : 'night');
 

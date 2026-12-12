@@ -965,6 +965,13 @@ export class Interiors {
     }
   }
 
+  /** Stops a hubBuild (it, for the building id) before it is shown: the generator ends and its colliders go. */
+  hubDrop(it, id) {
+    it.return();
+    release('hub:' + id);
+    colliders.remove('hub:' + id);
+  }
+
   /** Shows a hub realm's interior built by hubBuild: its doors, its spots, the open listeners (venues, shop staff). */
   showHub(st) {
     const n = st.doors.length * 2;

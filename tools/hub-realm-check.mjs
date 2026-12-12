@@ -9,6 +9,10 @@
 // First, as a player whose welcome has no hubs cap (hubs are staff only): fails if hubs are on, the Nest is shut in place,
 // its door stand-ins show (or its shell is holed for them, or its glass shows the faux interior), its doors offer the
 // realm or anything is sent.
+// Then the ways a load goes wrong: a window view whose faces never come (and one that comes after the realm shows) must
+// not hold the black past VIEW_MS and the build, nor decode, upload or link anything once the loading scene is gone; and
+// the region putting the player out (or the socket going) mid-load must put the campus back and the player outside the
+// door it names, with nothing of the hub shown or left registered, and the next ask in must still open the hub.
 // node tools/hub-realm-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,7 +56,8 @@ const scene = new THREE.Scene();
 const interiors = new Interiors(data, world, physics, scene);
 location.search = '?hubs';
 const { Realm } = await import('../src/activities/residences/realm.js');
-const { Hubs } = await import('../src/activities/hubs/hubs.js');
+const { Hubs, VIEW_MS } = await import('../src/activities/hubs/hubs.js');
+const { ownerCounts } = await import('../src/world/owner.js');
 const { HUB, HUBS, inHub } = await import('../src/interiors/hubdata.js');
 const { liftAt, LIFT } = await import('../src/interiors/lifts.js');
 const { TERMINAL } = await import('../src/player/movedata.js');
@@ -69,7 +74,7 @@ scene.add(world.group, marks, fronts);
 
 const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0 };
 const listeners = new Map();
-const sent = [];
+const sent = [], toasts = [];
 const net = {
   room: 'world', caps: {}, peers: new Map(),
   on(type, fn) { listeners.set(type, fn); },
@@ -89,7 +94,7 @@ let hubs = null;
 const teleport = (x, z) => P.pos.set(x, physics.groundAt(x, z, heightAt(x, z) + 0.1, heightAt(x, z)), z);
 const realm = new Realm({ scene, player: P, cam: { yaw: 0 }, physics, net, ready: () => true, keep: () => (hubs?.busy ? interiors.riders : []), teleport, spot: () => {} });
 const seats = { seat: null, get sitting() { return !!this.seat; }, sit(s) { this.seat = s; P.pos.set(s.x, s.y - 0.45, s.z); }, stand() { const s = this.seat; this.seat = null; P.pos.set(s.rise.x, s.ground, s.rise.z); } };
-hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, seats, glass, toast: (t) => console.log('toast: ' + t), teleport, busy: () => false });
+hubs = new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, seats, glass, toast: (t) => (toasts.push(t), console.log('toast: ' + t)), teleport, busy: () => false });
 const opened = [];
 interiors.on('open', (e, st) => opened.push(e.id));
 let failed = 0;
@@ -399,6 +404,105 @@ for (let i = 0; i < 60; i++) {
 if (realm.inside || hubs.inside || realm.fading) fail('fade drop: still in the hub or fading after a teleport out');
 if (sent.slice(before).filter(([t, m]) => t === 'hub' && m[0] === 0).length !== 1) fail('fade drop: the region was not told exactly once');
 if (Math.hypot(P.pos.x, P.pos.z) > 0.01) fail('fade drop: the fade-out put the player back at the door');
+// Asks in at a door (after the last landing), the grant starting the fade.
+const askIn = async (d) => {
+  await settle();
+  P.pos.set(d.x + d.nx * 1.2, hub.y, d.z + d.nz * 1.2);
+  const t = hubs.target();
+  if (!t) return false;
+  t.act();
+  await tick();
+  return !!realm.fading;
+};
+const step = async () => {
+  realm.update(DT);
+  hubs.update(DT, 0);
+  camera.position.set(P.pos.x, P.pos.y + 1.6, P.pos.z);
+  renderer.render(scene, camera);
+  await tick();
+};
+// The view's size: the small one on Low, touch, data saver and 2G.
+{
+  const { viewSize, VIEW_SIZE } = await import('../src/activities/hubs/hubviewdata.js'), S = VIEW_SIZE.low, B = VIEW_SIZE.high;
+  const cases = [[[1, false, null], B], [[3, false, { effectiveType: '4g' }], B], [[2, false, { effectiveType: '3g' }], B], [[0, false, null], S], [[2, true, null], S], [[1, false, { saveData: true }], S], [[3, false, { effectiveType: 'slow-2g' }], S], [[1, false, { effectiveType: '2g' }], S]];
+  for (const [args, want] of cases) if (viewSize(...args) !== want) fail('view size ' + JSON.stringify(args) + ' is ' + viewSize(...args) + ', not ' + want);
+}
+// A stalled window view: five faces never arrive (until the fetch is cancelled), one arrives after the realm shows.
+{
+  const fetch0 = globalThis.fetch, bitmap0 = globalThis.createImageBitmap, init0 = renderer.initTexture;
+  let decoded = 0, uploads = 0, lateAt = 0;
+  globalThis.fetch = (url, opts) => {
+    if (!/assets\/hubs\//.test(String(url))) return fetch0(url, opts);
+    if (/-px-/.test(String(url))) return new Promise((r) => setTimeout(() => ((lateAt = performance.now()), r(new Response(new Uint8Array(8)))), VIEW_MS + 400));
+    return new Promise((_, no) => opts?.signal?.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+  };
+  globalThis.createImageBitmap = async () => (decoded++, { width: 1, height: 1, close() {} });
+  renderer.initTexture = (t) => (uploads++, init0.call(renderer, t));
+  try {
+    const kids = scene.children.length;
+    if (!(await askIn(hub.doors[0]))) fail('stalled view: the grant did not start the fade');
+    const t0 = performance.now();
+    let shown = -1, lift = -1;
+    while (realm.fading && performance.now() - t0 < VIEW_MS + 5000) {
+      await step();
+      if (lift < 0 && realm.fading?.done && !realm.fading.settle) lift = renderer.info.programs.length;
+      if (shown < 0 && realm.inside) shown = performance.now() - t0;
+    }
+    if (!realm.inside || !hubs.inside) fail('stalled view: not inside ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s after the grant');
+    else if (shown > VIEW_MS + 1500) fail('stalled view: the realm showed ' + shown.toFixed(0) + ' ms after the grant (view timeout ' + VIEW_MS + ' ms)');
+    if (hubs.skyMat.uniforms.map.value || hubs.sky.parent) fail('stalled view: a window view shows');
+    while (!lateAt && performance.now() - t0 < VIEW_MS + 3000) await step();
+    for (let i = 0; i < 30; i++) await step();
+    if (!lateAt) fail('stalled view: the late face never arrived');
+    if (decoded || uploads) fail('stalled view: ' + decoded + ' decode(s) and ' + uploads + ' upload(s) of the window view');
+    const fresh = renderer.info.programs.length - lift;
+    if (lift < 0 || fresh) fail('stalled view: ' + fresh + ' program(s) linked once the loading scene lifted');
+    console.log('hub realm stalled view: shown ' + shown.toFixed(0) + ' ms after the grant (timeout ' + VIEW_MS + '), ' + decoded + ' decodes, ' + fresh + ' programs after');
+    hubs.drop();
+    await tick();
+    if (realm.inside || scene.children.length !== kids) fail('stalled view: the drop did not bring the campus back');
+  } finally {
+    globalThis.fetch = fetch0;
+    globalThis.createImageBitmap = bitmap0;
+    renderer.initTexture = init0;
+  }
+}
+// Put out mid-load: (1) the region evicts while the kept group is re-laid ('slow', by door 2), (2) the socket goes
+// during a fresh build. Each time: the campus back, the player outside the named door (else the one used), no hub
+// shown, its colliders gone, the reason toasted.
+for (const [name, fresh] of [['evict', false], ['lost', true]]) {
+  try {
+    const kids = scene.children.length, d0 = hub.doors[0], want = name === 'evict' ? hub.doors[2] : d0, t0 = toasts.length;
+    if (fresh) hubs.kept.clear();
+    if (!hubs.kept.has('nest') === !fresh) fail(name + ': the kept group is ' + (fresh ? '' : 'not ') + 'there before the visit');
+    if (!(await askIn(d0))) { fail(name + ': the grant did not start the fade'); continue; }
+    let built = 0;
+    for (let i = 0; i < 600 && built < (fresh ? 4 : 1); i++) {
+      await step();
+      if (hubs.inside?.run.it) built++;
+    }
+    if (!realm.fading?.load || (fresh && hubs.inside?.run.st) || realm.inside) fail(name + ': the load was not under way when the zone went');
+    if (name === 'evict') listeners.get('hub')([0, 2, 'slow']);
+    else listeners.get('closed')();
+    for (let i = 0; i < 120 && realm.fading; i++) await step();
+    if (realm.inside || realm.fading || hubs.inside || hubs.busy || interiors.hub) fail(name + ': still in or loading the hub');
+    if (Math.hypot(P.pos.x - want.x, P.pos.z - want.z) > 3 || Math.abs(P.pos.y - hub.y) > 1.5) fail(name + ': landed at ' + [P.pos.x, P.pos.y, P.pos.z].map((v) => v.toFixed(1)) + ', not outside the door');
+    if (scene.children.length !== kids || realm.stash.children.length || hubs.root.parent) fail(name + ': the campus did not come back (' + scene.children.length + ' of ' + kids + ' shown, ' + realm.stash.children.length + ' stashed)');
+    if (!hubs.load.hidden) fail(name + ': the loading scene still shows');
+    if (ownerCounts()['hub:nest']) fail(name + ': the hub\'s colliders are still registered');
+    if (!fresh && !hubs.kept.has('nest')) fail(name + ': the kept group was lost');
+    const said = toasts.slice(t0);
+    if (name === 'evict' ? said.join() !== 'Try again in a moment' : said.length) fail(name + ': toasted ' + JSON.stringify(said));
+  } catch (e) {
+    fail(name + ': threw ' + (e.stack || e));
+  }
+}
+// And the next ask in opens the hub, floor and all.
+if (!(await askIn(hub.doors[0]))) fail('after the aborts: the grant did not start the fade');
+for (let i = 0; i < 5000 && realm.fading; i++) await step();
+if (!realm.inside || !hubs.inside || Math.abs(physics.groundAt(P.pos.x, P.pos.z, P.pos.y + 0.5, -1e4) - HUB.realmY) > 0.3) fail('after the aborts: not inside on the hub\'s floor');
+hubs.drop();
+await tick();
 if (sent.some(([t]) => t !== 'hub' && t !== 'seat')) fail('sent something other than hub and seat messages: ' + JSON.stringify(sent));
 if (liftMs.length === 2) {
   const both = liftMs[0].slice(0, liftMs[1].length).map((v, i) => Math.min(v, liftMs[1][i])).sort((a, b) => b - a);

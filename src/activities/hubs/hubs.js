@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { HUB_REALMS } from '../../core/flags.js';
 import { bindings as K } from '../../core/bindings.js';
 import { HUB, HUBS, hubOf, hubDoor } from '../../interiors/hubdata.js';
-import { QUALITY } from '../../core/quality.js';
+import { QUALITY, TOUCH } from '../../core/quality.js';
 import { fetchRelease } from '../../core/loading.js';
-import { CUBE, VIEW_SIZE, bandAt, viewUrl } from './hubviewdata.js';
+import { CUBE, bandAt, viewSize, viewUrl } from './hubviewdata.js';
 import { frontCuts, frontMaterials, frontSteps, frontTint, hubFronts, stepColliders, swapGlass } from './hubfront.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { HubSeats } from './hubseats.js';
@@ -36,6 +36,8 @@ const ASK_MS = 5000;
 const STEPS = 600;
 /** How long (ms) after landing outside before a door asks again (the region refuses 'mode' while the last crossing lands). */
 const LAND_MS = 500;
+/** How long (ms) the window view may take before the realm shows without it (the plain background). */
+export const VIEW_MS = 5000;
 
 const dev = typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('hubs');
 const upper = (s) => s[0].toUpperCase() + s.slice(1);
@@ -208,7 +210,7 @@ export class Hubs {
     this.zone = key;
     this.exit = door;
     this.note = null;
-    const run = { it: null, st: null, n: 0, compiled: false, compiling: false, view: undefined, background: null };
+    const run = { it: null, st: null, kept: null, n: 0, compiled: false, compiling: false, view: undefined, quit: null, background: null };
     this.inside = { key, hub, run };
     const ok = realm.enter({
       room: null,
@@ -219,9 +221,11 @@ export class Hubs {
       back: this.outside(hub, door),
       out: () => this.outside(hub, this.exit),
       load: () => {
+        if (this.zone !== key) return this.abandon(key, hub, run);
         if (!run.it) {
           this.view(key, run);
-          run.it = interiors.hubBuild(e, HUB.realmY, this.kept.get(key) ?? null);
+          run.kept = this.kept.get(key) ?? null;
+          run.it = interiors.hubBuild(e, HUB.realmY, run.kept);
           this.kept.delete(key);
           this.loading(hub, 0);
         }
@@ -284,6 +288,27 @@ export class Hubs {
     }
   }
 
+  /**
+   * The zone was lost behind the loading scene (the region put the player out, or the socket went): the build stops,
+   * keeping its group for the next visit once it has one, the view is dropped, and the Realm puts the campus back and
+   * the player outside the door with the region's reason.
+   */
+  abandon(key, hub, run) {
+    run.quit?.();
+    run.view?.dispose();
+    if (run.it) {
+      this.ctx.interiors.hubDrop(run.it, hub.id);
+      const group = run.st?.group ?? run.kept;
+      if (group) this.kept.set(key, group);
+    }
+    this.load.hidden = true;
+    this.inside = null;
+    this.left = { key, door: this.exit, t: performance.now() };
+    if (this.note) this.ctx.toast?.(this.note, 2400);
+    this.note = null;
+    return 'abort';
+  }
+
   /** Shows the window view round the realm from the point it was baked at, Level 1's floor at HUB.realmY. */
   showView(hub, view) {
     const at = facePoint(hub);
@@ -295,16 +320,30 @@ export class Hubs {
 
   /**
    * Fetches and decodes the hub's window view for the hour's band, then uploads it: run.view is the cube texture, or
-   * null when it can't be had (the glass then shows the plain background). All of it behind the loading scene.
+   * null when it can't be had within VIEW_MS or the load is given up (run.quit: the fetches are cancelled, and a face
+   * that still arrives is neither decoded nor uploaded; the glass then shows the plain background). All of it behind
+   * the loading scene.
    */
   async view(key, run) {
-    const band = bandAt(this.ctx.hour?.() ?? 12), size = QUALITY.level === 0 ? VIEW_SIZE.low : VIEW_SIZE.high;
+    const band = bandAt(this.ctx.hour?.() ?? 12), size = viewSize(QUALITY.level, TOUCH, typeof navigator !== 'undefined' ? navigator.connection : null);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null, images = [];
+    const late = () => run.view !== undefined;
+    run.quit = () => {
+      if (!late()) run.view = null;
+      ctl?.abort();
+    };
+    const timer = setTimeout(run.quit, VIEW_MS);
     try {
-      const images = await Promise.all(CUBE.map(async (face) => {
-        const res = await fetchRelease(viewUrl(key, band, face, size), true);
+      await Promise.all(CUBE.map(async (face, i) => {
+        const res = await fetchRelease(viewUrl(key, band, face, size), true, ctl ? { signal: ctl.signal } : undefined);
         if (!res.ok) throw new Error('hub view ' + res.status);
-        return createImageBitmap(await res.blob());
+        const blob = await res.blob();
+        if (late()) throw new Error('hub view late');
+        const bitmap = await createImageBitmap(blob);
+        if (late()) bitmap.close?.();
+        else images[i] = bitmap;
       }));
+      if (late()) throw new Error('hub view late');
       const tex = new THREE.CubeTexture(images);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.generateMipmaps = false;
@@ -313,8 +352,12 @@ export class Hubs {
       this.ctx.renderer.initTexture?.(tex);
       run.view = tex;
     } catch (e) {
+      for (const b of images) b?.close?.();
+      if (!late()) run.view = null;
       if (e?.gone) throw e;
-      run.view = null;
+    } finally {
+      clearTimeout(timer);
+      run.quit = null;
     }
   }
 
