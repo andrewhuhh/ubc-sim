@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { bake } from '../world/furniture.js';
 import { TOUCH } from '../core/quality.js';
@@ -115,13 +115,13 @@ export function addTerraces({ data, group, paint }) {
       const t = tc + side * (half + 1.6), [x, z] = at(s, t), y = heightAt(x, z);
       stone.push([new THREE.BoxGeometry(0.55, 0.46, 3.2), m4(x, y + 0.23 - 0.1, z, yaw), GRANITE]);
       colliders.obb(x, z, uz, -ux, 0.28, 1.6, y - 0.2, y + 0.43, ARCH, GROUP);
-      reserve(x, z, 1.8);
+      reserve(x, z, 1.8, LANDMARK);
       own.reserves.push([x, z, 1.8]);
     }
   }
   for (let s = s0; s <= s0 + L; s += 6) {
     const [x, z] = at(s, tc);
-    reserve(x, z, half + 0.5);
+    reserve(x, z, half + 0.5, LANDMARK);
     own.reserves.push([x, z, half + 0.5]);
   }
   for (const side of [-1, 1]) {

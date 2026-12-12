@@ -101,7 +101,7 @@ describe('profile showcase', () => {
     expect((await put(a, { showcase: { k: 'piece', u: 'NOT VALID' } })).data.error).toBe('bad_showcase');
     await hold(a.id, { closet: { v: 2, pieces: [PIECE] } });
     expect((await put(a, { showcase: { k: 'piece', u: PIECE.u } })).status).toBe(200);
-    expect((await card(b, a)).showcase).toMatchObject({ k: 'piece', id: PIECE.id, w: PIECE.w });
+    expect((await card(b, a)).showcase).toMatchObject({ k: 'piece', id: PIECE.id });
     await hold(a.id, { closet: { v: 2, pieces: [] } });
     expect((await card(b, a)).showcase).toBe(null);
   });

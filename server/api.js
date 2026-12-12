@@ -40,6 +40,7 @@ import { adminChat } from './chatlog.js';
 import { forcedSky, adminSky, adminSkyPost } from './sky.js';
 import { getProgress, getTranscript } from './transcript.js';
 import { getCourier, postCourier } from './courier.js';
+import { getQuests, postQuests } from './quests.js';
 
 const REFUSALS = { ms: 2000 };
 let refusedAt = 0;
@@ -223,6 +224,8 @@ export const ROUTES = {
   'GET /api/progress': getProgress,
   'GET /api/courier': getCourier,
   'POST /api/courier': postCourier,
+  'GET /api/quests': getQuests,
+  'POST /api/quests': postQuests,
   'GET /api/newsletter/live': getLive,
   'GET /api/newsletter/me': newsletterMe,
   'POST /api/newsletter/me': newsletterMe,

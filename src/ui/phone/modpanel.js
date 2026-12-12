@@ -51,6 +51,13 @@ export function modPanelApp({ toast }) {
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
   const sync = () => {
     phone?.showApp('mod', isStaff());
+    if (phone && isStaff() && new URLSearchParams(location.search).get('mod') === 'reports') {
+      const q = new URLSearchParams(location.search);
+      q.delete('mod');
+      history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+      tab = 'reports';
+      phone.openApp('mod');
+    }
     if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
   };
 
@@ -123,13 +130,13 @@ export function modPanelApp({ toast }) {
   /** What a reversal of t for `why` would move, at most: "Buyer +$112 · seller −$100.80 · item to seller". */
   const moves = (t, why, premium) => {
     const back = premium ? t.c - t.ref : t.c, owed = premium ? t.c - t.ref : t.c - t.fee;
-    return ['Buyer ' + (why === MARKET_REV.burn ? 'no refund' : '+' + money(back)), 'seller −' + money(owed), premium ? 'item stays' : t.item.print ? 'print taken down' : why === 'dupe' ? 'item removed' : 'item to seller'].join(' · ');
+    return ['Buyer ' + (why === MARKET_REV.burn ? 'no refund' : '+' + money(back)), 'seller −' + money(owed), premium ? 'item stays' : t.item.print && !t.item.m ? 'print taken down' : why === 'dupe' ? 'item removed' : 'item to seller'].join(' · ');
   };
   const trade = (t) => {
     const v = t.reversal, id = ' data-tid="' + esc(t.id) + '"', premium = t.holds === 'gone';
     const may = !v && t.holds && staffCan(account.role, 'marketReverse') && !(premium && t.c <= t.ref);
     const can = may && (t.c <= MARKET_REV.adminOver || account.role === 'admin');
-    const status = v ? '<small class="mp-why">Reversed · ' + esc(MARKET_REV.reasons[v.why] || v.why) + (v.mode === 'premium' ? ', premium' : '') + ' · ' + (MOVED[v.item] || '') + ' · refund ' + money(v.refund) + ', took ' + money(v.clawed) + (v.short ? ', short ' + money(v.short) : '') + '</small><small>' + esc(v.by) + ' · ' + ago(v.at) + '</small>'
+    const status = v ? '<small class="mp-why">Reversed · ' + esc(MARKET_REV.reasons[v.why] || MARKET_REV.auto[v.why] || v.why) + (v.mode === 'premium' ? ', premium' : '') + ' · ' + (MOVED[v.item] || '') + ' · refund ' + money(v.refund) + ', took ' + money(v.clawed) + (v.short ? ', short ' + money(v.short) : '') + '</small><small>' + esc(v.by) + ' · ' + ago(v.at) + '</small>'
       : t.holds ? '<small' + (premium ? ' class="mp-why"' : '') + '>' + HOLDS[t.holds] + '</small>' : '';
     let acts = '';
     if (can && reversing?.id === t.id) {

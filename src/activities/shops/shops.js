@@ -199,7 +199,7 @@ export class Shops {
     const us = items().filter((e) => !e.lk && buysItem(shop, e)).map((e) => e.u);
     const ps = (economy().closet?.pieces || []).filter((x) => !x.lk && !worn.has(x.u) && PIECE[x.id]);
     const q = us.length ? sellQuote(shop.id, us) : { ok: true, c: 0 };
-    const c = (q.ok ? q.c : 0) + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0);
+    const c = (q.ok ? q.c : 0) + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0);
     return { shop, us, ps: ps.map((x) => x.u), n: us.length + ps.length, c };
   }
 

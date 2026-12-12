@@ -3,6 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { Acc, geometryFrom, TRIM_ATTRS } from '../buildings/buildkit.js';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
+import { surveyed } from './survey.js';
 
 const SAMPLE = 2;
 const KERB = 0.15;
@@ -72,7 +73,7 @@ export function planStreets(data) {
   const blocked = (x, z) => blocks.at(x, z).some((a) => pointInRing(a.p, x, z));
 
   const suburban = (r) => {
-    if (r.t !== 'road' || r.w < 6 || r.w > 8) return false;
+    if (r.t !== 'road' || (r.cw || r.w) < 6 || (r.cw || r.w) > 8) return false;
     let len = 0, small = 0, big = 0;
     const seen = new Set();
     for (let i = 0; i + 3 < r.p.length; i += 2) {
@@ -116,7 +117,7 @@ export function planStreets(data) {
         for (const s of roads.at(x, z)) {
           if (s.r === r) continue;
           const d = segDist(x, z, s.ax, s.az, s.bx, s.bz);
-          if (s.r.t === 'road' && s.r.w >= 5 && (d < s.hw + 2 || segDist(kx, kz, s.ax, s.az, s.bx, s.bz) < s.hw + 1)) return 'road';
+          if (s.r.t === 'road' && (s.r.cw || s.r.w) >= 5 && (d < s.hw + 2 || segDist(kx, kz, s.ax, s.az, s.bx, s.bz) < s.hw + 1)) return 'road';
           if (s.r.t !== 'road' && d < s.hw + 1.2 && s.r.side == null) return 'path';
         }
         return null;
@@ -128,7 +129,7 @@ export function planStreets(data) {
       const plant = (run) => {
         for (let u = (hash(run[0][0], run[0][1], side) * TREE_GAP) / SAMPLE; u < run.length; u += (TREE_GAP + hash(u, side, 7) * 2) / SAMPLE) {
           const p = run[Math.floor(u)], [x, z] = at(p, r.w / 2 + KERB + verge / 2);
-          if (inBuilding(x, z, 1.5) || blocked(x, z) || cross(p)) continue;
+          if (surveyed(data, x, z) || inBuilding(x, z, 1.5) || blocked(x, z) || cross(p)) continue;
           if (roads.at(x, z).some((s) => s.r !== r && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.hw + (s.r.t === 'road' ? 2.5 : 1))) continue;
           trees.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, 0.75 + hash(x, z, 5) * 0.35, 0]);
         }

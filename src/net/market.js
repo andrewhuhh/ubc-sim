@@ -57,7 +57,7 @@ export class Market {
     return null;
   }
 
-  /** Lists `what` ({ u } a backpack uid, or { decor } a packed piece's index) at c cents. */
+  /** Lists `what` ({ u } a backpack uid, { decor } a packed piece's index, { piece } a closet piece's instance id) at c cents. */
   list(what, c) {
     return this.act({ action: 'list', ...what, c, nonce: nonce() });
   }

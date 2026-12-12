@@ -7,7 +7,7 @@ import { heightAt } from './terrain.js';
 import { KINDS, addAnchor } from './anchors.js';
 import { colliders, POST } from './colliders.js';
 import { box, prism } from './streetlights.js';
-import { controllers, axisOf, light, walk } from './signals.js';
+import { controllers, axisOf, light, walk, classWidth } from './signals.js';
 import { claimUpload } from '../core/framebudget.js';
 import { roadDepth } from './clear.js';
 import { tag } from './props.js';
@@ -161,7 +161,7 @@ export function addTrafficLights({ data, group }) {
     groups.add(grp);
     const legs = [];
     for (const l of J.legs) {
-      if (!l[5] || (!J.ped && l[4] < 6)) continue;
+      if (!l[5] || (!J.ped && classWidth(l) < 6)) continue;
       if (legs.some((o) => o[2] * l[2] + o[3] * l[3] > 0.9 && Math.hypot(o[0] - l[0], o[1] - l[1]) < 8)) continue;
       legs.push(l);
     }

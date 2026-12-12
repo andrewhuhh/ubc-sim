@@ -1,5 +1,5 @@
 // The Closet app (ui/phone/look.js) in the real phone with its category strip (kit .ui-strip, ui/kit/strip.js):
-// ui=closet&arg=<start|end|last|reopen|hair[.<style id>]>. hair: the Basics tab with that style picked in the hair picker and scrolled to. start: as it opens on All; end: wheeled (vertical wheel events) to the strip's
+// ui=closet&arg=<start|end|last|reopen|copies|hair[.<style id>]>. copies: three copies of one outfit owned and its copy picker open. hair: the Basics tab with that style picked in the hair picker and scrolled to. start: as it opens on All; end: wheeled (vertical wheel events) to the strip's
 // end; last: the last category picked from the start; reopen: the Closet left at the strip's start, the last category
 // picked while it is closed, and the Closet opened again. stats: the strip's scroll, its fades and where the selected tab sits.
 import { DEFAULT_LOOK } from '../src/player/look.js';
@@ -18,7 +18,7 @@ export async function closetShot(arg = 'start', frames) {
   const noop = () => {};
   const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
   let look = { ...DEFAULT_LOOK, name: 'Sam' };
-  const app = lookApp({ look: () => look, update: (p) => { look = { ...look, ...p }; }, rename: async () => true, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: [] }), wearLocal: noop, light: noop, drop: noop });
+  const app = lookApp({ look: () => look, update: (p) => { look = { ...look, ...p }; }, rename: async () => true, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: arg === 'copies' ? [0, 1, 2].map((i) => ({ u: 'cap0000' + i, id: 'tidewater.l.deckhand', s: i * 37, at: i })) : [] }), wearLocal: noop, light: noop, drop: noop });
   phone.addApp(app);
   phone.openApp('look');
   if (arg.startsWith('hair')) {
@@ -41,6 +41,8 @@ export async function closetShot(arg = 'start', frames) {
     for (let i = 0; i < 20; i++) row.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
   } else if (arg === 'last') {
     row.lastElementChild.click();
+  } else if (arg === 'copies') {
+    root.querySelector('[data-copies]').click();
   } else if (arg === 'reopen') {
     phone.home();
     await settle();

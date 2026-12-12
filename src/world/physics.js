@@ -57,6 +57,9 @@ export class Physics {
     }
     const y = baseOf(d);
     const b = { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
+    // A street-level recess has its own wall outline under the first slab.
+    // Keep the full footprint for roof landings, place names and the upper floors.
+    if (d.recess) b.recess = { rings: [d.recess.p, ...(d.h || [])], minx, minz, maxx, maxz, top: y + d.recess.y };
     // A tower drawn back from its podium (buildings/buildings.js): above the podium's roof (ledge) only the tower is solid.
     if (d.tower) {
       const r = d.tower.p, t = { rings: [r], minx: Infinity, minz: Infinity, maxx: -Infinity, maxz: -Infinity };
@@ -212,7 +215,7 @@ export class Physics {
     const wall = (b) => {
       if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
       if (host && !b.open && this.contains(host, pos.x, pos.z)) return false;
-      const w = b.tower && pos.y >= b.ledge - STEP ? b.tower : b;
+      const w = b.recess && pos.y < b.recess.top ? b.recess : b.tower && pos.y >= b.ledge - STEP ? b.tower : b;
       const keep = !!b.open && this.contains(w, sx, sz);
       if (keep && this.closest(w, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
       const [cx, cz, d2] = this.closest(w, pos.x, pos.z);
@@ -286,7 +289,7 @@ export class Physics {
     if (cell) {
       for (const bd of cell) {
         if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
-        if (this.contains(bd, x, z) && y < this.topAt(bd, x, z) + 0.3) return true;
+        if (this.contains(bd.recess && y < bd.recess.top ? bd.recess : bd, x, z) && y < this.topAt(bd, x, z) + 0.3) return true;
       }
     }
     for (const e of this.layers) if (e.blocked(x, y, z)) return true;

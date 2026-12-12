@@ -8,7 +8,8 @@
 //   board(env, ev, accountId) -> the board GET /api/events/board answers
 //   awards(env, ev) -> [{ account, award, item }] worked out once it ends
 //   summary(env, ev) -> Discord lines on the result
-import { EVENTS, EVENT, KINDS, eventId, endOf, stateOf, titleOf } from '../src/activities/events/eventdata.js';
+import { EVENTS, EVENT, KINDS, shoutTimes, eventId, endOf, stateOf, titleOf } from '../src/activities/events/eventdata.js';
+import { presence } from './social.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { giveAward } from '../src/economy/actions.js';
 import { HttpError, json, readJson } from './http.js';
@@ -90,14 +91,22 @@ const view = (ev, now) => ({ id: ev.id, kind: ev.kind, name: ev.name, title: tit
  * the login notice once per event.
  */
 export async function getEvents(request, env, now = Date.now()) {
-  const events = (await allEvents(env)).filter((ev) => stateOf(ev, now)).map((ev) => view(ev, now));
+  const schedule = (await allEvents(env)).filter((ev) => !ev.off);
+  const events = schedule.filter((ev) => stateOf(ev, now)).map((ev) => view(ev, now));
+  let next = Infinity;
+  for (const ev of schedule) {
+    const end = endOf(ev);
+    for (const at of [ev.start - EVENT.announce, ...shoutTimes(ev.start), ev.start - 60e3, ev.start, end, end + EVENT.after]) {
+      if (at > now) next = Math.min(next, at);
+    }
+  }
   let note = false;
   if (events.some((e) => e.state !== 'over')) {
     const s = await findSession(env, request).catch(() => null);
     const row = s?.accountId && (await env.DB.prepare('SELECT updated_at FROM saves WHERE account_id = ?').bind(s.accountId).first());
     note = !!row && row.updated_at >= now - EVENT.recent;
   }
-  return json({ now, events, note }, 200, { 'Cache-Control': 'no-store' });
+  return json({ now, events, note, next: Number.isFinite(next) ? next : null }, 200, { 'Cache-Control': 'no-store' });
 }
 
 /** GET /api/events/board?id=: the event (as GET /api/events lists it) and its rules' board, while it is shown. */
@@ -111,6 +120,10 @@ export async function getBoard(request, env, now = Date.now()) {
 
 const cleanName = (v) => (typeof v === 'string' && /^[\w '.&!-]{1,40}$/.test(v.trim()) ? v.trim() : null);
 
+async function scheduleChanged(env) {
+  try { await presence(env).scheduleChanged(); } catch (err) { console.error('event schedule', err); }
+}
+
 /**
  * POST /api/admin/events (ADMIN_KEY): { id, kind?, name?, start? (ms or ISO), mins?, off? } schedules, moves or
  * cancels (off: true) an event, laid over the data entry with that id (or a new one, which needs kind, name and
@@ -123,6 +136,7 @@ export async function adminSchedule(request, env, now = Date.now()) {
   if (!id) throw new HttpError(400, 'bad_id');
   if (body.clear === true) {
     await env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id).run();
+    await scheduleChanged(env);
     await adminAlert(env, actor, 'Event override cleared', { event: id });
     return json({ event: (await allEvents(env)).find((e) => e.id === id) || null });
   }
@@ -138,6 +152,7 @@ export async function adminSchedule(request, env, now = Date.now()) {
   await env.DB.prepare(`INSERT INTO events (id, kind, name, start, mins, off, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, name = excluded.name, start = excluded.start, mins = excluded.mins, off = excluded.off, updated_at = excluded.updated_at`)
     .bind(id, kind, name, start, mins, off ? 1 : 0, now).run();
+  await scheduleChanged(env);
   await adminAlert(env, actor, off ? 'Event cancelled' : 'Event scheduled', { event: id, kind, name, start: new Date(start).toISOString(), mins });
   return json({ event: { ...view({ id, kind, name, start, mins, off }, now), off } });
 }

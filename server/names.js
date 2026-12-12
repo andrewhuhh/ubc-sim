@@ -45,7 +45,7 @@ export async function setName(env, accountId, raw, write = true, now = Date.now(
     if (!i) {
       const verdict = nameVerdict(name, { staff: staffRank(row.role) < 0 });
       if (verdict) {
-        await nameRefused(env, accountId, name, verdict, now);
+        await nameRefused(env, accountId, name, verdict, now, row.name);
         throw new HttpError(400, 'name_blocked');
       }
     }

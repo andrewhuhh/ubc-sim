@@ -12,7 +12,7 @@ const Y = DECAL_LIFT.mark, BASE = DECAL_LIFT.markBase;
 const MIN_ROAD = 7;
 const WHITE = new THREE.Color('#ecebe4');
 const YELLOW = new THREE.Color('#dcb43c');
-const DASH = 3, GAP = 6, LINE = 0.12;
+const DASH = 3, GAP = 6, LINE = 0.12, LANE_W = 3.3;
 const STRIPE = 0.5, PITCH = 1.0, MATCH = 7;
 const SURFACE = new THREE.Color('#9b5a47');
 
@@ -74,7 +74,7 @@ function junctions(roads) {
  */
 export function addMarkings(data, group, drape) {
   const roads = data.roads.filter((r) => r.t === 'road');
-  const wide = roads.filter((r) => r.w >= MIN_ROAD);
+  const wide = roads.filter((r) => (r.cw || r.w) >= MIN_ROAD);
   const segs = grid(40);
   for (const r of wide) {
     for (let i = 0; i + 3 < r.p.length; i += 2) {
@@ -173,10 +173,11 @@ export function addMarkings(data, group, drape) {
   for (const node of nodes.values()) {
     for (const leg of node.legs) {
       const { r, i, dir } = leg;
-      if (r.w < 6) continue;
-      const others = node.legs.filter((l) => l.r !== r).map((l) => l.r.w);
+      const cw = r.cw || r.w;
+      if (cw < 6) continue;
+      const others = node.legs.filter((l) => l.r !== r).map((l) => l.r.cw || l.r.w);
       const major = Math.max(...others, 0);
-      if (major < r.w) continue;
+      if (major < cw) continue;
       const j = i + dir, ox = r.p[j * 2] - node.x, oz = r.p[j * 2 + 1] - node.z, len = Math.hypot(ox, oz);
       if (len < 0.01) continue;
       holds.push([node.x, node.z, major / 2 + 2]);
@@ -216,7 +217,7 @@ export function addMarkings(data, group, drape) {
   }
   for (const J of controllers(data.ctl)) {
     for (const [ax, az, ux, uz, w, inbound] of J.legs) {
-      if (!inbound || w < MIN_ROAD) continue;
+      if (!inbound || (roadAt(ax + ux * 4, az + uz * 4)?.cw || w) < MIN_ROAD) continue;
       const one = J.legs.some((o) => !o[5] && o[2] * ux + o[3] * uz > 0.9);
       const along = Math.max(J.ped ? 3 : 4, J.r - ((ax - J.x) * ux + (az - J.z) * uz));
       line(ax + ux * along, az + uz * along, -ux, -uz, w, one, false);
@@ -232,7 +233,11 @@ export function addMarkings(data, group, drape) {
   };
 
   for (const r of wide) {
-    const double = r.w >= 11;
+    // A one-way has no centre line: white dashes part its lanes (lanepaint.js draws a bus lane's own line).
+    const n = r.o ? Math.max(r.l || 1, r.bl?.[0] || 0) : 0;
+    if (r.o && (n < 2 || r.bl)) continue;
+    const double = !r.o && (r.cw || r.w) >= 11, col = r.o ? WHITE : YELLOW, lw = Math.min(LANE_W, r.w / Math.max(n, 1));
+    const offs = r.o ? Array.from({ length: n - 1 }, (_, k) => (k + 1 - n / 2) * lw) : [0];
     let s = 0;
     for (let i = 0; i + 3 < r.p.length; i += 2) {
       const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, len = Math.hypot(dx, dz);
@@ -244,7 +249,7 @@ export function addMarkings(data, group, drape) {
         const cx = ax + ux * (u + piece / 2), cz = az + uz * (u + piece / 2);
         if (!calm(cx, cz)) continue;
         if (double) for (const o of [-0.14, 0.14]) quad(cx - uz * o, cz + ux * o, ux, uz, piece / 2 + 0.02, LINE / 2, YELLOW);
-        else quad(cx, cz, ux, uz, piece / 2, LINE / 2, YELLOW);
+        else for (const o of offs) quad(cx - uz * o, cz + ux * o, ux, uz, piece / 2, LINE / 2, col);
       }
       s += len;
     }

@@ -1,28 +1,36 @@
-// The cosmetics catalog: base garments, patterns, rarity bands, wear bands and the box pools each shopkeeper
+// The cosmetics catalog: base garments, patterns, rarity bands and the box pools each shopkeeper
 // sells. Pure data: the economy (economy/closet.js, prices.js), the Worker and tools all load it. Commons and
 // uncommons are generated from each box's bases, colourways and patterns; rares from its bases and trims;
 // epics, exotics and legendary outfits are authored. Ids are stable: <box>.<base>.<pattern>.<colour>[.<trim>]
 // for generated pieces and <box>.<e|x|l>.<slug> for authored ones.
 
 import { THEMES, TIERS, INTRO } from './boxdata.js';
+import { COLLECTIONS, COLLECTION_PIECES, CAST } from './collectiondata.js';
 
-export { THEMES, TIERS, INTRO };
+export { THEMES, TIERS, INTRO, COLLECTIONS, CAST };
 
 export const SLOTS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc'];
 
 export const BASES = {
   tee: ['top', 'Tee'], longsleeve: ['top', 'Longsleeve'], tank: ['top', 'Tank'], polo: ['top', 'Polo'], crewneck: ['top', 'Crewneck'],
   hoodie: ['top', 'Hoodie'], zip: ['top', 'Zip Jacket'], flannel: ['top', 'Flannel'], windbreaker: ['top', 'Windbreaker'], vest: ['top', 'Puffer Vest'],
+  varsity: ['top', 'Varsity Jacket'], halfzip: ['top', 'Half-zip'], gown: ['top', 'Gown'],
+  babytee: ['top', 'Baby Tee'], boxytee: ['top', 'Boxy Tee'], squareneck: ['top', 'Square-neck Top'], sweatervest: ['top', 'Sweater Vest'], cardigan: ['top', 'Cardigan'], puffercrop: ['top', 'Cropped Puffer'], trench: ['top', 'Trench'], slipdress: ['top', 'Slip Dress'],
   jeans: ['bottom', 'Jeans'], chinos: ['bottom', 'Chinos'], shorts: ['bottom', 'Shorts'], joggers: ['bottom', 'Joggers'], cargo: ['bottom', 'Cargos'], skirt: ['bottom', 'Skirt'], overalls: ['bottom', 'Overalls'],
-  sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'],
-  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'],
+  pleatskirt: ['bottom', 'Pleated Skirt'], wideleg: ['bottom', 'Wide-leg Jeans'], flares: ['bottom', 'Flares'], parachute: ['bottom', 'Parachute Pants'],
+  sneakers: ['shoes', 'Sneakers'], hightops: ['shoes', 'High-tops'], boots: ['shoes', 'Boots'], sandals: ['shoes', 'Sandals'], gumboots: ['shoes', 'Gumboots'], clogs: ['shoes', 'Clogs'], platforms: ['shoes', 'Platform Sneakers'], maryjanes: ['shoes', 'Mary Janes'], loafers: ['shoes', 'Loafers'], kneeboots: ['shoes', 'Knee Boots'],
+  cap: ['head', 'Cap'], beanie: ['head', 'Beanie'], bucket: ['head', 'Bucket Hat'], sunhat: ['head', 'Sun Hat'], beret: ['head', 'Beret'], headband: ['head', 'Headband'], visor: ['head', 'Visor'], pompom: ['head', 'Pompom Beanie'], catears: ['head', 'Cat Ears'], halo: ['head', 'Halo'], horns: ['head', 'Horns'],
   roundglasses: ['eyes', 'Round Glasses'], squareglasses: ['eyes', 'Square Glasses'], sunglasses: ['eyes', 'Sunglasses'], goggles: ['eyes', 'Goggles'],
-  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'],
-  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'],
+  cateye: ['eyes', 'Cat-eye Frames'], ovalshades: ['eyes', 'Oval Shades'], aviators: ['eyes', 'Aviators'], sportwraps: ['eyes', 'Sport Wraps'], heartshades: ['eyes', 'Heart Shades'], vrheadset: ['eyes', 'VR Headset'],
+  backpack: ['bag', 'Backpack'], tote: ['bag', 'Tote'], sling: ['bag', 'Sling Bag'], messenger: ['bag', 'Messenger'], fannypack: ['bag', 'Fanny Pack'], baguette: ['bag', 'Baguette Bag'], lightwings: ['bag', 'Light-up Wings'],
+  scarf: ['acc', 'Scarf'], bandana: ['acc', 'Bandana'], chain: ['acc', 'Chain'], watch: ['acc', 'Watch'], gloves: ['acc', 'Gloves'], hcscarf: ['acc', 'Striped Scarf'], hoopchain: ['acc', 'Hoops & Chain'],
 };
 
 /** Patterns the wear shader draws (index = its id there), with the word they add to a name. */
-export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'] };
+export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'], knit: [10, 'Knit'], fleece: [11, 'Fleece'], sheen: [12, 'Satin'],
+  leopard: [13, 'Leopard'], checker: [14, 'Checkerboard'], houndstooth: [15, 'Houndstooth'], argyle: [16, 'Argyle'], cable: [17, 'Cable-knit'], ditsy: [18, 'Ditsy'], daisy: [19, 'Daisy'],
+  tartan: [20, 'Tartan'], denim: [21, 'Denim'], quilt: [22, 'Quilted'], patent: [23, 'Patent'], croc: [24, 'Croc'], metal: [25, 'Metal'], ripstop: [26, 'Ripstop'],
+};
 
 /** Trims: small geometry details on rares and up, with the word they add. Exotic effects (fx) are drawn by the shader. */
 export const TRIMS = { piping: 'Piped', patch: 'Patched', hem: 'Contrast', logo: 'Crest', reflect: 'Reflective' };
@@ -37,16 +45,6 @@ export const BANDS = [
   { id: 'exotic', name: 'Exotic', color: '#ff5ab0', rate: 0.008 },
   { id: 'legendary', name: 'Legendary', color: '#ffc21a', rate: 0.002 },
 ];
-
-/** Wear bands: the top of each range and its price multiplier. */
-export const WEAR = [
-  { name: 'Pristine', max: 0.07, mult: 1.15 },
-  { name: 'Lightly worn', max: 0.15, mult: 1 },
-  { name: 'Worn', max: 0.38, mult: 0.85 },
-  { name: 'Well-worn', max: 0.45, mult: 0.7 },
-  { name: 'Battle-scarred', max: 1, mult: 0.55 },
-];
-export const wearBand = (w) => WEAR.findIndex((b) => w <= b.max);
 
 /** Chromatic legendaries come in five colourways with these weights (the last is the rare Prismatic one). */
 export const CHROMA_WEIGHTS = [40, 25, 20, 12, 3];
@@ -74,13 +72,15 @@ function generate(box) {
 }
 
 /** Every piece, and the pieces of each box by band. */
-export const CATALOG = THEMES.flatMap(generate);
+export const CATALOG = [...THEMES.flatMap(generate), ...COLLECTION_PIECES];
 export const PIECE = Object.fromEntries(CATALOG.map((p) => [p.id, p]));
 /** Pieces of each theme by band (a piece's box is its theme). */
 export const POOLS = Object.fromEntries(THEMES.map((t) => [t.id, BANDS.map((_, i) => CATALOG.filter((p) => p.box === t.id && p.band === i))]));
 /** Every box on sale: each theme in each tier. */
-export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, intro: k.intro, rates: k.rates, pity: k.pity ?? null, wearMax: t.wearMax, paper: t.paper, string: t.string })));
+export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, intro: k.intro, rates: k.rates, pity: k.pity ?? null, paper: t.paper, string: t.string })));
 export const BOX = Object.fromEntries(BOXES.map((b) => [b.id, b]));
 
 /** A piece's name with its chromatic variant, when it has one. */
-export const pieceName = (p, c) => (p.chroma && Number.isInteger(c) ? p.name + ' · ' + p.chroma[c][0] : p.name);
+export const pieceName = (p, c) => ((p.chroma || p.ways)?.[c] ? p.name + ' · ' + (p.chroma || p.ways)[c][0] : p.name);
+/** Whether a piece shows to players who do not own it: collection pieces only once they are on sale. */
+export const listed = (p) => !p.src || p.src === 'shop';

@@ -1,5 +1,5 @@
-// Clothing stats: what each worn piece rolls, the set bonuses of each theme and the signature of its legendary
-// outfits. Pure data: economy/gear.js rolls and adds them up, the server applies them (economy/actions.js) and the
+// Clothing stats: the set bonuses of each theme and the signature of its legendary outfits. A single piece adds
+// nothing on its own. Pure data: economy/gear.js adds them up, the server applies them (economy/actions.js) and the
 // UI only shows them. Income stats are percent on a payment and share one cap per activity; timing stats change
 // bites and the hook window. Nothing here touches box odds, box prices or fishing tier odds.
 
@@ -10,38 +10,19 @@ export const INCOME_CAP = 20;
 export const STAT_FREE = ['stormwall', 'trail6'];
 
 /**
- * Stats: label, unit, Common roll range, and for income stats the activity whose cap they share and what they pay
+ * Stats: label, unit, and for income stats the activity whose cap they share and what they pay
  * on (item categories from economy/prices.js, or the act). `max` caps the worn total of a timing stat.
  */
 export const STATS = {
-  fishSell: { name: 'Fish sale', unit: '%', range: [0.5, 1.5], act: 'fishing', cats: ['fish', 'shellfish'] },
-  findSell: { name: 'Junk and treasure sale', unit: '%', range: [0.6, 1.8], act: 'fishing', cats: ['junk', 'treasure'] },
-  cropSell: { name: 'Produce sale', unit: '%', range: [0.5, 1.5], act: 'farm', cats: ['produce', 'flowers', 'basket'] },
-  orderPay: { name: 'Order pay', unit: '%', range: [0.6, 1.8], act: 'farm', on: 'order' },
-  fungiSell: { name: 'Mushroom sale', unit: '%', range: [0.5, 1.5], act: 'foraging', cats: ['fungi'] },
-  gamePay: { name: 'Game payouts', unit: '%', range: [0.5, 1.5], act: 'games', on: 'earn' },
-  biteWait: { name: 'Bite wait', unit: '%', range: [1, 2.5], neg: true, max: 30 },
-  hookWindow: { name: 'Hook window', unit: 'ms', range: [10, 30], max: 200 },
+  fishSell: { name: 'Fish sale', unit: '%', act: 'fishing', cats: ['fish', 'shellfish'] },
+  findSell: { name: 'Junk and treasure sale', unit: '%', act: 'fishing', cats: ['junk', 'treasure'] },
+  cropSell: { name: 'Produce sale', unit: '%', act: 'farm', cats: ['produce', 'flowers', 'basket'] },
+  orderPay: { name: 'Order pay', unit: '%', act: 'farm', on: 'order' },
+  fungiSell: { name: 'Mushroom sale', unit: '%', act: 'foraging', cats: ['fungi'] },
+  gamePay: { name: 'Game payouts', unit: '%', act: 'games', on: 'earn' },
+  biteWait: { name: 'Bite wait', unit: '%', neg: true, max: 30 },
+  hookWindow: { name: 'Hook window', unit: 'ms', max: 200 },
 };
-
-/** The stats each slot can roll. A legendary outfit rolls from the slots it fills. */
-export const SLOT_POOL = {
-  top: ['fishSell', 'cropSell', 'fungiSell', 'findSell', 'gamePay'],
-  bottom: ['fishSell', 'cropSell', 'fungiSell', 'orderPay'],
-  shoes: ['hookWindow', 'fungiSell', 'gamePay', 'orderPay'],
-  head: ['biteWait', 'orderPay', 'findSell', 'gamePay'],
-  eyes: ['hookWindow', 'findSell', 'fungiSell'],
-  bag: ['orderPay', 'cropSell', 'fungiSell', 'fishSell'],
-  acc: ['hookWindow', 'biteWait', 'gamePay', 'findSell'],
-};
-
-/** Stats a band rolls per piece (Common to Legendary) and how far it stretches the roll range. */
-export const BAND_STATS = [1, 1, 2, 2, 3, 6];
-export const BAND_SCALE = [1, 1.2, 1.45, 1.75, 2.1, 2.6];
-/** Roll quality: this share of each roll comes from the piece's wear (Pristine best), the rest from its own seed. */
-export const QUALITY_SHARE = 0.6;
-/** A set stat weighs this much more than an off-theme one when a piece of that set picks its stats. */
-export const SET_WEIGHT = 3;
 
 /**
  * Set bonuses per theme. `stats` are the theme's own stats. `two`: 2 worn pieces of Uncommon or better add a stat.

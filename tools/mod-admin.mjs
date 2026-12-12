@@ -119,7 +119,8 @@ if (cmd === 'find') {
   const { offences } = await call('offences' + (days ? '?days=' + Number(days) : ''));
   if (!offences.length) console.log('No offences.');
   for (const o of offences) {
-    console.log(['#' + o.id, when(o.at), o.kind, o.why, o.rule, o.where, (o.name || '?') + ' ' + (o.code || o.account), JSON.stringify(o.text), o.n > 1 ? 'x' + o.n : ''].join('  '));
+    const nameKind = o.kind !== 'chat_evasion';
+    console.log(['#' + o.id, when(o.at), o.kind, o.why, o.rule, o.where, (o.name || '?') + ' ' + (o.code || o.account), (nameKind ? 'attempted ' : '') + JSON.stringify(o.text), nameKind && o.assigned ? 'assigned ' + JSON.stringify(o.assigned) : '', o.n > 1 ? 'x' + o.n : ''].filter(Boolean).join('  '));
     if (o.names) console.log('    tried: ' + o.names.map((n) => JSON.stringify(n)).join(', '));
   }
 } else if (cmd === 'chat') {

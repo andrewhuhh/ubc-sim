@@ -1,7 +1,7 @@
-// The two screens the first-load shell (ui/shell.js) can show in the backdrop's title before the game loads: the way out
+// The screens the first-load shell (ui/shell.js) can show in the backdrop's title before the game loads: the way out
 // of an in-app browser (Instagram, Facebook, TikTok and other webviews), the note after a load that ran out of
-// memory, and the sign-in a browser gets when it had an email's account and its session is gone. DOM only, so it
-// costs the shell nothing.
+// memory, the sign-in a browser gets when it had an email's account and its session is gone, and the sign-in a new
+// player opens from the name step. DOM only, so it costs the shell nothing.
 
 /** The URL that hands this page to the real browser: Safari's scheme on iOS (iOS 17 and later), a packageless intent on Android (the default browser). */
 export function browserUrl(href, ios) {
@@ -66,6 +66,27 @@ const LINK = {
 };
 let linkSent = false;
 
+/** The email field and Send link above a note's buttons; `send(email)` mails the link. Returns the input. */
+function linkForm(n, send) {
+  const form = Object.assign(document.createElement('form'), { className: 'bd-field', noValidate: true });
+  const input = Object.assign(document.createElement('input'), { className: 'ui-input', type: 'email', name: 'email', autocomplete: 'email', placeholder: 'Email', enterKeyHint: 'send' });
+  input.setAttribute('aria-label', 'Email');
+  const button = Object.assign(document.createElement('button'), { type: 'submit', className: 'ui-btn primary', textContent: 'Send link' });
+  form.append(input, button);
+  n.el.insertBefore(form, n.el.querySelector('.bd-field'));
+  n.hint.setAttribute('aria-live', 'polite');
+  if (linkSent) n.hint.textContent = LINK.sent;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    const result = await send(input.value);
+    button.disabled = false;
+    n.hint.textContent = LINK[result] || LINK.failed;
+    if (result === 'sent') linkSent = true;
+  });
+  return input;
+}
+
 /**
  * The sign-in for a browser whose account's session is gone (net/account.js onSessionLost): an email field whose link
  * signs back in, and Play as a new guest. `send(email)` mails the link and resolves 'sent', 'bad_email', 'rate_limited' or
@@ -75,14 +96,7 @@ export function signInGate(send) {
   return new Promise((done) => {
     const root = document.documentElement;
     const n = note([['bd-note-head', 'Sign in with your email'], ['', "This browser was signed in. We'll email a link to pick up where you left off."]], [['Play as a new guest', 'link', () => close('fresh')]]);
-    const form = Object.assign(document.createElement('form'), { className: 'bd-field', noValidate: true });
-    const input = Object.assign(document.createElement('input'), { className: 'ui-input', type: 'email', name: 'email', autocomplete: 'email', placeholder: 'Email', enterKeyHint: 'send' });
-    input.setAttribute('aria-label', 'Email');
-    const button = Object.assign(document.createElement('button'), { type: 'submit', className: 'ui-btn primary', textContent: 'Send link' });
-    form.append(input, button);
-    n.el.insertBefore(form, n.el.querySelector('.bd-field'));
-    n.hint.setAttribute('aria-live', 'polite');
-    if (linkSent) n.hint.textContent = LINK.sent;
+    linkForm(n, send);
     const back = () => { if (linkSent && !document.hidden) close('retry'); };
     function close(how) {
       removeEventListener('focus', back);
@@ -91,17 +105,47 @@ export function signInGate(send) {
       delete root.dataset.gate;
       done(how);
     }
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      button.disabled = true;
-      const result = await send(input.value);
-      button.disabled = false;
-      n.hint.textContent = LINK[result] || LINK.failed;
-      if (result === 'sent') linkSent = true;
-    });
     addEventListener('focus', back);
     document.addEventListener('visibilitychange', back);
     root.dataset.gate = 'signin';
+  });
+}
+
+/**
+ * The sign-in a new player opens from the name step (ui/shell.js): the same email link (`send`, as for signInGate) and
+ * Back, or Esc, to the name step, which keeps its draft. focus: put the caret in the email field. Resolves on Back, or
+ * once `signal` aborts.
+ */
+export function signInStep(send, { signal, focus = false } = {}) {
+  return new Promise((done) => {
+    const root = document.documentElement;
+    const n = note([['bd-note-head', 'Sign in with your email']], [['Back', 'link', () => close()]]);
+    const input = linkForm(n, send);
+    const esc = (e) => {
+      if (e.key !== 'Escape' || e.repeat) return;
+      e.preventDefault();
+      close();
+    };
+    function close() {
+      removeEventListener('keydown', esc, true);
+      signal?.removeEventListener('abort', close);
+      n.el.remove();
+      delete root.dataset.gate;
+      done();
+    }
+    addEventListener('keydown', esc, true);
+    signal?.addEventListener('abort', close);
+    root.dataset.gate = 'signin';
+    if (focus) input.focus({ preventScroll: true });
+  });
+}
+
+/** Wires the name step's Sign in (index.html #shell) to signInStep, with the same options; Back puts the caret back in the name. */
+export function nameSignIn(form, send, { signal, focus = false } = {}) {
+  const input = form.querySelector('input');
+  form.querySelector('.bd-signin').addEventListener('click', async () => {
+    await signInStep(send, { signal, focus });
+    if (focus && !signal?.aborted) input.focus({ preventScroll: true });
   });
 }
 

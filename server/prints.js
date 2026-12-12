@@ -9,6 +9,8 @@ import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave } from './save.js';
 import { postersOpen } from './posters.js';
 import { apply, posterId } from '../src/economy/actions.js';
+import { PRINTQ } from '../src/net/protocol.js';
+import { printsSold } from './market.js';
 
 const TRIES = 4;
 /** Most of the account's posters one list answers with. */
@@ -16,13 +18,14 @@ const LIST_MAX = 12;
 
 const closed = () => new HttpError(404, 'not_found');
 
-/** GET /api/home/prints: the account's posters a print can show (live, with an image), newest first: { posters: [{ id, at }] }. */
+/** GET /api/home/prints: the account's posters a print can show (live, with an image), newest first, each with the prints of it sold on the Marketplace of its edition: { posters: [{ id, at, sold, of }] }. */
 export async function listPrints(request, env) {
   if (!postersOpen(env)) throw closed();
   const { accountId } = await requireSession(env, request);
   const { results } = await env.DB.prepare("SELECT id, created_at FROM posters WHERE account_id = ? AND status = 'live' AND image IS NOT NULL ORDER BY created_at DESC LIMIT ?")
     .bind(accountId, LIST_MAX).all();
-  return json({ posters: results.map((r) => ({ id: r.id, at: r.created_at })) });
+  const sold = await Promise.all(results.map((r) => printsSold(env, r.id).catch(() => 0)));
+  return json({ posters: results.map((r, i) => ({ id: r.id, at: r.created_at, sold: sold[i], of: PRINTQ.edition })) });
 }
 
 /** Runs a trusted print act on the account's save and writes it with `also` (statements that run only if the save write lands). */

@@ -828,7 +828,8 @@ export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, 
 /**
  * Poster prints on the Marketplace (server/market.js lists and sells them, server/printqueue.js reviews them). A print
  * listing waits `pending` until staff approve it, invisible to buyers; a seller has at most `pending` waiting, and one
- * waiting `stale` ms goes back unreviewed. An approval or rejection holds for that exact image (by hash), so an
+ * waiting `stale` ms goes back unreviewed. A poster sells `edition` prints at most, numbered in the order they sold (a
+ * reversed or refunded sale keeps its number); past that it can't be listed. An approval or rejection holds for that exact image (by hash), so an
  * approved image relists without review and a rejected one can't be relisted unchanged. `rejects` rejections within
  * `window` ms stop new listings for `cooldown` ms after the last. Staff hear of a queue whose oldest listing has waited
  * `waiting` ms, at most once per `alertMs`. `reasons`: why a listing was rejected.
@@ -842,10 +843,12 @@ export const LISTINGS = { path: '/market', open: 10, ttl: 7 * 24 * 3600 * 1000, 
 export const MARKET_REV = {
   reasons: { dupe: 'Dupe or exploit', scam: 'Scam', alt: 'Alt transfer', mistake: 'Mistake', other: 'Other' },
   noteMax: 140, hour: { mod: 10 }, adminOver: 100000, refund: ['scam', 'mistake'], burn: 'alt',
+  /** Reasons only the server gives: `removed`, the automatic refund of a print whose poster staff removed or whose image they revoked (marketreverse.js refundPrints). */
+  auto: { removed: 'Artwork removed' },
 };
 
 export const PRINTQ = {
-  pending: 3, stale: 7 * 24 * 3600 * 1000, rejects: 3, window: 7 * 24 * 3600 * 1000, cooldown: 24 * 3600 * 1000, history: 30 * 24 * 3600 * 1000,
+  edition: 25, pending: 3, stale: 7 * 24 * 3600 * 1000, rejects: 3, window: 7 * 24 * 3600 * 1000, cooldown: 24 * 3600 * 1000, history: 30 * 24 * 3600 * 1000,
   waiting: 24 * 3600 * 1000, alertMs: 12 * 3600 * 1000,
   reasons: { art: 'Breaks the art rules', text: 'Text or links', copied: "Someone else's art", effort: 'Low effort' },
 };

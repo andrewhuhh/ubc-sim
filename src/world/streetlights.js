@@ -73,7 +73,7 @@ export function residentialRoads(data, lots) {
   const out = new Set();
   for (const [ri, facing] of lots.byRoad) {
     const road = data.roads[ri];
-    if (road && road.t === 'road' && road.w <= 9 && facing.length) out.add(road);
+    if (road && road.t === 'road' && (road.cw || road.w) <= 9 && facing.length) out.add(road);
   }
   return out;
 }
@@ -96,7 +96,7 @@ export function addStreetLights({ data, lots, group, paint }) {
   const real = data.furniture?.lamp || [];
   for (let i = 0; i + 3 < real.length; i += 4) mark(real[i], real[i + 1], { real: true, x: real[i], z: real[i + 1] });
   for (const lot of lots.list) if (lot.drive) mark(lot.drive.kerb[0], lot.drive.kerb[1], { drive: lot.drive });
-  const streets = data.roads.filter((r) => r.t === 'road' && r.w >= 5);
+  const streets = data.roads.filter((r) => r.t === 'road' && (r.cw || r.w) >= 5);
   const spots = [];
   for (const road of residentialRoads(data, lots)) {
     const style = HERITAGE.has(road.n) ? 'heritage' : 'cobra', p = road.p;

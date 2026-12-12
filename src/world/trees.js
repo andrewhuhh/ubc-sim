@@ -5,8 +5,9 @@ import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
-import { isClear, clearNear, roadDepth, offRoad, isStreet, clearHeight, ROAD_CLEAR } from './clear.js';
+import { isClear, clearNear, inLandmark, roadDepth, offRoad, isStreet, clearHeight, ROAD_CLEAR } from './clear.js';
 import { bakedTrees } from './chunks.js';
+import { surveyed } from './survey.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 import { uploadOnce } from '../render/canvasart.js';
 import { uploadUsed } from '../render/instanceupload.js';
@@ -20,6 +21,8 @@ export const SPECIES = [
   { name: 'Douglas fir', H: 30, R: 4.8, base: 8.5, bark: '#5a4434', conifer: true },
   { name: 'western redcedar', H: 21, R: 4.9, base: 1.2, bark: '#6e4a35', conifer: true },
 ];
+/** Each species' trunk collider radius at scale 1 (world/furniture.js addTreeColliders); clearRoads keeps it off the carriageway. */
+export const TRUNK = [0.56, 0.31, 0.18, 0.56, 0.7];
 const CELL = 60;
 /** A refill's main-thread time a frame (ms, within core/framebudget.js): it stages the trees in range cell by cell and carries on next frame when out of time; the meshes change at once when it is done. */
 const TREES_MS = 1;
@@ -33,6 +36,8 @@ function hash(x, z, k) {
 
 export function treeSpec(t) {
   const sp = t[4] ?? (t[3] === 1 ? FIR : MAPLE);
+  // A surveyed tree (t[6], tools/survey_trees.py) is drawn at its measured size: no seeded size or stretch.
+  if (t[6]) return { sp, s: t[2], sy: t[2], rot: hash(t[0], t[1], 3) * Math.PI * 2 };
   const conifer = SPECIES[sp].conifer;
   const base = conifer ? 0.72 + (t[2] - 0.7) * 0.55 : t[2];
   const s = base * (0.88 + hash(t[0], t[1], 1) * 0.24);
@@ -45,7 +50,7 @@ export function treeSpec(t) {
  */
 export function treeShape(t, g) {
   const { sp, s, sy } = treeSpec(t);
-  const S = SPECIES[sp], stretch = 0.92 + hash(t[0], t[1], 15) * 0.16, w = s * Math.max(stretch, 1 / stretch) * (t[5] ?? 1);
+  const S = SPECIES[sp], stretch = t[6] ? 1 : 0.92 + hash(t[0], t[1], 15) * 0.16, w = s * Math.max(stretch, 1 / stretch) * (t[5] ?? 1);
   if (S.conifer) return { x: t[0], z: t[1], cone: true, y0: g + S.base * sy, y1: g + S.H * sy, r: S.R * w, trunk: 0.4 * s };
   const ry = (S.H - S.base) * 0.5 * sy;
   return { x: t[0], z: t[1], cone: false, cy: g + S.base * sy + ry, rx: S.R * 0.92 * w, ry, trunk: 0.32 * s };
@@ -68,7 +73,7 @@ const MOVE = 2, NARROW = 0.6, WIDEST = 1.45;
 function clearRoads(trees, picked) {
   const out = [];
   for (const t of trees) {
-    const g = heightAt(t[0], t[1]), sh = treeShape(t, g), trunk = sh.trunk;
+    const g = heightAt(t[0], t[1]), sh = treeShape(t, g), trunk = Math.max(sh.trunk, TRUNK[treeSpec(t).sp] * treeSpec(t).s);
     if (roadDepth(t[0], t[1], (sh.cone ? sh.r : sh.rx) * WIDEST, isStreet).d <= 0 && roadDepth(t[0], t[1], trunk).d <= 0) {
       out.push(t);
       continue;
@@ -158,6 +163,11 @@ const BLOCKED = new Set(['water', 'pool', 'pitch', 'track', 'parking', 'plaza', 
 const LAWN = new Set(['grass', 'park', 'garden']);
 
 export function plantCampus(data) {
+  // A surveyed tree stays where UBC measured it, so one standing on ground a landmark reserved (its letters, walls,
+  // steps) is left out rather than moved; the generated trees step off that ground below (clearNear).
+  let left = 0;
+  for (const t of data.trees) if (!(t[6] && inLandmark(t[0], t[1], 0.4))) data.trees[left++] = t;
+  data.trees.length = left;
   const baked = bakedTrees(), n = data.trees.length;
   if (baked && baked.length >= n) {
     for (let i = 0; i < baked.length; i++) {
@@ -202,11 +212,11 @@ export function plantCampus(data) {
     return false;
   };
   const put = (t) => { trees.add(t[0], t[1], t[0], t[1], t); return t; };
-  const ok = (x, z, margin, gap, spacing) => heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
+  const ok = (x, z, margin, gap, spacing) => !surveyed(data, x, z) && heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
 
   const picked = new Set();
   for (const t of data.trees) {
-    const spot = clearNear(t[0], t[1], 0.4, 3);
+    const spot = !t[6] && clearNear(t[0], t[1], 0.4, 3);
     if (spot) [t[0], t[1]] = spot;
     const h = hash(t[0], t[1], 9);
     if (t[4] != null) {

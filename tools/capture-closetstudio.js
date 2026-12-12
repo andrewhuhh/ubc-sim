@@ -1,5 +1,5 @@
-// The Closet's backdrop and controls (render/backdrop.js, ui/phone/lookctl.js): ui=closetstudio&arg=<backdrop id|none>[!][.<hour>[.<outfit piece id>]]
-// (! swaps the row back to the lights after the pick).
+// The Closet's backdrop and controls (render/backdrop.js, ui/phone/lookctl.js): ui=closetstudio&arg=<backdrop id|none>[!][.<hour>[.<piece id>[@<colourway>]]]
+// (! swaps the row back to the lights after the pick; the piece is worn in its own slot, as the Shop's try-on does).
 // An avatar on an empty ground under the real sky's light in the Grounded look, seen through the Closet's lens
 // (30 degrees, three-quarter), with the real LookControls beside a stand-in phone and the backdrop picked through
 // them. stats: `compiled`, the programs the backdrop added over the ground-slam ring's material (0), `light` and
@@ -14,6 +14,7 @@ import { RingLight } from '../src/render/ringlight.js';
 import { updateKit } from '../src/render/avatarlight.js';
 import { Backdrop } from '../src/render/backdrop.js';
 import { LookControls } from '../src/ui/phone/lookctl.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
 
 export async function closetStudio(arg, frames) {
   const [pick = 'none', hour = '13', ...fit] = String(arg || 'none').split('.'), drop = pick.replace('!', ''), stage = document.getElementById('stage');
@@ -38,7 +39,8 @@ export async function closetStudio(arg, frames) {
   PAINT.uTexOn.value = 0;
   PAINT.uSurf.value = L.paint.surf;
   const scene = new THREE.Scene(), sky = new Sky(scene), ring = new RingLight(), backdrop = new Backdrop(scene);
-  const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', ...(fit.length ? { fit: { outfit: [fit.join('.')] } } : {}) });
+  const [id, c] = fit.join('.').split('@'), worn = PIECE[id];
+  const av = new Avatar({ ...DEFAULT_LOOK, name: 'Me', ...(worn ? { fit: { [worn.slot]: [id, c == null ? null : +c, 0, 0, null] } } : {}) });
   av.tag.visible = false;
   ring.attach(av);
   for (let k = 0; k < 72; k++) av.animate(1 / 60, 'idle', 0);
