@@ -5,7 +5,7 @@
 // - Every head-slot base, every legendary extra and every look hat that reaches the top of the head has a HEADWEAR entry.
 // - Under a covering piece no hair vertex sits above the cut (TUCK.tol), and the hair gathered at the cut lies under
 //   the piece's own mesh: a ray straight up and a ray outward (rising a little) from each gathered vertex both hit the headwear.
-// - Under an open piece, and bare-headed, a style is untouched.
+// - Under an open piece, and bare-headed, a style is untouched. Under a sealed piece ({ hide: true }) no hair is built.
 // - A cut is at the piece's lower edge: not below it (a bald band) and not far above it (hair inside the crown).
 // - From straight ahead, no hair style hides more than EYE_HIDE of the front of any eyes-slot base (fringe over frames).
 // node tools/hairhat-check.mjs
@@ -111,6 +111,11 @@ for (const [key, src] of sources) {
   if (!rule) { fail.push(key + ' reaches the top of the head and has no HEADWEAR entry (player/hairdata.js): say what it covers, or { open: true }'); continue; }
   mesh.updateMatrixWorld(true);
   const cover = coverOf([key]);
+  if (cover?.hide) {
+    covering++;
+    for (const hair of Object.keys(HAIR)) { pairs++; if (buildHair(hair, cover).length) fail.push(hair + ' under ' + key + ': a sealed piece hides all hair'); }
+    continue;
+  }
   if (cover) {
     covering++;
     const edge = mesh.geometry.boundingBox.min.y - HEAD_Y;

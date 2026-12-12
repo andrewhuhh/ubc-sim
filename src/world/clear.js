@@ -53,11 +53,14 @@ export function keepClear(list) {
   keeps.push(...list);
 }
 
-/** Marks a circle as taken after initClearance (a hand-placed lantern, pavilion or tree), so isClear avoids it. */
-export function reserve(x, z, r) {
+/** The owner a landmark (src/landmarks) gives the circles it reserves; UBC's surveyed trees keep off these alone (inLandmark). */
+export const LANDMARK = Object.freeze({ landmark: true });
+
+/** Marks a circle as taken after initClearance (a hand-placed lantern, pavilion or tree), so isClear avoids it; a landmark passes LANDMARK. */
+export function reserve(x, z, r, owner = null) {
   const ring = [];
   for (let i = 0; i < 8; i++) ring.push(x + Math.cos((i / 8) * Math.PI * 2) * r, z + Math.sin((i / 8) * Math.PI * 2) * r);
-  shape([ring], null);
+  shape([ring], owner);
 }
 
 function near(x, z, reach, fn) {
@@ -70,17 +73,24 @@ function near(x, z, reach, fn) {
   return false;
 }
 
+function inShape(v, x, z, r) {
+  if (x < v.minx - r || x > v.maxx + r || z < v.minz - r || z > v.maxz + r) return false;
+  if (v.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false)) return true;
+  if (r > 0) for (const ring of v.rings) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) if (segDist(x, z, ring[j], ring[j + 1], ring[i], ring[i + 1]) < r) return true;
+  return false;
+}
+
 export function isClear(x, z, r = 0, skip = null) {
   if (heightAt(x, z) < WATER_LEVEL + 0.3 || fountains.some(([fx, fz, fr]) => Math.hypot(x - fx, z - fz) < fr + r)) return false;
   return !near(x, z, r, (v) => {
     if (v.owner === skip || (skip instanceof Set && skip.has(v.owner))) return false;
     if (!v.rings) return segDist(x, z, v.ax, v.az, v.bx, v.bz) < v.hw + r;
-    if (x < v.minx - r || x > v.maxx + r || z < v.minz - r || z > v.maxz + r) return false;
-    if (v.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false)) return true;
-    if (r > 0) for (const ring of v.rings) for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) if (segDist(x, z, ring[j], ring[j + 1], ring[i], ring[i + 1]) < r) return true;
-    return false;
+    return inShape(v, x, z, r);
   });
 }
+
+/** Whether (x, z), with r m of margin, falls in a circle a landmark reserved (reserve(..., LANDMARK)). */
+export const inLandmark = (x, z, r = 0) => near(x, z, r, (v) => v.owner === LANDMARK && inShape(v, x, z, r));
 
 export function nearestPath(x, z, reach = 40, skip = null) {
   let best = null, bd = reach;
@@ -111,16 +121,16 @@ export function clearNear(x, z, r, reach = 8, skip = null) {
  * holds to and tools/clearance-check.mjs checks: nothing more than `tol` m past the edge (the kerb and gutter), and
  * nothing over a lane below the tallest vehicle that uses it plus headroom (clearHeight): `street` m on arterials (a
  * bus: `arterialW` m wide or more, or with a bus lane), `local` m on other streets (a box truck), `service` m on service
- * roads narrower than `serviceW` m (lanes, driveways, aisles). A parked car may stand in a street's carriageway only
+ * roads narrower than `serviceW` m (lanes, driveways, aisles); these classes go by a narrowed one-way's class width, `cw`. A parked car may stand in a street's carriageway only
  * flush to the kerb, where the travel lanes (`lane` m each, a bike lane `bike` m) leave a strip of at least `strip` m.
  */
 export const ROAD_CLEAR = { tol: 0.3, street: 3.6, local: 3.0, service: 2.4, arterialW: 9, serviceW: 5, lane: 3, bike: 1.5, strip: 2.2 };
 
 /** Streets: the car roads that are not service roads. */
-export const isStreet = (road) => road.w >= ROAD_CLEAR.serviceW;
+export const isStreet = (road) => (road.cw || road.w) >= ROAD_CLEAR.serviceW;
 
 /** The height (m) a road keeps clear over its lanes. */
-export const clearHeight = (road) => (!isStreet(road) ? ROAD_CLEAR.service : road.w >= ROAD_CLEAR.arterialW || road.bl ? ROAD_CLEAR.street : ROAD_CLEAR.local);
+export const clearHeight = (road) => (!isStreet(road) ? ROAD_CLEAR.service : (road.cw || road.w) >= ROAD_CLEAR.arterialW || road.bl ? ROAD_CLEAR.street : ROAD_CLEAR.local);
 
 /** The car roads' segments near (x, z) within `reach`, each { ax, az, bx, bz, hw, owner } once. */
 function roadsNear(x, z, reach, fn) {
