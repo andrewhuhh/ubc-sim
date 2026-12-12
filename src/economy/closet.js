@@ -6,6 +6,10 @@
 import { BANDS, CHROMA_WEIGHTS, INTRO, PIECE, POOLS, SLOTS, TIERS } from '../player/cosmeticdata.js';
 
 export const PIECES_MAX = 1200;
+/** Quest-granted pieces (q set, server/econ.js grantPiece) a closet holds beyond PIECES_MAX, so a reward never meets a full closet. */
+export const QUEST_MAX = 64;
+/** A quest grant key: '<quest id>:<reward id>'. */
+export const QUEST_KEY_RE = /^[a-z0-9:._-]{1,64}$/;
 /** Instance ids: ID_LEN random base-36 characters. A piece from before ids (a number) keeps a 7-character id derived from it. */
 const ID_LEN = 8, ID_RE = /^[0-9a-z]{7,8}$/, ITEM_RE = /^[a-z0-9][a-z0-9.-]{0,79}$/;
 
@@ -77,7 +81,7 @@ export function receive(cl, got, now, rand) {
 }
 
 /** Whether the closet can take another roll. */
-export const roomFor = (cl) => cl.pieces.length < PIECES_MAX;
+export const roomFor = (cl) => cl.pieces.filter((x) => !x.q).length < PIECES_MAX;
 
 /** Owned pieces grouped by catalog item and chromatic variant, each group's copies oldest first. */
 export function grouped(pieces) {
@@ -100,13 +104,17 @@ export function cleanCloset(src) {
   const cl = freshCloset();
   const num = (v) => (Number.isFinite(v) ? v : 0);
   const seen = new Set();
-  for (const x of Array.isArray(src?.pieces) ? src.pieces.slice(0, PIECES_MAX) : []) {
+  let rolled = 0, quest = 0;
+  for (const x of Array.isArray(src?.pieces) ? src.pieces.slice(0, PIECES_MAX + QUEST_MAX) : []) {
     const p = PIECE[x?.id];
     const u = typeof x?.u === 'string' && ID_RE.test(x.u) ? x.u : Number.isInteger(x?.u) && x.u > 0 ? legacyId(x.u) : null;
     if (!u || seen.has(u) || !(p || (typeof x.id === 'string' && ITEM_RE.test(x.id)))) continue;
-    const c = p ? (p.chroma && Number.isInteger(x.c) && x.c >= 0 && x.c < p.chroma.length ? x.c : p.chroma ? 0 : undefined) : Number.isInteger(x.c) && x.c >= 0 && x.c < 16 ? x.c : undefined;
+    const n = p?.chroma?.length || p?.ways?.length;
+    const c = p ? (n && Number.isInteger(x.c) && x.c >= 0 && x.c < n ? x.c : p.chroma ? 0 : undefined) : Number.isInteger(x.c) && x.c >= 0 && x.c < 16 ? x.c : undefined;
+    const q = typeof x.q === 'string' && QUEST_KEY_RE.test(x.q) ? x.q : null;
+    if (q ? ++quest > QUEST_MAX : ++rolled > PIECES_MAX) continue;
     seen.add(u);
-    cl.pieces.push({ u, id: x.id, ...(c !== undefined ? { c } : {}), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at), ...(x.lk ? { lk: 1 } : {}) });
+    cl.pieces.push({ u, id: x.id, ...(c !== undefined ? { c } : {}), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at), ...(x.lk ? { lk: 1 } : {}), ...(q ? { q } : {}) });
   }
   const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(num(v))));
   for (const t of TIERS) {

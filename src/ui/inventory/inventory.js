@@ -8,7 +8,7 @@ import { stow, unstow } from '../../economy/home.js';
 import { UNIT, homeSite, unitTag } from '../../activities/residences/homedata.js';
 import { account } from '../../net/account.js';
 import { now } from '../../core/realtime.js';
-import { category, nameOf, detailOf, gradeName, price, itemOf, piecePrice, fmtKg, CATEGORIES } from '../../economy/prices.js';
+import { category, nameOf, detailOf, gradeName, price, itemOf, piecePrice, pieceBound, fmtKg, CATEGORIES } from '../../economy/prices.js';
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
@@ -324,7 +324,7 @@ export class Inventory {
       const p = PIECE[copies[0].id], best = copies.find((x) => this.worn(fit, x)) || copies[0];
       out.set('pc:' + k, {
         key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, rar: pieceRarity(p), band: BANDS[p.band].color,
-        each: piecePrice(p, best.c), total: copies.reduce((s, x) => s + piecePrice(p, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
+        each: pieceBound(p) ? 0 : piecePrice(p, best.c), total: pieceBound(p) ? 0 : copies.reduce((s, x) => s + piecePrice(p, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
         worn: copies.some((x) => this.worn(fit, x)), locked: copies.filter((x) => x.lk).length, shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, 0, best.s),
         tile: this.tileOf('clothes', clothesTile(p.id, best.c)),
       });
@@ -713,7 +713,7 @@ export class Inventory {
         row.classList.toggle('on', on);
         row.innerHTML = '<span class="inv-cw">Copy ' + (g.list.indexOf(x) + 1) + '</span>'
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
-          + (m && !x.lk ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.c)) + '</span>')
+          + (m && !x.lk && !pieceBound(p) ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.c)) + '</button>' : '<span>' + (pieceBound(p) ? '' : money(piecePrice(p, x.c))) + '</span>')
           + '<button type="button" class="inv-lkb' + (x.lk ? ' on' : '') + '" data-act="lockpc" data-u="' + x.u + '" aria-label="' + (x.lk ? 'Unlock' : 'Lock') + '">' + icon(x.lk ? 'lock' : 'lock-open', 'sm') + '</button>';
       },
     }).set(g.list);
@@ -722,7 +722,7 @@ export class Inventory {
   /** Copies you'd sell as spares: all but the one you wear, else all but the oldest. */
   spares(g) {
     const fit = this.ctx.fit?.() || {}, keep = g.list.find((x) => this.worn(fit, x)) || g.list[0];
-    return g.list.filter((x) => x !== keep && !x.lk);
+    return pieceBound(g.p) ? [] : g.list.filter((x) => x !== keep && !x.lk);
   }
 
   act(what, u) {
