@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
 import { FASHION_TOPS, FASHION_BOTTOMS, FASHION_SHOES, FASHION_BAGS, FASHION_ACCS } from './fashiongarments.js';
 import { EYEWEAR_EYES } from './eyeweargarments.js';
+import { COSTUME_HEADS, COSTUME_EYES, COSTUME_BAGS, COSTUME_TOPS, COSTUME_BOTTOMS, COSTUME_EXTRAS } from './costumegarments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
 import { GFX } from '../render/gfxdata.js';
@@ -98,7 +99,7 @@ export function resolveFit(fit) {
   const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
   if (lp?.slot === 'outfit') {
     out.outfit = lp;
-    const prism = lp.chroma && lc === lp.chroma.length - 1 ? 'prism' : null;
+    const prism = lp.chroma && lc === lp.chroma.length - 1 && lp.chroma[lc][0] === 'Prismatic' ? 'prism' : null;
     for (const [slot, part] of Object.entries(lp.parts)) {
       if (slot === 'extra' || !SLOTS.includes(slot)) continue;
       const [base, pattern, c1, c2, trim] = part;
@@ -475,11 +476,11 @@ function anchor(slot, k, i = 0) {
   }
 }
 
-/** Trims on rares and up: piping, chest patch, contrast hem (colour only), embroidered logo, reflective strip. */
+/** Trims on rares and up: piping, chest patch, contrast hem (colour only), embroidered logo, reflective strip. A builder that lights its own parts sets k.lit and takes none. */
 function trims(k, slot) {
   const { st, add } = k;
   const t = st.fx === WEAR_FX.glow && !st.trim ? 'piping' : st.trim;
-  if (!t || t === 'hem') return;
+  if (!t || t === 'hem' || k.lit) return;
   const pair = slot === 'shoes' || slot === 'bottom';
   for (let i = 0; i < (pair ? 2 : 1); i++) {
     const a = anchor(slot, k, i), [x, y, z] = a.at, nz = a.back ? -1 : 1;
@@ -575,14 +576,14 @@ const EXTRAS = {
   },
 };
 
-Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS, FASHION_TOPS);
-Object.assign(BOTTOMS, FASHION_BOTTOMS);
+Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS, FASHION_TOPS, COSTUME_TOPS);
+Object.assign(BOTTOMS, FASHION_BOTTOMS, COSTUME_BOTTOMS);
 Object.assign(SHOES, FASHION_SHOES);
-Object.assign(BAGS, FASHION_BAGS);
-Object.assign(HEADS, MERCH_HEADS);
-Object.assign(EYES, EYEWEAR_EYES);
+Object.assign(BAGS, FASHION_BAGS, COSTUME_BAGS);
+Object.assign(HEADS, MERCH_HEADS, COSTUME_HEADS);
+Object.assign(EYES, EYEWEAR_EYES, COSTUME_EYES);
 Object.assign(ACCS, HOMECOMING_ACCS, FASHION_ACCS);
-Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
+Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS, COSTUME_EXTRAS);
 const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS, acc: ACCS };
 
 /**
