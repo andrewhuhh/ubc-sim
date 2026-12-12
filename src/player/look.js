@@ -130,7 +130,7 @@ export function buildBody(av, L) {
   const cyl = (rt, rb, h, seg, x, y, z, sz = 1, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open).scale(1, 1, sz).translate(x, y, z);
   const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const ball = (r, ws, hs, x, y, z) => new THREE.SphereGeometry(r, ws, hs).translate(x, y, z);
-  const F = resolveFit(L.fit), T = !F.top, P = !F.bottom;
+  const F = resolveFit(L.fit), T = !F.top, P = !F.bottom && !F.covers.includes('bottom');
   const { O, suit, top, sleeve, glove, kind, dark } = dress(L, F);
   const pants = O === 'web' ? WEB_BLUE : O === 'bolt' ? SUIT_RED : O === 'track' ? top : L.pantsColor;
   const face = O === 'web' ? SUIT_RED : L.skin;
