@@ -6,9 +6,8 @@ import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
 import { OUTFITS, perkLines } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
-import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { CATALOG, PIECE, SLOTS, BANDS, THEMES, pieceName, listed } from '../../player/cosmeticdata.js';
 import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
-import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
@@ -17,22 +16,21 @@ import { nameField } from './namefield.js';
 import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
 
 const LOCK = icon('lock', 'sm');
-const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
-const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
+const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras' };
 const OPTIONS = {
   top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
   hair: HAIR_LIST.map((id) => [id, HAIR[id].name]),
   bag: [['none', 'None'], ['backpack', 'Backpack']],
 };
-const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
+const SORTS = { band: 'By rarity', name: 'By name', new: 'Newest' };
 const PAGE = LOOK_PAGE;
 let firstKeys = null;
-/** A closet cell's sheet: the new-player first page's own sheet when it has the cell (first wear band), else its theme's. */
+/** A closet cell's sheet: the new-player first page's own sheet when it has the cell (drawn unworn), else its theme's. */
 const cellOf = ([sheet, key]) => ((firstKeys ??= new Set(lookFirstKeys())).has(key) && sheet.endsWith('.0') ? [sheets(LOOK_FIRST.index), 'first', key] : [sheets(CLOTHES.index, 4), sheet, key]);
 /** The part of the body each picker's thumbnail frames: y range in metres, whether it looks from behind and its half width (0.34). */
 const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.5, 1.92, false, 0.19], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const entryOf = (x) => [x.id, x.c ?? null, x.w, x.s, x.u];
+const entryOf = (x) => [x.id, x.c ?? null, 0, x.s, x.u];
 const isWorn = (fit, x) => fit?.[PIECE[x.id].slot]?.[4] === x.u;
 
 /** The worn piece covering a slot's free pickers: its own piece, or a legendary that fills it. */
@@ -84,7 +82,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     T.want(cv, key, make);
   };
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
-  /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
+  /** Owned pieces by item and variant: each shows as its worn copy, else its oldest, with every copy in `copies`. */
   const groups = () => {
     const fit = look().fit || {};
     return [...grouped(owned())].map(([key, copies]) => ({ ...(copies.find((x) => isWorn(fit, x)) || copies[0]), key, copies, at: Math.max(...copies.map((x) => x.at)) }));
@@ -92,7 +90,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
 
   const items = () => {
     const mine = groups(), have = new Set(mine.map((x) => x.id));
-    const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, w: 0, s: 0, ghost: true }))];
+    const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => listed(p) && !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, s: 0, ghost: true }))];
     const out = all.filter((x) => {
       const p = PIECE[x.id];
       return (f.slot === 'all' || p.slot === f.slot) && (f.band === 'all' || p.band === Number(f.band)) && (f.box === 'all' || p.box === f.box);
@@ -100,30 +98,26 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     const by = {
       band: byRarity,
       name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
-      wear: (a, b) => !!a.ghost - !!b.ghost || a.w - b.w,
       new: (a, b) => !!a.ghost - !!b.ghost || (b.at ?? 0) - (a.at ?? 0),
-    }[f.sort];
+    }[f.sort] || byRarity;
     return out.sort((a, b) => !!a.ghost - !!b.ghost || by(a, b));
   };
 
   const tile = (x, fit) => {
-    const p = PIECE[x.id], name = esc(pieceName(p, x.c)), wb = wearBand(x.w);
+    const p = PIECE[x.id], name = esc(pieceName(p, x.c));
     const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
-    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + (x.ghost ? '' : ' · ' + WEAR[wb].name) + '">'
-      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i><i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
+    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + '">'
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
   };
 
-  /** The copy picker for one group: each copy by wear, the worn one marked; picking one wears it. */
+  /** The copy picker for one group: each copy in the order you got it, the worn one marked; picking one wears it. */
   const copies = () => {
     const g = picking && groups().find((x) => x.key === picking);
     bar.hidden = !g;
     if (!g) return;
     const fit = look().fit || {}, p = PIECE[g.id];
     bar.style.setProperty('--band', BANDS[p.band].color);
-    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="ui-x lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x) => {
-      const wb = wearBand(x.w);
-      return '<button type="button" data-cu="' + x.u + '" title="' + esc(pieceStats(x).map(([k, v]) => statText(k, v)).join(' · ')) + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '><i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>' + x.w.toFixed(3) + '</button>';
-    }).join('') + '</div>';
+    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="ui-x lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x, i) => '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '>' + (i + 1) + '</button>').join('') + '</div>';
   };
 
   const more = () => {
@@ -134,9 +128,9 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     const tiles = grid.querySelectorAll('.lk-tile');
     next.forEach((x, i) => {
       const cv = tiles[shown + i].querySelector('canvas');
-      const tile = clothesTile(x.id, x.c, x.w);
+      const tile = clothesTile(x.id, x.c);
       if (tile) paintCell(cv, ...cellOf(tile));
-      else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
+      else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.s, () => pieceShot(x.id, x.c, 0, x.s));
     });
     shown += next.length;
     if (shown < list.length) {
@@ -183,7 +177,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     if (!thumbs || !open) return;
     const L = look(), fit = L.fit || {};
     stageLook();
-    const s = owned().map((x) => x.u + ':' + x.w + (isWorn(fit, x) ? '*' : '')).join(',');
+    const s = owned().map((x) => x.u + (isWorn(fit, x) ? '*' : '')).join(',');
     if (s !== sig) {
       sig = s;
       fill();

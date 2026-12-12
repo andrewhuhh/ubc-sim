@@ -84,7 +84,8 @@ function moved(kind, d) {
   };
 }
 
-const text = (s) => (typeof s === 'string' && s ? '"' + s + '"' : '');
+/** The names of a refused-name anomaly as [label, text, rule?]: the one tried, and the one the account had at the time (never the same thing). alerts.js masks the tried one by rule. */
+const nameParts = (d) => [typeof d.text === 'string' && d.text ? ['tried', d.text, d.rule] : null, typeof d.assigned === 'string' && d.assigned ? ['assigned', d.assigned] : null].filter(Boolean);
 const KINDS = {
   econ,
   rt_speed: (d) => moved('rt_speed', d),
@@ -94,9 +95,9 @@ const KINDS = {
     ? { what: 'courier delivery too fast', sig: '', parts: [metres(d.dist) + ' in ' + secs(d.ms), Math.round((d.dist / d.ms) * 3600) + ' km/h'] } : null),
   owned_put: (d) => (Array.isArray(d?.keys) && d.keys.length && d.keys.every((k) => typeof k === 'string')
     ? { what: 'save tried to write server-owned data', sig: [...d.keys].sort().join(','), parts: [d.keys.join(', ')] } : null),
-  name_rejected: (d) => (typeof d?.rule === 'string' ? { what: 'name refused', sig: d.rule, parts: [words(d.rule), text(d.text)] } : null),
+  name_rejected: (d) => (typeof d?.rule === 'string' ? { what: 'name refused', sig: d.rule, parts: [words(d.rule)], names: nameParts(d) } : null),
   name_evasion: (d) => (typeof d?.rule === 'string'
-    ? { what: d.why === 'retries' ? 'kept retrying refused names' : 'disguised a blocked name', sig: (d.why || '') + '.' + d.rule, parts: [words(d.rule), d.why === 'retries' && num(d.n) ? d.n + ' tries' : '', text(d.text)] } : null),
+    ? { what: d.why === 'retries' ? 'kept retrying refused names' : 'disguised a blocked name', sig: (d.why || '') + '.' + d.rule, parts: [words(d.rule), d.why === 'retries' && num(d.n) ? d.n + ' tries' : ''], names: nameParts(d) } : null),
   chat_evasion: (d) => (typeof d?.rule === 'string'
     ? { what: 'disguised a blocked word in chat', sig: d.rule, parts: [words(d.rule), d.where ? 'in ' + words(d.where) : '', num(d.n) && d.n > 1 ? d.n + ' times' : ''] } : null),
 };

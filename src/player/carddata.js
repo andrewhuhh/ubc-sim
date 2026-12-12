@@ -62,7 +62,7 @@ export function showcaseFrom(sc, { races = [], fish = [], closet = null, items =
   }
   if (sc.k === 'piece') {
     const p = (closet?.pieces || []).find((x) => x.u === sc.u && PIECE[x.id]);
-    return p ? { k: 'piece', u: p.u, id: p.id, ...(p.c !== undefined ? { c: p.c } : {}), w: p.w } : null;
+    return p ? { k: 'piece', u: p.u, id: p.id, ...(p.c !== undefined ? { c: p.c } : {}) } : null;
   }
   if (sc.k === 'catch') {
     const e = items.find((x) => x.u === sc.u);

@@ -26,7 +26,9 @@ export const KINDS = {
   derby: { name: 'Fishing derby', mins: 45 },
 };
 
-/** The schedule. Dean sets the date: the Exam Break Derby, Sat Dec 13 2026 at 16:00 PT (00:00 UTC Dec 14). */
+export const shoutTimes = (start) => [start - HOUR, start - 15 * 60e3, start - 5 * 60e3];
+
+/** The schedule. Dean sets the date: the Exam Break Derby, Sun Dec 13 2026 at 16:00 PT (00:00 UTC Dec 14). */
 export const EVENTS = [
   { id: 'derby26', kind: 'derby', name: 'Exam Break Derby', start: Date.UTC(2026, 11, 14, 0, 0), mins: 45 },
 ];
