@@ -25,8 +25,8 @@ export function releaseUrl(url) {
   return files[url] || url;
 }
 
-export async function fetchRelease(url, optional = false) {
-  const res = await fetch(releaseUrl(url));
+export async function fetchRelease(url, optional = false, init = undefined) {
+  const res = await fetch(releaseUrl(url), init);
   if (res.status !== 410) return res;
   releaseGone(optional);
   throw Object.assign(new Error(url + ': this page\'s release was replaced'), { gone: true });
