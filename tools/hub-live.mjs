@@ -1,9 +1,14 @@
 // Hub live check, by hand after a deploy that touches hub zones (never CI: it signs up guests on the live site). Opens
-// the world Region the way the game does and reads the welcome. As a new guest (POST /api/session, then the /api/rt socket) it fails if the welcome carries `hubs`; with
+// the world Region the way the game does and reads the welcome. As a new guest (POST /api/session, then the /api/rt socket) it fails if the welcome's `hubs` doesn't match
+// server/hubzone.js hubsFor for a role-less account (on since the public Nest launch); with
 // --session, the ubcsim_session cookie of a signed-in Mod or Dev account (browser devtools, Application, Cookies), it
 // fails if that welcome lacks it. Each guest is a new account, so keep --n small (GUEST_LIMIT).
 // node tools/hub-live.mjs [origin, default https://ubcsim.ca] [--n 3] [--session <token>]
 import { PROTOCOL, SESSION_COOKIE, RT } from '../src/net/protocol.js';
+import { hubsFor } from '../server/hubzone.js';
+
+/** Whether a guest should get the hubs cap with HUBS on. */
+const OPEN = hubsFor({ HUBS: '1' }, null);
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
@@ -36,9 +41,9 @@ function welcome(token) {
 let failed = 0;
 for (let i = 0; i < n; i++) {
   const w = await welcome(await guest());
-  const bad = w[3]?.hubs != null;
+  const bad = (w[3]?.hubs != null) !== OPEN;
   if (bad) failed++;
-  console.log((bad ? 'FAIL' : 'ok  ') + ' guest welcome ' + JSON.stringify(w) + (bad ? ': a guest has hubs' : ''));
+  console.log((bad ? 'FAIL' : 'ok  ') + ' guest welcome ' + JSON.stringify(w) + (bad ? (OPEN ? ': a guest lacks hubs' : ': a guest has hubs') : ''));
 }
 if (staff) {
   const w = await welcome(staff);

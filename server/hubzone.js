@@ -29,19 +29,18 @@
 // so it survives the object sleeping; a new socket starts outside. Refusals and evictions are logged as one JSON line
 // each, in the visit trace's shape (server/sharedroom.js trace): ({ t: 'hub', ev ('refuse', 'evict', 'seat_refused'), why, hub, room: 'world' | 'invite', n, tid, ... }), never with an account, name or code; 'refuse' and 'seat_refused' together at most one line per connection per 2 s.
 import { HUB, HUBS, hubOf, hubDoor, inHub } from '../src/interiors/hubdata.js';
-import { MODES, staffRank } from '../src/net/protocol.js';
+import { MODES } from '../src/net/protocol.js';
 import { pastWall } from '../src/world/bounddata.js';
 import { roomKind } from './sharedroom.js';
 
 /** Whether hub zones are switched on: the one server flag (the HUBS var). */
 export const hubsOn = (env) => env.HUBS === '1';
 /**
- * Whether a socket gets hub zones (X-Hub-Grant): the switch is on and the account's stored role is Mod or Dev (admin), never
- * anything the client sends. Staff first. Region and Presence code from before the staff gate turned zones on for every
- * socket on X-Hubs '1', and an object can keep running that code for minutes after a deploy (AGA-445, 9 Dec): the Worker
- * sends X-Hubs '0' always and only the new code reads X-Hub-Grant, so no mix of versions grants a socket the role didn't.
+ * Whether a socket gets hub zones (X-Hub-Grant): whenever the switch is on, for every account (the public Nest, AGA-531);
+ * `role` is kept for callers and no longer narrows it. The Worker sends X-Hubs '0' always and only the new code reads
+ * X-Hub-Grant (AGA-445), so no mix of versions grants a socket the switch didn't.
  */
-export const hubsFor = (env, role) => hubsOn(env) && staffRank(role) >= staffRank('mod');
+export const hubsFor = (env, role) => hubsOn(env);
 
 const ASKS = { burst: 4, ms: 2000 };
 /** 'refuse' and 'seat_refused' log lines: one per connection per REFUSALS.ms; the rest are dropped (the answer to the client is not). */
@@ -105,10 +104,17 @@ export class HubZones {
     return a.zone?.k !== b.zone?.k || !!a.cross || !!b.cross;
   }
 
-  /** A socket that came back from the object's sleep in a zone: placed at its door until its next state. */
+  /**
+   * A socket that came back from the object's sleep in a zone: placed at its door until its next state. With zones off
+   * here (HUBS rolled back) it comes back outside, at the door it saved, with no zone.
+   */
   restore(c, zone) {
     const hub = hubOf(zone?.k), d = hub?.doors[zone.d];
     if (!d) return;
+    if (!this.open) {
+      c.pos = { x: d.x, y: c.pos?.y ?? 0, z: d.z };
+      return;
+    }
     c.zone = { k: zone.k, d: zone.d, at: zone.at || 0 };
     c.pos = { x: d.x, y: HUB.realmY, z: d.z };
   }
