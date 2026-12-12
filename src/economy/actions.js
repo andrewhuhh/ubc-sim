@@ -24,9 +24,10 @@ import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, ro
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { DEEP_FRENZY, deepFrenzyAt } from '../activities/fishing/deepfrenzy.js';
+import { SCHOOL } from '../activities/fishing/schools.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
 import { charterAt } from '../world/charterdata.js';
-import { ROD, RODS } from '../activities/fishing/roddata.js';
+import { ROD, RODS, paceOf } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
 import { DROP_END, SPOOL, spoolOf, holdsOf, waitAt, stretchAt, afterDrop, seaOf, snapMs } from '../activities/fishing/depth.js';
@@ -80,7 +81,7 @@ const STASH = new Set(['produce', 'seed']);
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. A hook may come `lag` ms before the bite the server rolled
  * (clock and network error) and up to `slow` ms after its window; a catch can't be landed in under `par` of its par
- * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace). */
+ * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace for the fish's tier). */
 export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
 
 /** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
@@ -94,9 +95,9 @@ const OVERSIZE = Math.max(1, ...RODS.map((r) => r.deep?.cap ?? r.deep?.over ?? 1
  * Deep-Sea line (`line.dp`) bites after its drop, which reached `depth` and stopped `at` ms after the cast (depth.js);
  * another rod in the deep sea fishes at its own band (depth.js seaOf). The depth weights the roll and lengthens the bite.
  */
-function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, sk = 0, range = 0, deep = false, gear = null, dev = false, amb = false, depth = 0, at = 0, dz = false }) {
-  const S = rod?.streak ?? STREAK, lift = dz ? DEEP_FRENZY.shiny : 1;
-  const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk) * lift, legend: shinyOdds(rod, sk, true) * lift, deepSea: deep, depth, tiers: dz ? DEEP_FRENZY.tiers : null }), it = c.item;
+function fillLine(line, s, rod, zone, tags, real, rand, { fz = null, br = null, sk = 0, range = 0, deep = false, gear = null, dev = false, amb = false, depth = 0, at = 0, dz = false, sc = false }) {
+  const S = rod?.streak ?? STREAK, lift = dz ? DEEP_FRENZY.shiny : sc ? SCHOOL.shiny : 1;
+  const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, range, shiny: shinyOdds(rod, sk) * lift, legend: shinyOdds(rod, sk, true) * lift, deepSea: deep, depth, tiers: dz ? DEEP_FRENZY.tiers : sc ? SCHOOL.tiers : null }), it = c.item;
   Object.assign(line, { id: it.id, kg: c.kg, shiny: c.shiny });
   if (it.msgs) line.m = Math.floor(rand() * it.msgs.length);
   else delete line.m;
@@ -283,7 +284,8 @@ function remove(bag, us) {
  * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
  * rain-only mushrooms need rain in their spawn window.
  * `ctx.fix` (server only) is where the region last placed the player, { x, z, mode, at, deck? }, or null when it
- * hasn't; a cast checks its thrower against it.
+ * hasn't; a cast checks its thrower against it. `ctx.schools` (server only) is (t, x, z) => whether a hidden school
+ * (fishing/schools.js) is under a cast landing there: a deep-sea cast over one, outside any frenzy, rolls with SCHOOL's multipliers.
  * `ctx.gear` is what the worn clothing adds up to (economy/gear.js gearOf): the server passes the saved look's, the
  * browser its own as a prediction. It raises payouts, sales and order pay (held to INCOME_CAP per payment), times
  * bites and the hook window, and runs the set modifiers; it never touches boxes, paintball or timed runs.
@@ -480,7 +482,7 @@ function buyCar(s, a, now, fix, cars) {
   return { ok: true, c, spot };
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null, schools = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -885,6 +887,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (from && !ZONES[a.zone].fresh && !saltCastFrom(...from, fz ? fz.zone : a.zone)) return { ok: false, err: 'far_coast' };
       if (rod?.deep && (!a.boat || coastDist(...from, rod.deep.off) < rod.deep.off)) return { ok: false, err: 'shallow' };
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
+      const sc = !!schools && deep && thrown && !dz && !fz && !!schools(now, ...at);
       if (deep && !seaOf(rod)) return { ok: false, err: 'deep_sea' };
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || (fix.deck ?? charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck)) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
@@ -908,8 +911,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const dp = rod?.deep && deep && !fz && !br && a.dr ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
       const sea = deep && !rod?.deep ? seaOf(rod) : null, dd = sea?.band || 0;
-      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : {}) };
-      fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0, dz: !!dz });
+      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : sc ? { sc: 1 } : {}) };
+      fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0, dz: !!dz, sc });
       if (dev) line.fx = 1;
       if (meter) meter.line = line;
       return { ok: true, line: meter && dp ? { zone: line.zone, tags: line.tags, at: now, ...(sk ? { sk } : {}), rod: rod.id, dp: 1 } : line };
@@ -927,7 +930,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
           tags.add('perfect');
           if (!line.tags.includes('perfect')) line.tags.push('perfect');
         }
-        fillLine(line, s, ROD[line.rod], ZONES[line.zone], tags, new Set(line.dp.q), rand, { sk: line.sk || 0, range: perfect ? rangeOf(LINE.far) : line.dp.r, deep: true, gear, dev: !!line.fx, depth: sp.band, at: Math.max(0, Math.min(el, stop)), dz: !!line.dz });
+        fillLine(line, s, ROD[line.rod], ZONES[line.zone], tags, new Set(line.dp.q), rand, { sk: line.sk || 0, range: perfect ? rangeOf(LINE.far) : line.dp.r, deep: true, gear, dev: !!line.fx, depth: sp.band, at: Math.max(0, Math.min(el, stop)), dz: !!line.dz, sc: !!line.sc });
       }
       return { ok: true, line };
     }
@@ -998,7 +1001,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: false, err: 'snapped' };
       }
       const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / (rod?.fight?.pace ?? 1)) * stretchAt(line.dd);
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / paceOf(rod, c.item.kind === 'junk' ? 0 : c.item.tier)) * stretchAt(line.dd);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       if (meter && line.hk && line.ls != null && reel * 1000 > line.ls) {
         meter.sk = 0;

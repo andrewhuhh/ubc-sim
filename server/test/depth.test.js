@@ -4,7 +4,7 @@ import { AMBUSH, BY_ID, catchOf, parOf, roll, seeded, noCommons } from '../../sr
 import { DEPTH, SPOOL, BANDS, DROP_END, spoolOf, holdsOf, overrunAt, bandAt, stretchAt, tiersAt, growAt } from '../../src/activities/fishing/depth.js';
 import { offshoreZone } from '../../src/activities/fishing/offshore.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
-import { ROD } from '../../src/activities/fishing/roddata.js';
+import { ROD, paceOf } from '../../src/activities/fishing/roddata.js';
 import { DAY_MS } from '../../src/core/gametime.js';
 
 const T0 = Date.UTC(2026, 0, 1) + (5 + 12 / 24) * DAY_MS, FROM = [-1620, -1180];
@@ -96,7 +96,6 @@ describe('the Deep-Sea drop', () => {
   });
 
   it('counts the band-4 mark as the perfect cast on the Deep-Sea Rod, and only that', () => {
-    let commons = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const a = angler(), at = T0 + DROP_END + 30;
       apply(a.s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, perfect: true }, ctx(a.meter, T0, seed));
@@ -109,9 +108,9 @@ describe('the Deep-Sea drop', () => {
       apply(b.s, { t: 'cast', zone: offshoreZone(...FROM), d: 20, at: [FROM[0] + 20, FROM[1]], p: FROM, boat: 1, rod: 'deep', dr: 1, perfect: true }, ctx(b.meter, T0, seed));
       const shallow = drop(b, DEEP4.slice(0, 2), at, seed + 300).line;
       expect(shallow.tags).not.toContain('perfect');
-      if (BY_ID[shallow.id].tier === 0) commons++;
+      expect(noCommons(ROD.deep, new Set(shallow.tags))).toBe(false);
+      expect(BY_ID[shallow.id].tier).toBeGreaterThan(1);
     }
-    expect(commons).toBeGreaterThan(0);
   });
 
   it('takes one drop a line, and a late one keeps the hidden band-0 catch', () => {
@@ -158,8 +157,8 @@ describe('the Deep-Sea drop', () => {
     };
     const top = tier(BANDS), bottom = tier(0);
     expect(tiersAt(BANDS)[3]).toBeGreaterThan(1);
-    expect(top[3]).toBeGreaterThan(bottom[3] * 1.08);
-    expect(top[0]).toBeLessThan(bottom[0]);
+    expect(top[3] / top[2]).toBeGreaterThan((bottom[3] / bottom[2]) * 1.03);
+    expect(top[0] + top[1]).toBe(0);
   });
 
   it('grows deep fish on log odds: median 30\u201350% heavier at the deepest band, easing toward 2.5\u00d7 and never past it', () => {
@@ -178,7 +177,7 @@ describe('the Deep-Sea drop', () => {
   });
 
   it('stretches par with depth: the too_fast floor and the reel grade follow the longer fight', () => {
-    const c = catchOf('albacore', 30), base = parOf(c) / ROD.deep.fight.pace, deep = base * stretchAt(BANDS);
+    const c = catchOf('albacore', 30), base = parOf(c) / paceOf(ROD.deep, c.item.tier), deep = base * stretchAt(BANDS);
     expect(stretchAt(0)).toBe(1);
     expect(stretchAt(BANDS)).toBeGreaterThan(1.2);
     const hooked = (dd) => {

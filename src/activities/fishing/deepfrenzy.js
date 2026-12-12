@@ -11,7 +11,7 @@ const SLOT = 30 * 60000;
  * with it and lasting `min` to `max` min, so one or two are live at any time. A cast landing within `r` m of a live one
  * multiplies its tier weights by `tiers` and its shiny odds by `shiny`. Points keep `inset` m inside the safe rect.
  */
-export const DEEP_FRENZY = { r: 40, inset: 150, slot: SLOT / 60000, min: 15, max: 30, tiers: [1, 1, 1.3, 1.5, 1.3], shiny: 2 };
+export const DEEP_FRENZY = { r: 40, inset: 150, slot: SLOT / 60000, min: 15, max: 30, tiers: [1, 1, 1.5, 2.5, 2.5], shiny: 3 };
 
 const mix = (...v) => {
   let h = SEED;
