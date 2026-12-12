@@ -16,6 +16,14 @@ export const BALLFIGHT_OPEN = true;
 // filter and the parkade attendant, and the server refuses both acts.
 export const CARS_OPEN = true;
 
+// The Shop phone app (ui/phone/shop.js, economy/shopdrop.js): buy cosmetic pieces outright with `piecebuy` and
+// `outfitbuy`, boxes from the phone, and clothing on the Marketplace. Off hides the app and the Clothing listings
+// (`?shop` on localhost shows them) and the server refuses those acts. The Worker's SHOP_OPEN var overrides the flag
+// on the server: '1' opens, '0' closes (shopOpen).
+export const SHOP_OPEN = true;
+/** Whether the server sells through the Shop: the Worker's SHOP_OPEN var when it is '1' or '0', else the flag. */
+export const shopOpen = (env) => (env?.SHOP_OPEN === '1' || env?.SHOP_OPEN === '0' ? env.SHOP_OPEN === '1' : SHOP_OPEN);
+
 // Player listings (server/market.js): list, buy and reclaim between players. Off refuses every market route unless the
 // Worker's MARKET_OPEN var is '1' (tests and wrangler dev); the minute cron still returns and pays what is due.
 export const MARKET_OPEN = true;

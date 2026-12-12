@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { baseOf, heightAt, GROUND } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { skinnedMaterial } from '../buildings/materials.js';
 import { SKIN } from '../buildings/materialdata.js';
 import { paintedDoors } from '../buildings/doors.js';
@@ -388,7 +388,7 @@ function addSeats(D, plan, ground) {
     const [x, , z] = w.P(w.len / 2, out / 2, 0);
     colliders.obb(x, z, w.ux, w.uz, w.len / 2, out / 2, g - 0.6, h, ARCH, GROUP);
   }
-  for (let s = 0; s <= w.len; s += 3) reserve(...xz(w.P(s, (steps * tread) / 2, 0)), 3);
+  for (let s = 0; s <= w.len; s += 3) reserve(...xz(w.P(s, (steps * tread) / 2, 0)), 3, LANDMARK);
 }
 
 export function addOrchard(plan, { group, M }) {

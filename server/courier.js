@@ -96,7 +96,7 @@ async function todayOf(env, accountId, now) {
  * no_fix (none) or ambiguous (two or more connections with fresh positions, in one room or several: refused rather
  * than guessed).
  */
-async function locate(env, accountId, now) {
+export async function locate(env, accountId, now) {
   const rooms = [...new Set(((await presence(env).where(accountId).catch(() => null))?.rooms || []).map(cleanRoom))].filter((r) => r && !r.startsWith(HOME_ROOM));
   const found = await Promise.all(rooms.map((room) => env.REGION.get(env.REGION.idFromName(regionName(room))).fixes(accountId).then((all) => all.map((f) => ({ room, ...f })), () => [])));
   const fresh = found.flat().filter((f) => isFresh(f, now));

@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (f) => pathToFileURL(path.join(ROOT, f)).href;
-const DATA = ['src/player/cosmeticdata.js', 'src/player/boxdata.js', 'src/activities/residences/decordata.js'];
+const DATA = ['src/player/cosmeticdata.js', 'src/player/boxdata.js', 'src/player/collectiondata.js', 'src/activities/residences/decordata.js'];
 const IMPORT = /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[\s;])import\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/gm;
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
 

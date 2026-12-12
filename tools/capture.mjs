@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const EXAMPLES = ['ui=inventory', 'model=piece:tidewater.hoodie.solid.kelp', 'model=item:catch:coho', 'model=prop:ubcsign'];
 /** What a capture must never load: the world build and the entry point, campus data, terrain, baked world tiles. */
 export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
-/** The generic shell (shell=, orchard=<view>@before) imports world/trees.js, which imports the chunk loader for its baked trees; it never calls it, and the tiles stay forbidden. */
+/** The generic shell (shell=, orchard= or shrm= before) imports world/trees.js, which imports the chunk loader for its baked trees; it never calls it, and the tiles stay forbidden. */
 const SHELL_OK = /\/src\/world\/chunks\.js$/;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 
@@ -56,10 +56,11 @@ try {
       await page.waitForLoadState('networkidle');
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const result = await page.evaluate(() => window.capture);
-      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !(/^(shell|orchard)=/.test(target) && SHELL_OK.test(u)));
+      const shell = /^(shell|orchard)=|^shrm=\w+@before(?:&|$)/.test(target);
+      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !(shell && SHELL_OK.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell|orchard|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       if (result.stats?.trace) {
         fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');

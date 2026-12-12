@@ -828,6 +828,21 @@ export class Chat {
     if (this.enabled) this.add(null, cleanText(text), shared ? 'system' : 'system personal', null, null, 'all');
   }
 
+  eventCountdown(text) {
+    if (!text) {
+      this.countdownLine?.remove();
+      this.countdownLine = null;
+      return;
+    }
+    if (!this.countdownLine) {
+      this.countdownLine = this.line(null, '', 'system', null, null, 'global');
+      this.countdownLine.style.textWrap = 'balance';
+      this.log.append(this.countdownLine);
+    }
+    this.countdownLine.textContent = text;
+    this.follow();
+  }
+
   /**
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from. The name
    * leads with one chip: a staff account's badge (account.roles, from the server; yours from account.role), else its level,
@@ -955,7 +970,7 @@ export class Chat {
       this.drawTabs();
     }
     if (isDm(ch)) li.classList.toggle('cur', ch === this.scope);
-    this.log.append(li);
+    this.log.insertBefore(li, this.countdownLine ?? null);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
     clearTimeout(li.fade);
     li.classList.remove('old');

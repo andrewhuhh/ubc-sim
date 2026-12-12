@@ -97,7 +97,7 @@ export function addParking({ data, group, paint, drape }) {
 
   const f = data.furniture || {};
   const each = (kind, fn) => { const a = f[kind] || []; for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1], a[i + 3]); };
-  const aisles = roads.filter((r) => r.w < ROAD_CLEAR.serviceW);
+  const aisles = roads.filter((r) => (r.cw || r.w) < ROAD_CLEAR.serviceW);
   const portals = [];
   each('parkade', (x0, z0, cm) => {
     const r = nearestRoad(x0, z0, 14, aisles);

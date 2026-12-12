@@ -1,4 +1,4 @@
-// The box lineup: the tiers every seller sells (price and odds), and each seller's theme: its wear cap and the pool its boxes roll from (bases,
+// The box lineup: the tiers every seller sells (price and odds), and each seller's theme: the pool its boxes roll from (bases,
 // colourways, patterns and trims for the generated pieces; authored epics, exotics and legendary outfits).
 // Pure data, so the lineup changes here without touching code: player/cosmeticdata.js builds the catalog from it.
 // The authored pieces are placeholders until the lineup is settled.
@@ -22,12 +22,12 @@ export const INTRO = 10;
 
 /**
  * Themes, one per shopkeeper (shop ids from activities/shops/shopdata.js; 'bookstore' is the UBC Bookstore),
- * each sold as every tier above. wearMax caps the wear roll of all its boxes. colours: [key, name, primary, secondary]. Legendary parts map a
+ * each sold as every tier above. colours: [key, name, primary, secondary]. Legendary parts map a
  * slot to [base, pattern, primary, secondary, trim?]; extra lists outfit-only details the garment builder draws.
  */
 export const THEMES = [
   {
-    id: 'tidewater', name: 'Tidewater', shop: 'fish', wearMax: 1, paper: '#9fb8c2', string: '#1f4b5e',
+    id: 'tidewater', name: 'Tidewater', shop: 'fish', paper: '#9fb8c2', string: '#1f4b5e',
     bases: ['windbreaker', 'hoodie', 'longsleeve', 'vest', 'cargo', 'joggers', 'gumboots', 'boots', 'bucket', 'beanie', 'sling', 'gloves'],
     patterns: ['stripe', 'block', 'ringer'], trims: ['reflect', 'piping', 'patch'],
     colours: [['kelp', 'Kelp', '#3c5a40', '#c9b99a'], ['harbour', 'Harbour', '#2f6f8f', '#f1ece2'], ['buoy', 'Buoy', '#e2572b', '#f4f2ec'], ['slate', 'Slate', '#4a545c', '#a7b3bb'], ['foam', 'Seafoam', '#9fd3c7', '#2f6f8f'], ['navy', 'Navy', '#1f2f4a', '#e9e4da'], ['brine', 'Brine', '#5d7d6a', '#e9e4da'], ['squall', 'Squall', '#7a8a99', '#1f2f4a'], ['salmon', 'Salmon', '#e88a6a', '#2f3a4a'], ['tar', 'Tar', '#1d1d1f', '#f2c230']],
@@ -40,7 +40,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'harvest', name: 'Harvest', shop: 'farm', wearMax: 1, paper: '#d8c08a', string: '#5f7f3a',
+    id: 'harvest', name: 'Harvest', shop: 'farm', paper: '#d8c08a', string: '#5f7f3a',
     bases: ['flannel', 'tee', 'overalls', 'jeans', 'chinos', 'gumboots', 'boots', 'sunhat', 'cap', 'bandana', 'tote', 'gloves'],
     patterns: ['gingham', 'plaid', 'stripe'], trims: ['patch', 'hem', 'piping'],
     colours: [['wheat', 'Wheat', '#d9b46c', '#5b4a3a'], ['beet', 'Beet', '#8a2846', '#e9e4da'], ['sprout', 'Sprout', '#7fb048', '#2f3a2a'], ['loam', 'Loam', '#5b4a3a', '#c9b99a'], ['barn', 'Barn', '#a8322a', '#f1ece2'], ['denim', 'Denim', '#3a5a80', '#c9b99a'], ['squash', 'Squash', '#e89a2a', '#3c5a40'], ['clover', 'Clover', '#3c7a4a', '#f2e8c8'], ['oat', 'Oat', '#e8dcc0', '#7a6a50'], ['plum', 'Plum', '#5a3a5a', '#d9b46c']],
@@ -53,7 +53,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'understory', name: 'Understory', shop: 'forage', wearMax: 1, paper: '#8a9a6a', string: '#3a3328',
+    id: 'understory', name: 'Understory', shop: 'forage', paper: '#8a9a6a', string: '#3a3328',
     bases: ['vest', 'crewneck', 'flannel', 'cargo', 'joggers', 'boots', 'hightops', 'beanie', 'bucket', 'backpack', 'scarf', 'roundglasses'],
     patterns: ['camo', 'plaid', 'tiedye'], trims: ['patch', 'piping', 'hem'],
     colours: [['moss', 'Moss', '#5d7d4a', '#e9e4da'], ['fern', 'Fern', '#3c7a4a', '#c9b99a'], ['cedar', 'Cedar', '#7a4a2a', '#e9e4da'], ['lichen', 'Lichen', '#a8b890', '#3a3328'], ['chanterelle', 'Chanterelle', '#e8a040', '#3a3328'], ['bark', 'Bark', '#4a3a2a', '#a8b890'], ['mist', 'Mist', '#c8d0c8', '#4a545c'], ['spruce', 'Spruce', '#2f4a3a', '#d9b46c'], ['amanita', 'Amanita', '#c8202a', '#f4f2ec'], ['loam', 'Loam', '#5b4a3a', '#5d7d4a']],
@@ -66,7 +66,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'curio', name: 'Curio', shop: 'curio', wearMax: 1, paper: '#a88aa0', string: '#6b2f4a',
+    id: 'curio', name: 'Curio', shop: 'curio', paper: '#a88aa0', string: '#6b2f4a',
     bases: ['polo', 'crewneck', 'zip', 'chinos', 'skirt', 'clogs', 'sneakers', 'beret', 'roundglasses', 'squareglasses', 'messenger', 'chain'],
     patterns: ['pinstripe', 'plaid', 'dots'], trims: ['piping', 'logo', 'hem'],
     colours: [['claret', 'Claret', '#6b2f4a', '#e9e4da'], ['mustard', 'Mustard', '#c8a02a', '#2b2f36'], ['teal', 'Teal', '#24606a', '#e8d8b0'], ['ink', 'Ink', '#24334f', '#c8a02a'], ['rust', 'Rust', '#a85a2a', '#2b2f36'], ['cream', 'Cream', '#ece2c8', '#6b2f4a'], ['olive', 'Olive', '#6a6a3a', '#e9e4da'], ['brass', 'Brass', '#b08a3a', '#1d1d1f'], ['mauve', 'Mauve', '#9a7a90', '#2b2f36'], ['tobacco', 'Tobacco', '#5a3a22', '#e8d8b0']],
@@ -79,7 +79,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'tideline', name: 'Tideline', shop: 'beach', wearMax: 1, paper: '#e8d0a0', string: '#c8783a',
+    id: 'tideline', name: 'Tideline', shop: 'beach', paper: '#e8d0a0', string: '#c8783a',
     bases: ['tank', 'tee', 'shorts', 'skirt', 'sandals', 'sneakers', 'sunhat', 'visor', 'sunglasses', 'fannypack', 'tote', 'chain'],
     patterns: ['tiedye', 'stripe', 'dots'], trims: ['hem', 'patch', 'logo'],
     colours: [['sand', 'Sand', '#c9b99a', '#2f6f8f'], ['sunset', 'Sunset', '#ff7a4a', '#ffd06a'], ['lagoon', 'Lagoon', '#2ab0c0', '#f4f2ec'], ['coral', 'Coral', '#ff6a6a', '#f4f2ec'], ['driftwood', 'Driftwood', '#a89a80', '#3d4a4f'], ['bonfire', 'Bonfire', '#c8402a', '#f2c230'], ['kelp', 'Kelp', '#4a6a3a', '#c9b99a'], ['shell', 'Shell', '#f4e0d0', '#c8783a'], ['dusk', 'Dusk', '#5a4a8a', '#ff9a6a'], ['tide', 'Tide', '#3d4a4f', '#9fd3c7']],
@@ -92,7 +92,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'kitchen', name: 'Kitchen', shop: 'chef', wearMax: 1, paper: '#e8e2d6', string: '#1d1f23',
+    id: 'kitchen', name: 'Kitchen', shop: 'chef', paper: '#e8e2d6', string: '#1d1f23',
     bases: ['tee', 'polo', 'longsleeve', 'chinos', 'joggers', 'clogs', 'sneakers', 'bandana', 'headband', 'cap', 'watch', 'scarf'],
     patterns: ['gingham', 'pinstripe', 'block'], trims: ['piping', 'logo', 'hem'],
     colours: [['whites', 'Whites', '#f1ece2', '#1d1f23'], ['paprika', 'Paprika', '#b8402a', '#f1ece2'], ['basil', 'Basil', '#3c6a3a', '#f1ece2'], ['saffron', 'Saffron', '#e8b02a', '#1d1f23'], ['espresso', 'Espresso', '#3a2a22', '#e8d8b0'], ['tomato', 'Tomato', '#d8302a', '#3c6a3a'], ['butter', 'Butter', '#f4e8a8', '#7a6a50'], ['charcoal', 'Charcoal', '#2f2f36', '#e8b02a'], ['mint', 'Mint', '#a8e0c0', '#2f2f36'], ['beetroot', 'Beetroot', '#8a2846', '#f1ece2']],
@@ -105,7 +105,7 @@ export const THEMES = [
     ],
   },
   {
-    id: 'thunderbird', name: 'Thunderbird', shop: 'bookstore', wearMax: 0.45, paper: '#0055b7', string: '#f2a900',
+    id: 'thunderbird', name: 'Thunderbird', shop: 'bookstore', paper: '#0055b7', string: '#f2a900',
     bases: ['hoodie', 'crewneck', 'zip', 'tee', 'joggers', 'shorts', 'hightops', 'sneakers', 'cap', 'beanie', 'backpack', 'scarf'],
     patterns: ['block', 'stripe', 'ringer'], trims: ['logo', 'piping', 'patch'],
     colours: [['ubcblue', 'UBC Blue', '#002145', '#f2a900'], ['gold', 'Gold', '#f2a900', '#002145'], ['sky', 'Sky', '#0055b7', '#f4f2ec'], ['heather', 'Heather', '#9aa3ad', '#002145'], ['white', 'Varsity White', '#f4f2ec', '#002145'], ['thunder', 'Thunder', '#2b2f36', '#f2a900'], ['totem', 'Totem', '#a8322a', '#f2a900'], ['rose', 'Rose Garden', '#d87a9a', '#f4f2ec'], ['forest', 'Endowment', '#2e5a3a', '#f2a900'], ['storm', 'Storm', '#4a5a7a', '#f4f2ec']],

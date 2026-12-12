@@ -9,16 +9,25 @@
 // live lease. Prices come from economy/prices.js (marketBand, marketFee); the client names only uids and its price.
 // Rows are the audit log: nothing deletes them. A print of your own poster (k 'print', item { print: poster id }) never
 // leaves the save: its row holds one of the poster's `keep`, waits pending for staff review (server/printqueue.js) unless
-// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home.
+// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home. A poster sells
+// PRINTQ.edition prints at most (printsSold), each numbered by the order it sold. A bought print resells (k RESALE,
+// item { print, m, roy }: the listing it first sold from and the artist's royalty): it leaves the reseller's home like
+// any decor, needs no review, keeps its number, and its sale pays the artist the royalty out of the reseller's proceeds.
+// A closet piece (k 'piece', item { piece: id, c?, s }: its colourway and pattern seed, never its instance id) lists
+// only while the Shop is open (shopOpen), and not while worn, locked or bound; whoever it goes to (the buyer, or the
+// seller on a return) gets it under a freshly minted instance id, in the same colourway.
 import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
-import { MARKET_OPEN } from '../src/core/flags.js';
-import { marketBand, marketFee, bagCap } from '../src/economy/prices.js';
+import { MARKET_OPEN, shopOpen } from '../src/core/flags.js';
+import { marketBand, marketFee, marketRoyalty, bagCap } from '../src/economy/prices.js';
 import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave, logAnomaly } from './save.js';
-import { tableMove } from './econ.js';
+import { tableMove, lookOf } from './econ.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
+import { mintId, roomFor, fitFromCloset } from '../src/economy/closet.js';
+import { pieceBound } from '../src/economy/prices.js';
 import { postDiscord, escapeDiscord } from './discord.js';
 import { printAlert } from './alerts.js';
 import { presence } from './social.js';
@@ -73,37 +82,52 @@ async function step(env, r, from, set, now) {
   return true;
 }
 
-/** Whether s has room for the listed item: a backpack slot, for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
+/** Whether s has room for the listed item: a backpack slot, for a piece closet room (else 'closet'), for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
 export function room(s, item, now) {
   const decor = s.home.decor || [];
   if (item.print) return !keyLive(s.home, now) ? 'locked' : decor.some((e) => e.poster === item.print) ? 'hung' : decor.filter((e) => DECOR_PIECE[e.id]?.print).length >= PRINT.own ? 'prints' : decor.length >= DECOR_OWN ? 'full' : null;
   if (item.decor) return !keyLive(s.home, now) ? 'locked' : (s.home.decor?.length || 0) >= DECOR_OWN ? 'full' : null;
+  if (item.piece) return roomFor(s.closet) ? null : 'closet';
   return s.backpack.items.length >= bagCap(s.backpack) ? 'full' : null;
 }
 
-/** Puts the listed item into s: decor packed into the home (a print naming listing m), anything else in the backpack on a new uid. Returns the uid (decor: its index). */
+/** Puts the listed item into s: decor packed into the home (a print naming the listing it first sold from: item.m on a resale, else m), a piece in the closet on a new instance id, anything else in the backpack on a new uid. Returns the uid (decor: its index; piece: its instance id). */
 export function deliver(s, item, now, m) {
   if (item.print) {
-    (s.home.decor ||= []).push({ id: 'print', poster: item.print, m });
+    (s.home.decor ||= []).push({ id: 'print', poster: item.print, m: item.m || m });
     return s.home.decor.length - 1;
   }
   if (item.decor) {
     (s.home.decor ||= []).push({ id: item.decor });
     return s.home.decor.length - 1;
   }
+  if (item.piece) {
+    const u = mintId(s.closet, Math.random);
+    s.closet.pieces.push({ u, id: item.piece, ...(Number.isInteger(item.c) ? { c: item.c } : {}), s: item.s || 0, at: now });
+    return u;
+  }
   return receiveItem(s.backpack, cleanItem(item), now).u;
 }
 
-/** Takes the item a list request names out of s: { decor: i } a packed piece, else backpack uid u. Returns { item } or { err }. */
-function takeOut(s, body, now) {
+/** Takes the item a list request names out of s: { decor: i } a packed piece (a print bought on the Marketplace as { print, m }: a resale; one of your own poster is refused), { piece: u } a closet piece not in `worn`, else backpack uid u. Returns { item } or { err }. */
+function takeOut(s, body, now, worn) {
+  if (typeof body.piece === 'string') {
+    const i = s.closet.pieces.findIndex((x) => x.u === body.piece), x = s.closet.pieces[i];
+    if (!x) return { err: 'bad_item' };
+    if (!PIECE[x.id] || pieceBound(PIECE[x.id])) return { err: 'not_listable' };
+    if (x.lk) return { err: 'locked' };
+    if (worn.has(x.u)) return { err: 'worn' };
+    s.closet.pieces.splice(i, 1);
+    return { item: { piece: x.id, ...(Number.isInteger(x.c) ? { c: x.c } : {}), s: x.s || 0 } };
+  }
   if (Number.isInteger(body.decor)) {
     const e = s.home.decor?.[body.decor];
     if (!e || !DECOR_PIECE[e.id]) return { err: 'bad_item' };
-    if (DECOR_PIECE[e.id].print) return { err: 'not_listable' };
+    if (DECOR_PIECE[e.id].print && !(e.m && e.poster)) return { err: 'not_listable' };
     if (!keyLive(s.home, now)) return { err: 'locked' };
     if (e.s != null) return { err: 'out' };
     s.home.decor.splice(body.decor, 1);
-    return { item: { decor: e.id } };
+    return { item: DECOR_PIECE[e.id].print ? { print: e.poster, m: e.m } : { decor: e.id } };
   }
   const i = s.backpack.items.findIndex((x) => x.u === body.u);
   if (i < 0) return { err: 'bad_item' };
@@ -116,6 +140,30 @@ function takeOut(s, body, now) {
 }
 
 export const itemOfRow = (r) => JSON.parse(r.item);
+
+/** The listing kind of a resold print: a row of its own kind, so it never counts toward the poster's edition or the review queue. */
+export const RESALE = 'reprint';
+/**
+ * The first sale of the print a resale names (item.m), while it may still be sold on: its row (the artist is its
+ * seller, its hash the image), or null when it isn't a sold print of that poster, the poster is no longer live or
+ * staff revoked the image.
+ */
+export async function originOf(env, item) {
+  if (!posterId(item.print) || typeof item.m !== 'string' || !ID.test(item.m)) return null;
+  const o = await env.DB.prepare(
+    "SELECT m.id, m.seller_id, m.hash, i.state AS image FROM market_listings m JOIN posters p ON p.id = m.item_id AND p.status = 'live' AND p.image IS NOT NULL LEFT JOIN print_images i ON i.hash = m.hash " +
+      "WHERE m.id = ? AND m.k = 'print' AND m.item_id = ? AND m.buyer_id IS NOT NULL",
+  ).bind(item.m, item.print).first();
+  return o && o.image !== 'revoked' ? o : null;
+}
+
+/** A sale of a poster's print counts toward its edition for good, reversed or refunded: the row keeps its buyer. */
+const EDITION = "s.k = 'print' AND s.buyer_id IS NOT NULL";
+/** How many prints of a poster have sold, of PRINTQ.edition. */
+export const printsSold = (env, poster) => env.DB.prepare('SELECT COUNT(*) AS n FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = ?').bind(poster).first('n');
+/** SQL for row m's edition columns: ed_sold, the prints of its poster sold, and ed_no, the number of sale m among them in the order they sold. */
+export const EDITION_COLS = '(SELECT COUNT(*) FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = m.item_id) AS ed_sold, ' +
+  '(SELECT COUNT(*) FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = m.item_id AND (s.sold_at < m.sold_at OR (s.sold_at = m.sold_at AND s.id <= m.id))) AS ed_no';
 
 /** Closes a returning print row: nothing goes back, and the poster's keep the row held is let go. */
 export async function letGo(env, r, now) {
@@ -170,9 +218,25 @@ export async function tellLedger(env, ids) {
   }
 }
 
-/** Pays a sold row's seller what it sold for less the fee, once, and tells the seller's tabs. Answers null when paid. */
+/** The artist of a resold print (the seller of its first sale) and the royalty the resale owes them, or null for any other row. */
+export async function royaltyOf(env, r) {
+  if (r.k !== RESALE) return null;
+  const item = itemOfRow(r), to = await env.DB.prepare('SELECT seller_id FROM market_listings WHERE id = ?').bind(item.m).first('seller_id');
+  return to && item.roy > 0 ? { to, c: item.roy } : null;
+}
+
+/**
+ * Pays a sold row's seller what it sold for less the fee, once, and tells the seller's tabs. A resold print pays its
+ * artist the royalty first (key 'mkt:<id>:roy'), and the seller the rest. Answers null when paid.
+ */
 export async function payOut(env, r, now) {
-  const m = await tableMove(env, r.seller_id, 'mkt:' + r.id + ':pay', r.c - r.fee, GAME, now);
+  const roy = await royaltyOf(env, r);
+  if (roy) {
+    const a = await tableMove(env, roy.to, 'mkt:' + r.id + ':roy', roy.c, GAME, now);
+    if (!a.ok) return a.err;
+    await tellLedger(env, [roy.to]);
+  }
+  const m = await tableMove(env, r.seller_id, 'mkt:' + r.id + ':pay', r.c - r.fee - (roy?.c || 0), GAME, now);
   if (!m.ok) return m.err;
   await tellLedger(env, [r.seller_id]);
   await step(env, r, 'sold', { state: 'paid', settled_at: now }, now);
@@ -244,7 +308,7 @@ async function watch(env, r, now) {
   if (!ip && !friends && !big) return;
   const who = await env.DB.prepare('SELECT id, code, name FROM accounts WHERE id IN (?, ?)').bind(r.seller_id, r.buyer_id).all();
   const tag = (id) => { const a = who.results.find((w) => w.id === id); return escapeDiscord((a?.name || '?') + ' (' + (a?.code || id.slice(0, 8)) + ')'); };
-  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
+  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.piece ? 'piece:' + item.piece + (item.c != null ? ' c' + item.c : '') : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
   const why = ip ? 'same IP' : friends ? 'friends, ' + x.toFixed(1) + '× floor' : x >= LISTINGS.bigX ? x.toFixed(1) + '× floor' : 'big sale';
   if (ip || friends) await logAnomaly(env, r.buyer_id, { kind: 'market_pair', detail: { id: r.id, seller: r.seller_id, c: r.c, ref: r.ref, why } }, now);
   const usd = (c) => '$' + (c / 100).toFixed(2);
@@ -260,7 +324,7 @@ async function hashOf(bytes) {
  * Lists a print of one of your own live posters ({ print: id }) at c cents inside MARKET.print. The image's earlier
  * decision (print_images, by hash) settles it: approved for you opens at once, rejected or revoked is refused; otherwise it waits
  * pending (at most PRINTQ.pending a seller) and the logs channel hears of it. PRINTQ.rejects rejections in PRINTQ.window
- * stop print listings for PRINTQ.cooldown.
+ * stop print listings for PRINTQ.cooldown. A poster whose PRINTQ.edition prints have sold is refused (sold_out).
  */
 async function listPrint(env, me, body, request, ip, now) {
   const poster = posterId(body.print), c = body.c;
@@ -275,6 +339,7 @@ async function listPrint(env, me, body, request, ip, now) {
   const seen = await env.DB.prepare('SELECT state, account_id FROM print_images WHERE hash = ?').bind(hash).first();
   if (seen && seen.state !== 'approved') throw new HttpError(409, 'rejected');
   if (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND k = 'print' AND item_id = ? AND state IN ('pending', 'open')", me, poster)) throw new HttpError(409, 'listed');
+  if ((await printsSold(env, poster)) >= PRINTQ.edition) throw new HttpError(409, 'sold_out');
   const ok = seen?.account_id === me;
   if (!ok && (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'pending'", me)) >= PRINTQ.pending) throw new HttpError(429, 'pending');
   const r = {
@@ -304,7 +369,8 @@ async function list(env, me, body, request, now) {
   if (again) return again;
   const c = body.c;
   if (!Number.isSafeInteger(c) || c <= 0) throw new HttpError(400, 'bad_amount');
-  if (body.print == null && !Number.isInteger(body.decor) && !Number.isInteger(body.u)) throw new HttpError(400, 'bad_item');
+  if (body.print == null && !Number.isInteger(body.decor) && !Number.isInteger(body.u) && typeof body.piece !== 'string') throw new HttpError(400, 'bad_item');
+  if (body.piece != null && !shopOpen(env)) throw new HttpError(409, 'closed');
   const acct = await env.DB.prepare('SELECT email, created_at FROM accounts WHERE id = ?').bind(me).first();
   if (!acct?.email) throw new HttpError(403, 'verify');
   if (now - acct.created_at < LISTINGS.age) throw new HttpError(403, 'too_new');
@@ -312,17 +378,22 @@ async function list(env, me, body, request, now) {
   if ((await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state IN ('open', 'pending')", me)) >= LISTINGS.open) throw new HttpError(429, 'too_many');
   const ip = await ipHash(request);
   if (body.print != null) return listPrint(env, me, body, request, ip, now);
+  const look = body.piece != null ? await lookOf(env, me) : null;
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(400, 'bad_item');
-    const out = takeOut(sv.s, body, now);
+    const worn = new Set(look ? Object.values(fitFromCloset(look.fit, sv.s.closet)).map((e) => e[4]) : []);
+    const out = takeOut(sv.s, body, now, worn);
     if (out.err) throw new HttpError(out.err === 'bad_item' ? 400 : 409, out.err);
     const band = marketBand(out.item);
     if (!band) throw new HttpError(409, 'not_listable');
     if (c < band[0] || c > band[1]) throw new HttpError(409, 'price', { lo: band[0], hi: band[1] });
+    const origin = out.item.print ? await originOf(env, out.item) : null;
+    if (out.item.print && !origin) throw new HttpError(409, 'gone');
+    if (origin) out.item.roy = marketRoyalty(c);
     const r = {
-      id: rid(), seller_id: me, nonce, k: out.item.decor ? 'decor' : out.item.k, item_id: out.item.decor || out.item.id, item: JSON.stringify(out.item),
-      ref: band[0], c, fee: marketFee(c), state: 'open', why: null, created_at: now, expires_at: now + LISTINGS.ttl, at: now, seller_ip: ip,
+      id: rid(), seller_id: me, nonce, k: origin ? RESALE : out.item.decor ? 'decor' : out.item.piece ? 'piece' : out.item.k, item_id: out.item.print || out.item.decor || out.item.piece || out.item.id, item: JSON.stringify(out.item),
+      ref: band[0], c, fee: marketFee(c), state: 'open', why: null, created_at: now, expires_at: now + LISTINGS.ttl, at: now, seller_ip: ip, ...(origin ? { hash: origin.hash } : {}),
     };
     const cols = Object.keys(r);
     const ins = env.DB.prepare('INSERT INTO market_listings (' + cols.join(', ') + ') SELECT ' + cols.map(() => '?').join(', ') + ' WHERE changes() = 1').bind(...cols.map((k) => r[k]));
@@ -350,6 +421,7 @@ async function buy(env, me, body, request, now) {
   await caps(env, me, r.seller_id, r.c - r.ref, now);
   const item = itemOfRow(r), ip = await ipHash(request);
   if (item.print && !(await env.DB.prepare("SELECT 1 AS y FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(item.print).first('y'))) throw new HttpError(409, 'gone');
+  if (item.print && (item.m ? !(await originOf(env, item)) : (await printsSold(env, item.print)) >= PRINTQ.edition)) throw new HttpError(409, 'gone');
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(402, 'funds');
@@ -401,23 +473,34 @@ async function claim(env, me, body, now) {
   return r;
 }
 
-/** A row as the client sees it: no IPs, nonces or other account's ids; your own sold rows name the buyer. */
+/**
+ * A row as the client sees it: no IPs, nonces or other account's ids; your own sold rows name the buyer. A print carries
+ * its edition: ed { sold, of }, and once sold its number in it (no). A resold print (item { print, m, roy }) carries the
+ * number it first sold under and its artist (by), who is not its seller.
+ */
 const view = (r, me) => ({
   id: r.id, item: itemOfRow(r), c: r.c, ref: r.ref, fee: r.seller_id === me ? r.fee : undefined, state: r.state, why: r.why,
   until: r.expires_at, mine: r.seller_id === me, bought: r.buyer_id === me, seller: r.code ? { code: r.code, name: r.name } : undefined, sold: r.sold_at,
   buyer: r.seller_id === me && r.bname ? r.bname : undefined,
+  ...(r.k === 'print' && r.ed_sold != null ? { ed: { sold: r.ed_sold, of: PRINTQ.edition }, ...(r.sold_at ? { no: r.ed_no } : {}) } : {}),
+  ...(r.k === RESALE && r.first ? { ed: { sold: r.first.ed_sold, of: PRINTQ.edition }, no: r.first.ed_no, by: { code: r.first.code, name: r.first.name } } : {}),
 });
 
 async function listing(env, me, k, now = Date.now()) {
-  const SEL = 'SELECT m.*, a.code, a.name FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id';
+  const SEL = 'SELECT m.*, a.code, a.name, ' + EDITION_COLS + ' FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id';
   const kind = typeof k === 'string' && /^[a-z]{1,12}$/.test(k) ? k : null;
   const [open, mine, bought] = await env.DB.batch([
     kind
       ? env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? AND m.k = ? ORDER BY m.created_at DESC LIMIT ?").bind(now, kind, LISTINGS.page)
       : env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? ORDER BY m.created_at DESC LIMIT ?").bind(now, LISTINGS.page),
-    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'pending', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
-    env.DB.prepare(SEL + " WHERE m.buyer_id = ? AND m.k = 'print' ORDER BY m.sold_at DESC LIMIT 10").bind(me),
+    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname, ' + EDITION_COLS + ' FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'pending', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
+    env.DB.prepare(SEL + " WHERE m.buyer_id = ? AND m.k IN ('print', ?) ORDER BY m.sold_at DESC LIMIT 10").bind(me, RESALE),
   ]);
+  const resold = [...open.results, ...mine.results, ...bought.results].filter((r) => r.k === RESALE), first = new Map();
+  for (const id of new Set(resold.map((r) => itemOfRow(r).m))) {
+    first.set(id, await env.DB.prepare('SELECT a.code, a.name, ' + EDITION_COLS + ' FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id WHERE m.id = ?').bind(id).first());
+  }
+  for (const r of resold) r.first = first.get(itemOfRow(r).m);
   return { open: open.results.map((r) => view(r, me)), mine: mine.results.map((r) => view(r, me)), bought: bought.results.map((r) => view(r, me)), max: LISTINGS.open };
 }
 
@@ -434,8 +517,8 @@ export async function getMarket(request, env) {
 }
 
 /**
- * POST /api/market: { action: 'list', u | decor, c, nonce } lists a backpack item by uid or a packed decor piece by index
- * at c cents; { action: 'buy', id, c, nonce } buys at the price the buyer saw (409 price when it differs); { action:
+ * POST /api/market: { action: 'list', u | decor | piece, c, nonce } lists a backpack item by uid, a packed decor piece by
+ * index or a closet piece by instance id (409 closed while the Shop is, worn while the saved look wears it) at c cents; { action: 'buy', id, c, nonce } buys at the price the buyer saw (409 price when it differs); { action:
  * 'delist', id } and { action: 'claim', id } take back a listing or a return that waited for room. A repeated nonce
  * answers as the first did. Answers with the row and the listing.
  */
@@ -451,5 +534,6 @@ export async function postMarket(request, env) {
   else if (body?.action === 'delist') r = await delist(env, me, body, now);
   else if (body?.action === 'claim') r = await claim(env, me, body, now);
   else throw new HttpError(400, 'bad_action');
-  return json({ row: view(r, me), ...(await listing(env, me, null, now)) }, body.action === 'list' ? 201 : 200);
+  const lists = await listing(env, me, null, now);
+  return json({ row: (r.k === RESALE && [...lists.mine, ...lists.bought].find((x) => x.id === r.id)) || view(r, me), ...lists }, body.action === 'list' ? 201 : 200);
 }

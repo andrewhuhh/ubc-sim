@@ -2,7 +2,6 @@ import { cleanSave, OWNED, SECTIONS, SECTION_OF, ownedKeys } from '../src/net/pr
 import { cleanState, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
 import { netWorth } from '../src/economy/worth.js';
-import { WEAR, wearBand } from '../src/player/cosmeticdata.js';
 import { HttpError, json, readJson } from './http.js';
 import { flagAlert } from './alerts.js';
 
@@ -17,8 +16,10 @@ export const stored = (row) => {
   return retireCloth(data?.v === 2 ? data : cleanSave(data).data);
 };
 
-/** Cloth's last price by rarity band, in dollars, times the wear band's multiplier. Cloth and patchwork were retired on Dec 2 2026. */
+/** Cloth's last price by rarity band, in dollars, times its wear multiplier (CLOTH_WEAR: [top of the wear range, multiplier]). Cloth and patchwork were retired on Dec 2 2026. */
 const CLOTH_BAND = [0.3, 0.8, 2.5, 7, 20, 60];
+const CLOTH_WEAR = [[0.07, 1.15], [0.15, 1], [0.38, 0.85], [0.45, 0.7], [1, 0.55]];
+const clothWear = (w) => CLOTH_WEAR.find(([max]) => w <= max)[1];
 /** Saves whose cloth retireCloth sold on this read, for writeSave to log once the sale is stored. */
 const RETIRED = new WeakMap();
 
@@ -33,7 +34,7 @@ function retireCloth(data) {
   const cloth = cl.cloth.filter((x) => Number.isInteger(x?.b) && x.b >= 0 && x.b < CLOTH_BAND.length);
   delete cl.cloth;
   if (!cloth.length) return data;
-  const want = cloth.reduce((s, x) => s + Math.max(1, Math.round(CLOTH_BAND[x.b] * WEAR[wearBand(Math.min(1, Math.max(0, Number(x.w) || 0)))].mult * 100)), 0);
+  const want = cloth.reduce((s, x) => s + Math.max(1, Math.round(CLOTH_BAND[x.b] * clothWear(Math.min(1, Math.max(0, Number(x.w) || 0))) * 100)), 0);
   const name = SECTION_OF.wallet, keys = (data.sections[name] ||= { v: SECTIONS[name].v, keys: {} }).keys;
   const have = Math.max(0, Math.min(WALLET_MAX, Math.round(Number(keys.wallet?.cents) || 0))), got = Math.min(want, WALLET_MAX - have);
   keys.wallet = { ...keys.wallet, cents: have + got };

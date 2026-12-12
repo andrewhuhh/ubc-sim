@@ -9,6 +9,7 @@ import { colliders, BRUSH } from './colliders.js';
 import { tag } from './props.js';
 import { isClear } from './clear.js';
 import { pointInRing } from './physics.js';
+import { surveyed } from './survey.js';
 import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR, CEDAR } from './trees.js';
 import { uploadUsed } from '../render/instanceupload.js';
 import { decodePoints } from './treefill.js';
@@ -136,7 +137,7 @@ export function plantRealTrees(data, keep = null) {
   const before = data.trees.length;
   const onField = areaTest(data, BARE);
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
-    if ((hash(x, z, 9) > QUALITY.decor && !keep?.(x, z)) || onField(x, z)) return;
+    if ((hash(x, z, 9) > QUALITY.decor && !keep?.(x, z)) || onField(x, z) || surveyed(data, x, z)) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
     const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
     REAL.add(t);

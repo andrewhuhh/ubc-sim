@@ -17,11 +17,16 @@ and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 --overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
 --heights only applies the measured heights in tools/data/heights.json (tools/build_heights.py) to an existing data/campus.json;
 a full rebuild applies them too.
+--widths only narrows the one-way carriageways of an existing data/campus.json to their lanes (osm_control.carriageway, which a
+full rebuild applies too), finding parking lanes from the cars parked along them, then fits the roads to UBC's measured road
+outlines (road_fit.py, which a full rebuild applies too), moving the parked cars and the control nodes (ctl) with them.
 --vegetation only refreshes the "veg" key (real tree crowns, shrubs, hedges) from tools/osm-vegetation.json and a window of
 Meta/WRI's 1 m canopy height map cut into tools/canopy-ubc.tif; run it with --with rasterio --with scipy as well.
 --fill only refreshes "veg.fill", the forest filler for the coast belt and around Nitobe (forest_fill), from the same
 canopy window; --vegetation refreshes it too.
 A full rebuild keeps the existing "veg" key.
+--survey only puts UBC's surveyed campus trees in place of the generated ones inside the surveyed area (survey_trees.py,
+which a full rebuild applies too) and writes veg.survey; it runs once on a campus.json.
 """
 
 import argparse
@@ -42,9 +47,11 @@ from shapely.ops import linemerge, polygonize, unary_union
 from shapely.prepared import prep
 from shapely.strtree import STRtree
 
-from osm_control import road_attrs, road_control
+from osm_control import PARKING_LANE, carriageway, road_attrs, road_control
 from osm_utilities import power
 from osm_sites import entrances, extra_pois, meta, sites, surface
+from road_fit import fit_roads, road_outlines
+from survey_trees import apply_survey
 
 ROOT = Path(__file__).resolve().parent.parent
 SOUTH, WEST, NORTH, EAST = 49.2396090, -123.273, 49.2825, -123.2159356
@@ -283,7 +290,7 @@ def refresh_furniture(args):
     print({k: len(v) // 4 for k, v in data["furniture"].items()}, "->", data_path)
 
 
-LANE_PARKING = {"lane", "street_side", "on_kerb", "half_on_kerb", "parallel", "diagonal", "perpendicular", "marked", "yes", "painted_area_only"}
+LANE_PARKING = PARKING_LANE
 CAR_L, CAR_W, BUS_L, BUS_W = 4.6, 1.9, 18.3, 2.6
 
 
@@ -1119,6 +1126,79 @@ def refresh_heights(args):
     print(f"{done} measured heights applied, {stale} stale (rerun tools/build_heights.py) -> {data_path}")
 
 
+def refresh_widths(args):
+    """--widths: osm_control.carriageway over the roads of an existing campus.json (see the module docstring)."""
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    if "roadfit" in data:
+        raise SystemExit(f"{data_path} is already fitted (roadfit): rebuild it in full, or refresh from an unfitted one")
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    roads = [r for r in data["roads"] if r["t"] == "road" and len(r["p"]) >= 4]
+    lines = [LineString(pairs(r["p"])) for r in roads]
+    index = STRtree(lines)
+    cars = data["vehicles"]["car"]
+
+    def along(i, x, z):
+        """The car's offset from road i's centreline (signed: + left of its direction) and whether it parks along it."""
+        line = lines[i]
+        t = line.project(Point(x, z))
+        a, b = line.interpolate(max(0.0, t - 0.5)), line.interpolate(min(line.length, t + 0.5))
+        ux, uz = b.x - a.x, b.y - a.y
+        n = math.hypot(ux, uz) or 1
+        ux, uz = ux / n, uz / n
+        c = line.interpolate(t)
+        return (x - c.x) * -uz + (z - c.y) * ux, (c.x, c.y, -uz, ux), ux, uz
+
+    # Cars parked in a one-way's lane (vehicles(): parallel to it, inside its carriageway, where no lot car stands) mark its parking sides.
+    lane_cars = {}
+    for k in range(0, len(cars), 3):
+        x, z, yaw = cars[k], cars[k + 1], cars[k + 2]
+        hx, hz = math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+        for i in index.query(Point(x, z).buffer(1)):
+            r = roads[i]
+            if not r.get("o") or lines[i].distance(Point(x, z)) > r["w"] / 2:
+                continue
+            off, foot, ux, uz = along(i, x, z)
+            if abs(off) > 1 and abs(hx * ux + hz * uz) > 0.98:
+                lane_cars.setdefault(i, []).append((k, off, foot))
+                break
+
+    narrowed = moved = 0
+    for i, r in enumerate(roads):
+        if not r.get("o"):
+            continue
+        class_w = r.get("cw", r["w"])
+        if "cw" not in r and "pk" not in r and i in lane_cars:
+            r["pk"] = len({off > 0 for _, off, _ in lane_cars[i]})
+        w, cw = carriageway(class_w, r)
+        if w == r["w"]:
+            continue
+        for k, off, (cx, cz, nx, nz) in lane_cars.get(i, []):
+            o = math.copysign(max(w / 2 - 1.15, 2.2), off)
+            cars[k], cars[k + 1] = round(cx + nx * o, 2), round(cz + nz * o, 2)
+            moved += 1
+        r["w"] = w
+        if cw:
+            r["cw"] = cw
+        else:
+            r.pop("cw", None)
+        narrowed += 1
+
+    # Then UBC's measured road outlines move and widen or narrow what they cover, the control nodes and parked cars with them.
+    fitted = fit_roads(data, road_outlines(project), cars=True)
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"{narrowed} one-way roads narrowed to their lanes, {sum('pk' in r for r in roads)} with parking lanes, {moved} lane-parked cars moved; {fitted} -> {data_path}")
+
+
+def refresh_survey(args):
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    if "survey" in data.get("veg", {}):
+        raise SystemExit(f"{data_path} already has the surveyed trees (veg.survey): rebuild it in full, or refresh an unsurveyed one")
+    print(apply_survey(data, project), "->", data_path)
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def refresh_overlaps(args):
     data_path = Path(args.output)
     data = json.loads(data_path.read_text(encoding="utf-8"))
@@ -1140,6 +1220,8 @@ def main():
     ap.add_argument("--stops", action="store_true", help="only refresh the bus stops in an existing campus.json")
     ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
     ap.add_argument("--heights", action="store_true", help="only apply tools/data/heights.json (tools/build_heights.py) to an existing campus.json")
+    ap.add_argument("--survey", action="store_true", help="only put UBC's surveyed trees in place of the generated ones in an existing campus.json")
+    ap.add_argument("--widths", action="store_true", help="only narrow the one-way carriageways of an existing campus.json to their lanes")
     ap.add_argument("--fill", action="store_true", help="only refresh the forest filler (veg.fill) in an existing campus.json (needs rasterio and scipy)")
     ap.add_argument("--vegetation", action="store_true", help="only refresh the canopy-map trees, shrubs and hedges in an existing campus.json (needs rasterio and scipy)")
     args = ap.parse_args()
@@ -1149,6 +1231,10 @@ def main():
         return refresh_fill(args)
     if args.heights:
         return refresh_heights(args)
+    if args.widths:
+        return refresh_widths(args)
+    if args.survey:
+        return refresh_survey(args)
     if args.overlaps:
         return refresh_overlaps(args)
     if args.furniture:
@@ -1227,6 +1313,8 @@ def main():
             if tags.get("tunnel") in ("yes", "building_passage") or tags.get("indoor") == "yes" or num(tags.get("layer") or 0) < 0:
                 continue
             width = ROADS.get(hw) or PATHS.get(hw)
+            attrs = road_attrs(tags) if hw in ROADS else {}
+            width, class_w = carriageway(width, attrs) if hw in ROADS else (width, None)
             if not width:
                 continue
             whole = LineString(ring(el["geometry"]))
@@ -1234,7 +1322,6 @@ def main():
             if line.is_empty:
                 continue
             parts = [line] if isinstance(line, LineString) else [g for g in getattr(line, "geoms", []) if isinstance(g, LineString)]
-            attrs = road_attrs(tags) if hw in ROADS else {}
             for part in parts:
                 part = part.simplify(0.4)
                 if (attrs.get("o") or attrs.get("c") or attrs.get("tf") or attrs.get("tb")) and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
@@ -1242,6 +1329,8 @@ def main():
                 if len(part.coords) < 2:
                     continue
                 road = {"t": "road" if hw in ROADS else "steps" if hw == "steps" else "path", "w": width, "p": flat(part.coords)}
+                if class_w:
+                    road["cw"] = class_w
                 if tags.get("name"):
                     road["n"] = tags["name"]
                 if surface(tags):
@@ -1356,11 +1445,13 @@ def main():
         "power": power(elements, project, lambda x, z: CLIP.contains(Point(x, z)), polygons, encode),
         **{k: previous[k] for k in ("vehicles", "stalls", "stops") if k in previous},
     }
+    print(fit_roads(out, road_outlines(project)))
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     if Path(args.output).exists():
         old = json.loads(Path(args.output).read_text()).get("veg")
         if old:
             out["veg"] = old
+    print(apply_survey(out, project))
     Path(args.output).write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(buildings)} buildings, {len(areas)} areas, {len(roads)} roads, {len(trees)} trees, {len(pois)} pois -> {args.output}")
 

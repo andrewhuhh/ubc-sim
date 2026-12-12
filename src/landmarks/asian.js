@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { baseOf, heightAt, GROUND } from '../world/terrain.js';
 import { colliders, ARCH } from '../world/colliders.js';
-import { reserve } from '../world/clear.js';
+import { reserve, LANDMARK } from '../world/clear.js';
 import { libraryMaterial } from '../buildings/materials.js';
 import { roofParts } from '../buildings/buildkit.js';
 import { gisDoors } from '../buildings/doors.js';
@@ -199,5 +199,5 @@ export function addAsianCentre(plan, { merge, M, mats }) {
   colliders.roof(lx, lz, c, s, Lr, Wr, ye, [0, -tan, yr, 0, tan, yr], GROUP);
 
   // Nothing grows through the eaves.
-  for (const [nu, nv] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (let w = -R; w <= R; w += 3) reserve(...W(nu * (R - 1.2) - nv * w, nv * (R - 1.2) + nu * w), 2);
+  for (const [nu, nv] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (let w = -R; w <= R; w += 3) reserve(...W(nu * (R - 1.2) - nv * w, nv * (R - 1.2) + nu * w), 2, LANDMARK);
 }

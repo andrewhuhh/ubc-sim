@@ -17,14 +17,17 @@ function hash(n) {
   return (h >>> 0) / 4294967296;
 }
 
+/** A signal leg's road-class width: leg[6] where the road is drawn narrower or wider than its class (tools/road_fit.py), else its drawn width. */
+export const classWidth = (l) => l[6] ?? l[4];
+
 /**
- * Signal controllers from campus.json's `ctl`: one per signalled junction (main road from its widest leg, `r` the
- * distance from the centre to the stop lines), plus one per pedestrian signal that isn't part of a junction.
+ * Signal controllers from campus.json's `ctl`: one per signalled junction (main road from its widest leg by class,
+ * `r` the distance from the centre to the stop lines), plus one per pedestrian signal that isn't part of a junction.
  */
 export function controllers(ctl) {
   const out = [];
   for (const s of ctl?.sig || []) {
-    const main = s.legs.reduce((a, l) => (l[4] > a[4] ? l : a), s.legs[0]);
+    const main = s.legs.reduce((a, l) => (classWidth(l) > classWidth(a) ? l : a), s.legs[0]);
     const spread = Math.max(0, ...s.legs.map((l) => Math.hypot(l[0] - s.x, l[1] - s.z)));
     out.push({ x: s.x, z: s.z, id: s.id, ax: main[2], az: main[3], phase: hash(s.id) * CYCLE, legs: s.legs, r: spread + main[4] / 2 + 3.5, ped: false });
   }

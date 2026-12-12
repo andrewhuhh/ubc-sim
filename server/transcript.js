@@ -6,6 +6,7 @@ import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js
 import { UNIT } from '../src/activities/residences/homedata.js';
 import { NEWS } from '../src/net/protocol.js';
 import { activityTotal } from './xp.js';
+import { QUESTS } from '../src/activities/quests/questdata.js';
 import { json } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf } from './save.js';
@@ -25,11 +26,13 @@ export async function factsOf(env, accountId) {
   ]);
   const f = { fish: 0, species: 0, rare: 0, epic: 0, legendary: 0, spots: 0, rods: 0, rounds: 0, games: 0, friends: friends || 0, routes: routes || 0, home: 0 };
   for (const k of STATS) f[k] = 0;
+  for (const q of QUESTS) f['quest:' + q.id] = 0;
   for (const { stat, n } of stats) {
     if (!(n > 0)) continue;
     if (stat.startsWith('zone:')) f.spots++;
     else if (stat.startsWith('rod:')) f.rods++;
     else if (STATS.includes(stat)) f[stat] = n;
+    else if (stat.startsWith('q:') && Object.hasOwn(f, 'quest:' + stat.slice(2))) f['quest:' + stat.slice(2)] = n;
     else {
       const m = /^cas:([a-z]+):n$/.exec(stat);
       if (m && GAMES.includes(m[1])) {
