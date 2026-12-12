@@ -4,7 +4,7 @@ import { EVENT_FISH } from '../activities/fishing/eventfish.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
-import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
+import { BOXES, INTRO } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 import { RODS } from '../activities/fishing/roddata.js';
 import { HOUR } from '../core/realtime.js';
@@ -241,7 +241,7 @@ export function price(e) {
 }
 
 /**
- * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in cents: by band, wear, and chromatic. One
+ * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in dollars by band, half again for a chromatic variant. One
  * rate everywhere, with no shop, time, weather or glut modifier. A box's expected resale stays far below its price.
  */
 export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
@@ -257,4 +257,8 @@ export const boxesPrice = (box, cl, n) => {
   const cheap = Math.min(n, introLeft(box, cl));
   return cheap * box.intro + (n - cheap) * box.price;
 };
-export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));
+/** A piece's shopkeeper price in cents (PIECE_BAND), for catalog piece p in chromatic variant c. */
+/** Whether a cosmetic piece is bound to the account that got it: a quest reward (src 'quest') unless it says trade. Shopkeepers and the Marketplace refuse it and it is worth nothing. */
+export const pieceBound = (p) => p?.src === 'quest' && !p.trade;
+
+export const piecePrice = (p, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

@@ -1431,7 +1431,7 @@ let trying = null;
 parcels = new Parcels({
   scene, camera, avatar, sound, toast, tips, net, settings, chat: mp.chat, players: mp.players,
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
-  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
+  tryOn: (p, got) => tryOn([got.id, got.c ?? null, 0, got.s, got.u]),
   endTryOn,
 });
 held.props.parcels = parcels.prop;
