@@ -12,7 +12,7 @@ import { requireRole, guard, audit, target } from './staff.js';
 import { linkedOf } from './courier.js';
 import { logAnomaly } from './save.js';
 import { printQueueAlert, printReportAlert } from './alerts.js';
-import { marketOpen, letGo, pullPrint, EDITION_COLS } from './market.js';
+import { marketOpen, letGo, pullPrint, EDITION_COLS, RESALE } from './market.js';
 import { refundPrints } from './marketreverse.js';
 
 const ID = /^[0-9a-f]{16}$/, HASH = /^[0-9a-f]{64}$/;
@@ -58,7 +58,7 @@ export async function adminPrints(request, env, now = Date.now()) {
   const n = page(request);
   if (approved) {
     const { results } = await env.DB.prepare(
-      "SELECT i.hash, i.poster_id, i.at, a.code, a.name, a.role, (SELECT COUNT(*) FROM market_listings m WHERE m.hash = i.hash AND m.state IN ('sold', 'paid')) AS sold, " +
+      "SELECT i.hash, i.poster_id, i.at, a.code, a.name, a.role, (SELECT COUNT(*) FROM market_listings m WHERE m.hash = i.hash AND m.k = 'print' AND m.state IN ('sold', 'paid')) AS sold, " +
         "(SELECT COUNT(*) FROM anomalies x WHERE x.kind = 'print_report' AND json_extract(x.detail, '$.hash') = i.hash) AS reports " +
         "FROM print_images i LEFT JOIN accounts a ON a.id = i.account_id WHERE i.state = 'approved' ORDER BY reports DESC, i.at DESC LIMIT ? OFFSET ?",
     ).bind(STAFF.page + 1, n * STAFF.page).all();
@@ -134,9 +134,9 @@ async function revoke(env, actor, body, now) {
   await unlinked(env, actor, acct.id, now);
   const res = await env.DB.prepare("UPDATE print_images SET state = 'revoked', actor = ?, at = ? WHERE hash = ? AND state = 'approved'").bind(actor.id, now, body.hash).run();
   if (!res.meta.changes) throw new HttpError(409, 'not_open');
-  const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE hash = ? AND state IN ('pending', 'open')").bind(body.hash).all();
+  const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE hash = ? AND k = 'print' AND state IN ('pending', 'open')").bind(body.hash).all();
   for (const r of results) await pullPrint(env, r, 'revoked', now);
-  const sold = await env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE hash = ? AND state IN ('sold', 'paid')").bind(body.hash).first('n');
+  const sold = await env.DB.prepare("SELECT COUNT(*) AS n FROM market_listings WHERE hash = ? AND k = 'print' AND state IN ('sold', 'paid')").bind(body.hash).first('n');
   const { refunded } = await refundPrints(env, actor, { hash: body.hash }, now);
   await audit(env, actor, 'print_revoke', acct.id, { sold, refunded }, now);
   return json({ ok: true, hash: body.hash, sold, refunded });
@@ -155,7 +155,7 @@ export async function printOf(env, poster, m) {
 }
 
 /**
- * POST /api/market/report { id, reason, note? }: the buyer of print listing `id` reports it, with a REPORT.reasons
+ * POST /api/market/report { id, reason, note? }: the buyer of print listing `id` (a first sale or a resale, reported against its artist) reports it, with a REPORT.reasons
  * reason, once per print. It is an anomaly (kind print_report) the Prints tab counts against its image, and the logs
  * channel hears of it.
  */
@@ -167,8 +167,9 @@ export async function reportPrint(request, env, now = Date.now()) {
   if (!Object.hasOwn(REPORT.reasons, body.reason ?? '')) throw new HttpError(400, 'bad_reason');
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, REPORT.noteMax) : '';
   if (body.reason === 'other' && !note) throw new HttpError(400, 'note');
-  const r = await env.DB.prepare("SELECT id, seller_id, hash FROM market_listings WHERE id = ? AND k = 'print' AND buyer_id = ?").bind(body.id, me).first();
+  const r = await env.DB.prepare("SELECT id, seller_id, hash, k, item FROM market_listings WHERE id = ? AND k IN ('print', ?) AND buyer_id = ?").bind(body.id, RESALE, me).first();
   if (!r) throw new HttpError(404, 'not_found');
+  if (r.k === RESALE) r.seller_id = (await env.DB.prepare('SELECT seller_id FROM market_listings WHERE id = ?').bind(JSON.parse(r.item).m).first('seller_id')) || r.seller_id;
   const again = await env.DB.prepare("SELECT 1 AS y FROM anomalies WHERE account_id = ? AND kind = 'print_report' AND json_extract(detail, '$.listing') = ?").bind(me, r.id).first('y');
   if (again) return json({ ok: true, again: true });
   await logAnomaly(env, me, { kind: 'print_report', detail: { about: r.seller_id, listing: r.id, hash: r.hash, reason: body.reason, note } }, now);
