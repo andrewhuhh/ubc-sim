@@ -60,7 +60,7 @@ describe('line classes', () => {
     const want = ['needs', 'needs', 'needs', 'staff', 'staff', 'automod', 'automod', 'automod', 'flag'];
     expect(sent.map((b) => [mark(b), color(b)])).toEqual(want.map((c) => [CLASSES[c].mark, CLASSES[c].color]));
     expect(logLine(sent[0])).toBe('**Autoban review** Class Kid (' + a.code + ') · repeat ban, 1 d · confirm or reverse in the Mod app');
-    expect(logLine(sent[7])).toBe('**Flag · disguised a blocked name** Class Kid (' + a.code + ') · profanity · "f\\*\\*\\*\\*\\*\\*"');
+    expect(logLine(sent[7])).toBe('**Flag · disguised a blocked name** Class Kid (' + a.code + ') · profanity · tried "f\\*\\*\\*\\*\\*\\*"');
   });
 
   it('links report resolve and dismiss lines to the Reports tab, other staff lines to nothing', async () => {
@@ -111,12 +111,17 @@ const SHAPES = [
   ['rt_jumps', { h: 40, v: 12, mode: 'walk', top: 6, n: 4 }, 'too many jumps', ['walking', '40 m in one update, 12 m up or down', 'top 6 m/s', '4 moves refused']],
   ['owned_put', { keys: ['fishbook'] }, 'save tried to write server-owned data', ['fishbook']],
   ['courier', { job: 'j1', dist: 1200, ms: 30000 }, 'courier delivery too fast', ['1.2 km in 30 s', '144 km/h']],
-  ['name_rejected', { rule: 'profanity', text: 'Breezy Finch' }, 'name refused', ['profanity', '"Breezy Finch"']],
-  ['name_evasion', { v: 1, why: 'retries', rule: 'slur', where: 'name', text: 'abc', n: 7, names: ['a', 'b'] }, 'kept retrying refused names', ['slur', '7 tries', '"abc"']],
+  ['name_rejected', { rule: 'profanity', text: 'Breezy Finch' }, 'name refused', ['profanity']],
+  ['name_evasion', { v: 1, why: 'retries', rule: 'slur', where: 'name', text: 'abc', n: 7, names: ['a', 'b'] }, 'kept retrying refused names', ['slur', '7 tries']],
   ['chat_evasion', { v: 1, why: 'normalised', rule: 'slur', where: 'global', text: 'secret chat words', n: 3 }, 'disguised a blocked word in chat', ['slur', 'in global', '3 times']],
 ];
 
 describe('flag sentences', () => {
+  it('splits the attempted name from the assigned one', () => {
+    expect(flagText('name_rejected', { rule: 'hate', text: 'Synth', assigned: 'Player-9' }).names).toEqual([['tried', 'Synth', 'hate'], ['assigned', 'Player-9']]);
+    expect(flagText('name_rejected', { rule: 'hate', text: 'Synth' }).names).toEqual([['tried', 'Synth', 'hate']]);
+  });
+
   it.each(SHAPES)('%s %j reads as a sentence', (kind, detail, what, parts) => {
     const f = flagText(kind, detail);
     expect(f).toMatchObject({ what, parts });
@@ -173,5 +178,26 @@ describe('repeats', () => {
     for (let i = 0; i < 2; i++) await autobanAlert(hooks, a, { action: 'review', ms: 864e5, score: 9 });
     expect(sent.map(mark)).toEqual(Array(5).fill('⚠'));
     expect(sent.slice(0, 3).map((b) => b.embeds[0].url)).toEqual(['0', '1', '2'].map((i) => 'https://ubcsim.ca/mod/print/00000000000000a' + i));
+  });
+});
+
+describe('refused names in the logs channel', () => {
+  it('shows the attempted name and the assigned one apart, escaped, with slur and hate names cut to their first letter', async () => {
+    const sent = hooked();
+    const a = await acct('Player-123');
+    let now = Date.now() + 1e9;
+    for (const [rule, text, line] of [
+      ['profanity', '@everyone *Fuck* [x](y)', 'tried "@\u200beveryone \\*\\*\\*\\*\\*\\* \\[x\\]\\(y\\)"'],
+      ['slur', 'Synthslur One', 'tried "S***"'],
+      ['hate', 'I Hate Synth', 'tried "I***"'],
+      ['staff', 'Adm\u0456n Synth', 'tried "Adm\u0456n Synth"'],
+    ]) {
+      await flagAlert(hooks, a.id, 'name_rejected', { rule, text, assigned: 'Player-123' }, (now += ALERTS.flagGapMs + 1));
+      const b = sent.at(-1);
+      expect(b.embeds[0].description).toContain(line);
+      expect(b.embeds[0].description).toContain('assigned "Player-123"');
+      expect(b.allowed_mentions).toEqual({ parse: [] });
+      expect(JSON.stringify(b)).not.toMatch(/Synthslur|Hate Synth|@everyone/);
+    }
   });
 });
