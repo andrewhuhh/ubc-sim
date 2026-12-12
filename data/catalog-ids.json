@@ -1827,4 +1827,11 @@
 ["street.chunky-loafers",1,"shoes"],
 ["street.knee-boots",2,"shoes"],
 ["street.baguette-bag",1,"bag"],
-["street.hoops-chain",2,"acc"]]
+["street.hoops-chain",2,"acc"],
+["eyewear.round-frames",0,"eyes"],
+["eyewear.square-frames",1,"eyes"],
+["eyewear.cat-eye",0,"eyes"],
+["eyewear.oval-shades",1,"eyes"],
+["eyewear.aviators",2,"eyes"],
+["eyewear.sport-wraps",2,"eyes"],
+["eyewear.heart-shades",3,"eyes"]]

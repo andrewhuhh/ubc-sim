@@ -10,7 +10,7 @@
 const NAVY = '#002145', GOLD = '#f2a900', WHITE = '#f4f2ec', HEATHER = '#9aa3ad', BLACK = '#1d1d1f', FOREST = '#2f5d3a', RED = '#a6192e';
 
 /** Collections by id, in the order they shipped. */
-export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }];
+export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }, { id: 'eyewear', name: 'Eyewear' }];
 
 const CAMPUS = [
   { id: 'campus.wordmark-hoodie', band: 1, slot: 'top', name: 'UBC Wordmark Hoodie', base: 'hoodie', pattern: 'solid', gfx: 'ubc-wordmark',
@@ -109,8 +109,34 @@ const STREET = [
     c: [METAL, METAL], ways: [['Gold', METAL, METAL], ['Silver', SILVER, SILVER]] },
 ].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'held', retired: false, ...p }));
 
+/** Eyewear (drop 3): c[0] is the frame and c[1] the lens tint; the round and square frames have open lenses. */
+const TORT = '#6a3d22', CLEAR = '#c9d6de', SMOKE = '#3a3f44', LENS_GREEN = '#2f3f36', AMBER = '#c8782a', BLUSH = '#e7c3c8', PALE = '#dfe8ec', TEAL = '#2a7f86';
+const EYEWEAR = [
+  // 37: the existing round mesh in a thin metal frame.
+  { id: 'eyewear.round-frames', band: 0, slot: 'eyes', cut: 'u', name: 'Round Frames', base: 'roundglasses', pattern: 'metal',
+    c: [METAL, PALE], ways: [['Gold', METAL, PALE], ['Silver', SILVER, PALE], ['Black', BLACK, PALE]] },
+  // 38: the existing square mesh; "Clear" is the translucent-look frame (frame and bridge #c9d6de).
+  { id: 'eyewear.square-frames', band: 1, slot: 'eyes', cut: 'u', name: 'Square Frames', base: 'squareglasses', pattern: 'solid',
+    c: [CLEAR, PALE], ways: [['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE], ['Black', BLACK, PALE]] },
+  // 39: upswept silhouette.
+  { id: 'eyewear.cat-eye', band: 0, slot: 'eyes', cut: 'f', name: 'Cat-eye Frames', base: 'cateye', pattern: 'solid',
+    c: [BLACK, SMOKE], ways: [['Black', BLACK, SMOKE], ['Tortoise', TORT, SMOKE], ['Cream', S_CREAM, SMOKE], ['Red', S_RED, SMOKE]] },
+  // 40: small oval frame; the lens tints are the colourways.
+  { id: 'eyewear.oval-shades', band: 1, slot: 'eyes', cut: 'u', name: 'Oval Shades', base: 'ovalshades', pattern: 'solid',
+    c: [BLACK, AMBER], ways: [['Orange', BLACK, AMBER], ['Pink', WHITE, ROSE], ['Smoke', BLACK, SMOKE]] },
+  // 41: teardrop metal frame, dark lens (the builder adds the glancing sheen).
+  { id: 'eyewear.aviators', band: 2, slot: 'eyes', cut: 'u', name: 'Aviators', base: 'aviators', pattern: 'metal',
+    c: [METAL, LENS_GREEN], ways: [['Gold', METAL, LENS_GREEN], ['Silver', SILVER, SMOKE], ['Black', BLACK, SMOKE]] },
+  // 42: wraparound frame; the lens takes the piece's fx, so iris is the iridescent visor.
+  { id: 'eyewear.sport-wraps', band: 2, slot: 'eyes', cut: 'u', name: 'Sport Wraps', base: 'sportwraps', pattern: 'solid', fx: 'iris',
+    c: [BLACK, TEAL], ways: [['Black', BLACK, TEAL], ['White', WHITE, ROSE], ['Red', S_RED, SMOKE]] },
+  // 43: novelty silhouette, Epic (contract §4: a silhouette used only at Epic and up).
+  { id: 'eyewear.heart-shades', band: 3, slot: 'eyes', cut: 'f', name: 'Heart Shades', base: 'heartshades', pattern: 'solid',
+    c: [PINK, ROSE], ways: [['Pink', PINK, ROSE], ['Red', S_RED, SMOKE], ['White', WHITE, BLUSH]] },
+].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'held', retired: false, ...p }));
+
 /** Every collection piece, in shipping order. */
-export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET];
+export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET, ...EYEWEAR];
 
 /**
  * Costumes only the cast wears: outfits a locally built avatar can name in its fit (fit.outfit: ['cast.bird']) that
