@@ -1248,7 +1248,8 @@ const UI = {
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
    * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
-   * link is sent.
+   * link is sent; 'name' the name step with its Sign in, 'name.signin' the sign-in it opens over a typed name, and
+   * 'name.back' the name step after Back, the typed name kept.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -1262,8 +1263,17 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg.startsWith('signin')) {
+    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('name')) {
+      root.dataset.boot = 'name';
+      const form = document.getElementById('shell');
+      nameSignIn(form, async () => 'sent');
+      if (arg !== 'name') {
+        form.querySelector('input').value = 'Sam';
+        form.querySelector('.bd-signin').click();
+      }
+      if (arg === 'name.back') [...document.querySelectorAll('.bd-note .ui-btn')].find((b) => b.textContent === 'Back').click();
+    } else if (arg.startsWith('signin')) {
       root.dataset.boot = 'load';
       signInGate(async () => 'sent');
       if (arg === 'signin.sent') {
