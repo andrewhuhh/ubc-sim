@@ -197,7 +197,8 @@ async function ping(env, ids) {
  * reversed once (market_reversals mode auto, why removed, the actor who removed it): the buyer gets the price back and
  * the print leaves their home, the seller gives back what the sale paid them, down to $0. A buyer who shares a device
  * with a short seller gets back only what was recovered; any other shortfall is logged as a market_debt anomaly. Both
- * are told by a market note. Never throws: resolves with { refunded, failed } so the removal stands either way.
+ * are told by a market note. A sale staff had reversed for its premium only left its buyer the print and out the
+ * floor: that reversal is completed (settle). Never throws: resolves with { refunded, failed } so the removal stands either way.
  */
 export async function refundPrints(env, actor, by, now = Date.now()) {
   const out = { refunded: 0, failed: 0 };
@@ -224,7 +225,70 @@ export async function refundPrints(env, actor, by, now = Date.now()) {
       out.failed++;
     }
   }
+  try {
+    const { results } = await env.DB.prepare(
+      'SELECT m.*, ' + EDITION_COLS + " FROM market_listings m JOIN market_reversals v ON v.listing_id = m.id AND v.mode = 'premium' AND v.item = 'kept' AND v.rule != 'burn' WHERE m.k = 'print' AND " +
+        (by.poster ? 'm.item_id = ?' : 'm.hash = ?') + ' ORDER BY m.sold_at ASC LIMIT 200',
+    ).bind(by.poster || by.hash).all();
+    for (const r of results) {
+      try {
+        if (await settle(env, r, r.ed_no, now)) out.refunded++;
+      } catch (err) {
+        console.error('print refund', r.id, String(err));
+        out.failed++;
+      }
+    }
+  } catch (err) {
+    console.error('print refunds', String(err));
+  }
   return out;
+}
+
+/**
+ * Completes the premium-only reversal of print sale r once its artwork is removed for good: the buyer, who kept the
+ * print, gets the rest of what they paid (the price less what that reversal refunded) and the print leaves their home;
+ * the seller gives back the rest of what the sale paid them, down to $0. A sale is reversed once, so this finishes its
+ * market_reversals row instead of adding one: item kept -> removed, the amounts added to refund and clawed, short set
+ * to what is still owed, fresh notes for both; who reversed it, why and when stay. The row's change guards the batch
+ * (market_moves 'mkt:<id>:rest'), so a retry or a second removal pays nothing. An alt reversal (rule burn) is never
+ * topped up; a buyer who shares a device with a short seller gets only what was recovered; any other shortfall is
+ * logged as a market_debt anomaly. True when it paid.
+ */
+async function settle(env, r, no, now) {
+  const item = itemOfRow(r);
+  for (let t = 0; t < TRIES; t++) {
+    const v = await env.DB.prepare("SELECT * FROM market_reversals WHERE listing_id = ? AND mode = 'premium' AND item = 'kept' AND rule != 'burn'").bind(r.id).first();
+    if (!v) return false;
+    const [sb, ss] = await Promise.all([load(env, r.buyer_id), load(env, r.seller_id)]);
+    if (!sb || !ss) throw new HttpError(409, 'gone');
+    const where = held(sb.s, r, item);
+    if (where) sb.s.home.decor.splice(where.decor, 1);
+    const owed = Math.max(0, r.c - r.fee - v.clawed), back = Math.max(0, r.c - v.refund);
+    const clawed = Math.min(owed, Math.max(0, ss.s.wallet.cents)), short = owed - clawed;
+    const linked = short > 0 && (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
+    const refund = Math.max(0, Math.min(linked ? back - short : back, WALLET_MAX - sb.s.wallet.cents));
+    ss.s.wallet.cents -= clawed;
+    sb.s.wallet.cents += refund;
+    const told = notes({ why: 'removed', refund, clawed, auto: true, no }, itemName(item));
+    const batch = [
+      env.DB.prepare("UPDATE market_reversals SET item = 'removed', refund = refund + ?, clawed = clawed + ?, short = ?, rule = ?, seller_note = ?, buyer_note = ?, seller_told = NULL, buyer_told = NULL WHERE listing_id = ? AND mode = 'premium' AND item = 'kept'")
+        .bind(refund, clawed, short, linked ? 'recovered' : 'refund', told.seller, told.buyer, r.id),
+      moved(env, r.buyer_id, 'mkt:' + r.id + ':rest', refund, now),
+    ];
+    if (where || refund) batch.push(saveWrite(env, r.buyer_id, sb, now), moved(env, r.buyer_id, 'mkt:' + r.id + ':rest-buyer', refund, now));
+    if (clawed) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rest-seller', -clawed, now));
+    if (where) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
+    try {
+      await env.DB.batch(batch);
+    } catch (e) {
+      if (!isConstraint(e)) throw e;
+      continue;
+    }
+    if (short && !linked) await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short, why: 'removed' } }, now);
+    await ping(env, [r.seller_id, r.buyer_id]);
+    return true;
+  }
+  throw new HttpError(503, 'busy');
 }
 
 /**
