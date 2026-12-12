@@ -1376,18 +1376,16 @@ const UI = {
     await frames(4);
   },
   /**
-   * The Shop app (ui/phone/shop.js) with stand-in stock (legacy pieces marked src 'shop' for the capture, one with three
-   * colourways): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
+   * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
+   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
    * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
    */
   async shop(arg = 'today') {
     localStorage.clear();
     const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
-    const stock = CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band <= 3);
-    for (const p of [...stock.filter((p) => p.band <= 1).slice(0, 24), ...stock.filter((p) => p.band >= 2).slice(0, 16)]) p.src = 'shop';
-    const hero = stock.find((p) => p.band === 1 && p.slot === 'top');
-    hero.src = 'shop';
-    hero.ways = [['Navy', '#002145', '#f2a900'], ['Gold', '#f2a900', '#002145'], ['Heather', '#9aa3ad', '#002145']];
+    const stock = CATALOG.filter((p) => p.box === 'campus' && p.src === 'held');
+    for (const p of [...stock, ...CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band >= 2 && p.band <= 3).slice(0, 8)]) p.src = 'shop';
+    const hero = PIECE['campus.pompom-beanie'];
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
     store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
