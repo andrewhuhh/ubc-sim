@@ -4,12 +4,13 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
+import { onSale } from './shopdrop.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities/residences/decorfit.js';
-import { POSTERS_OPEN, CARS_OPEN } from '../core/flags.js';
+import { POSTERS_OPEN, CARS_OPEN, SHOP_OPEN } from '../core/flags.js';
 import { PARKADES } from '../world/parkingdata.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -357,7 +358,9 @@ function remove(bag, us) {
  * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
- * shopkeeper at piecePrice, taking off worn ones only with `off`.
+ * shopkeeper at piecePrice, taking off worn ones only with `off`. { t: 'piecebuy', id, c } buys a piece the Shop has on sale
+ * (economy/shopdrop.js) at pieceShopPrice into the closet (server only, while the Shop is open), refusing one already
+ * owned in that colourway.
  * Locks (economy/locks.js): { t: 'lock', us, ps, on } locks (or with `on` false unlocks) backpack items by uid and closet
  * pieces by id; sell and piecesell refuse a locked one (`locked`). { t: 'autolock', rules } sets the backpack's auto-lock
  * rules (`auto`), which lock new items and pieces that match as they arrive; a rule switched on also locks what already
@@ -475,7 +478,7 @@ function buyCar(s, a, now, fix, cars) {
   return { ok: true, c, spot };
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, tel = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -796,6 +799,22 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const got = receive(s.closet, rollBox(BOX[it.id], rand, s.closet), now, rand);
       if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
       return { ok: true, out: { box: it.id, ...got } };
+    }
+    case 'piecebuy': {
+      if (!server) return { ok: false, err: 'server_only' };
+      if (!shop) return { ok: false, err: 'closed' };
+      const p = PIECE[a.id], n = p?.ways?.length || p?.chroma?.length || 0;
+      if (!p || !onSale(a.id, now)) return { ok: false, err: 'bad_item' };
+      const c = n && Number.isInteger(a.c) && a.c >= 0 && a.c < n ? a.c : undefined;
+      if (a.c != null && c === undefined) return { ok: false, err: 'bad_item' };
+      if (s.closet.pieces.some((x) => x.id === a.id && x.c === c)) return { ok: false, err: 'owned' };
+      if (!roomFor(s.closet)) return { ok: false, err: 'full' };
+      const cost = pieceShopPrice(p);
+      if (cost > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= cost;
+      const got = receive(s.closet, { id: a.id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) }, now, rand);
+      if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
+      return { ok: true, c: cost, out: got };
     }
     case 'lock': {
       const us = Array.isArray(a.us) ? a.us : [], ps = Array.isArray(a.ps) ? a.ps : [];

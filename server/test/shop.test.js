@@ -1,0 +1,88 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { env } from 'cloudflare:test';
+import { client, established } from './helpers.js';
+import { PIECE, CATALOG } from '../../src/player/cosmeticdata.js';
+import { apply, fresh, cleanState } from '../../src/economy/actions.js';
+import { catalogue, todayDrop, dropDay, onSale, DROP } from '../../src/economy/shopdrop.js';
+import { pieceShopPrice, SHOP_BAND } from '../../src/economy/prices.js';
+
+const T0 = Date.UTC(2026, 11, 12, 18);
+const COMMON = 'tidewater.windbreaker.solid.kelp';
+const RARES = CATALOG.filter((p) => p.band === 2 && !p.chroma).slice(0, 12).map((p) => p.id);
+const WAYS = [['Navy', '#002145', '#f2a900'], ['Gold', '#f2a900', '#002145']];
+const saved = {};
+
+beforeAll(() => {
+  for (const id of [COMMON, ...RARES]) saved[id] = { ...PIECE[id] };
+  Object.assign(PIECE[COMMON], { src: 'shop', ways: WAYS });
+  for (const id of RARES) PIECE[id].src = 'shop';
+});
+afterAll(() => {
+  for (const [id, p] of Object.entries(saved)) {
+    for (const k of Object.keys(PIECE[id])) delete PIECE[id][k];
+    Object.assign(PIECE[id], p);
+  }
+});
+
+const state = (cents = 10000, pieces = []) => {
+  const s = cleanState({ ...fresh(), closet: { v: 2, pieces } });
+  s.wallet.cents = cents;
+  return s;
+};
+let seed = 1;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const ctx = { now: T0, server: true, shop: true, rand };
+
+describe('shop drop', () => {
+  it('changes once a day at DROP.hour UTC and is the same for every call', () => {
+    const d = dropDay(T0);
+    expect(new Date(d.ends).getUTCHours()).toBe(DROP.hour);
+    expect(dropDay(d.ends - 1).n).toBe(d.n);
+    expect(dropDay(d.ends).n).toBe(d.n + 1);
+    expect(todayDrop(T0)).toEqual(todayDrop(T0 + 3600e3));
+    expect(todayDrop(T0).ids.length).toBe(DROP.n);
+    expect(todayDrop(T0).ids).not.toEqual(todayDrop(T0 + DROP.day).ids);
+  });
+
+  it('sells Commons and Uncommons from the Catalogue and Rares only in their drop', () => {
+    expect(catalogue().map((p) => p.id)).toEqual([COMMON]);
+    expect(onSale(COMMON, T0)).toBe(true);
+    const ids = todayDrop(T0).ids, out = RARES.find((id) => !ids.includes(id));
+    expect(onSale(ids[0], T0)).toBe(true);
+    expect(onSale(out, T0)).toBe(false);
+    expect(onSale('tidewater.windbreaker.solid.harbour', T0)).toBe(false);
+  });
+});
+
+describe('piecebuy', () => {
+  it('buys a piece into the closet at its Shop price, in the colourway asked for', () => {
+    const s = state();
+    const r = apply(s, { t: 'piecebuy', id: COMMON, c: 1 }, ctx);
+    expect(r).toMatchObject({ ok: true, c: SHOP_BAND[0] * 100 });
+    expect(s.wallet.cents).toBe(10000 - pieceShopPrice(PIECE[COMMON]));
+    expect(s.closet.pieces).toEqual([expect.objectContaining({ id: COMMON, c: 1, at: T0 })]);
+    expect(apply(s, { t: 'piecebuy', id: COMMON, c: 1 }, ctx)).toEqual({ ok: false, err: 'owned' });
+    expect(apply(s, { t: 'piecebuy', id: COMMON, c: 0 }, ctx).ok).toBe(true);
+  });
+
+  it('refuses off sale, a bad colourway, short funds, the client and a closed Shop', () => {
+    const out = RARES.find((id) => !todayDrop(T0).ids.includes(id));
+    expect(apply(state(), { t: 'piecebuy', id: out }, ctx)).toEqual({ ok: false, err: 'bad_item' });
+    expect(apply(state(), { t: 'piecebuy', id: COMMON, c: 7 }, ctx)).toEqual({ ok: false, err: 'bad_item' });
+    expect(apply(state(100), { t: 'piecebuy', id: COMMON, c: 0 }, ctx)).toEqual({ ok: false, err: 'funds' });
+    expect(apply(state(), { t: 'piecebuy', id: COMMON, c: 0 }, { ...ctx, server: false })).toEqual({ ok: false, err: 'server_only' });
+    expect(apply(state(), { t: 'piecebuy', id: COMMON, c: 0 }, { ...ctx, shop: false })).toEqual({ ok: false, err: 'closed' });
+  });
+
+  it('is refused by the Worker while the Shop is off, and runs with SHOP_OPEN', async () => {
+    const c = client();
+    c.id = (await c.call('POST', '/api/session')).data.account.id;
+    await established(c.id);
+    const res = await c.call('POST', '/api/econ', { body: { cid: 'shopcid1', acts: [{ n: 1, t: 'piecebuy', id: COMMON, c: 0 }] } });
+    expect(res.data.results[0]).toMatchObject({ ok: false, err: 'closed' });
+    const open = client('https://ubcsim.test', { SHOP_OPEN: '1' });
+    open.id = (await open.call('POST', '/api/session')).data.account.id;
+    const r = await open.call('POST', '/api/econ', { body: { cid: 'shopcid2', acts: [{ n: 1, t: 'piecebuy', id: COMMON, c: 0 }] } });
+    expect(r.data.results[0]).toMatchObject({ ok: false, err: 'funds' });
+  });
+});

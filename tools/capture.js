@@ -1377,6 +1377,36 @@ const UI = {
     await frames(4);
   },
   /**
+   * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
+   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
+   * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
+   */
+  async shop(arg = 'today') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
+    const stock = CATALOG.filter((p) => p.box === 'campus' && p.src === 'held');
+    for (const p of [...stock, ...CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band >= 2 && p.band <= 3).slice(0, 8)]) p.src = 'shop';
+    const hero = PIECE['campus.pompom-beanie'];
+    const s = fresh();
+    if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
+    const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(shopApp({ toast: noop, sound: null, now: () => Date.UTC(2026, 11, 12, 18) }));
+    phone.openApp('shop');
+    if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
+    if (['item', 'owned', 'short'].includes(arg)) {
+      document.querySelector('[data-open="' + hero.id + '"]').click();
+      document.querySelector('[data-way="1"]').click();
+    }
+    await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
+  /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack
    * of a shiny Excellent Tyee and a Matsutake. Market closed (store stock only): list, lamps (the Lamps filter), f-<group> (any filter, such as f-bed), duvet (the Cherry Blossom duvet's page), item (the Chesterfield sofa's page), cars (the Cars filter), car (the Sports coupe's page, its second paint picked), carkeys (the coupe bought, keys waiting) or norent (no residence: buttons
    * off). Market open, against a stand-in net/market.js: mixed (Buy with three players' listings), listing (a listed

@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, SHOP_BAND, pieceShopPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
 import { DRIVE, PAINTS } from '../src/world/vehicledata.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS } from '../src/player/cosmeticdata.js';
@@ -63,6 +63,8 @@ for (const b of BOXES) {
   const p = b.pity;
   if (p && !(Number.isInteger(p.epic) && p.epic > 1 && Number.isInteger(p.soft) && Number.isInteger(p.hard) && p.soft > 0 && p.soft < p.hard && b.rates[5] > 0)) bad.push('box ' + b.id + ' has a bad pity rule');
 }
+if (SHOP_BAND.length !== BANDS.length || SHOP_BAND.some((d, i) => !(d > PIECE_BAND[i]))) bad.push('SHOP_BAND must cover every band and stay above PIECE_BAND');
+for (const p of CATALOG) if ((p.src === 'shop' || p.src === 'vault') && !(pieceShopPrice(p) > Math.max(...(p.chroma ? p.chroma.map((_, i) => i) : [undefined]).map((c) => piecePrice(p, c))))) bad.push(p.id + ' sells in the Shop for no more than a shopkeeper pays');
 for (const p of CATALOG) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, c) > 0)) bad.push(p.id + ' has no worth');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
