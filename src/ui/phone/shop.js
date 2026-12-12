@@ -69,8 +69,8 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   const wishBtn = () => (wish.size ? '<button type="button" class="ph-shop-wishes" data-act="wishes">' + icon('heart', 'xs') + 'Wishlist · ' + wish.size + '</button>' : '');
 
   const today = () => {
-    const d = todayDrop(now());
-    return '<div class="ph-shop-head"><p class="ph-shop-when">New drop ' + timeLeft(d.ends - now()) + '</p>' + wishBtn() + '</div>' + grid(d.ids.map((id) => PIECE[id]), 'Nothing on today\'s shelf');
+    const d = todayDrop(now()), next = new Set(todayDrop(d.ends).ids), same = d.ids.length === next.size && d.ids.every((id) => next.has(id));
+    return '<div class="ph-shop-head">' + (same ? '<span></span>' : '<p class="ph-shop-when">New drop ' + timeLeft(d.ends - now()) + '</p>') + wishBtn() + '</div>' + grid(d.ids.map((id) => PIECE[id]), 'Nothing on today\'s shelf');
   };
   const cat = () => {
     const all = catalogue(), slots = ['all', ...SLOTS, 'outfit'].filter((s) => s === 'all' || all.some((p) => p.slot === s));
