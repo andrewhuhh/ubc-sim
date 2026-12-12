@@ -21,6 +21,12 @@ const DAY = new THREE.Color('#8e979c'), NIGHT = new THREE.Color('#ffe2b4');
 const TALL = 3.0, SHORT = 2.6;
 /** The lobby behind the leaves: how deep (m), how far it reaches past either jamb, and its ceiling over the door head. */
 const DEEP = 5, WIDE = 2.2, CEIL = 0.9;
+/**
+ * How far behind the door's plane (m) the lobby's floor, ceiling and side walls start past the door's own hole, so their
+ * edges stay behind a facade that stands a little in front of or behind the door (the Nest's north door: 3-5 cm); the
+ * strip of floor in the hole itself runs up to the door.
+ */
+const INSET = 0.25;
 /** The frame's depth (m), from FRONT behind the door's plane to in front of the facade's glass and mullions. */
 const FRAME = 0.42, FRONT = -0.1;
 /** How far either side of a door's plane its hole in the shell reaches (interiors.js HOLE): past the facade's fins. */
@@ -119,14 +125,15 @@ export function hubFronts(mats) {
     for (const d of hub.doors) {
       const H = heightOf(d), y = hub.y, ry = Math.atan2(d.nx, d.nz), leaves = d.w > 3 ? 4 : 2, fz = FRONT + FRAME / 2;
       const at = (u) => [d.x + Math.cos(ry) * u, d.z - Math.sin(ry) * u];
-      const W = d.w + WIDE * 2, R = H + CEIL, mid = -DEEP / 2 - 0.05;
-      pane(light, [C.floor, C.back], 'up', W, DEEP, d.x, y, d.z, ry, mid);
-      pane(light, [C.ceil, C.wall], 'down', W, DEEP, d.x, y + R, d.z, ry, mid);
+      const W = d.w + WIDE * 2, R = H + CEIL, LONG = DEEP - INSET + 0.05, mid = -INSET - LONG / 2;
+      pane(light, [C.floor, C.back], 'up', W, LONG, d.x, y, d.z, ry, mid);
+      pane(light, C.floor, 'up', d.w + 0.2, INSET - 0.05, d.x, y, d.z, ry, -(INSET + 0.05) / 2);
+      pane(light, [C.ceil, C.wall], 'down', W, LONG, d.x, y + R, d.z, ry, mid);
       pane(light, C.back, 'out', W, R, d.x, y + R / 2, d.z, ry, -DEEP - 0.05);
       for (const s of [-1, 1]) {
         const [sx, sz] = at(s * W / 2), [lx, lz] = at(s * d.w * 0.22);
-        pane(light, [C.wall, C.back], s < 0 ? '+x' : '-x', DEEP, R, sx, y + R / 2, sz, ry, mid);
-        pane(light, C.strip, 'down', 0.16, DEEP - 0.8, lx, y + R - 0.02, lz, ry, mid - 0.2);
+        pane(light, [C.wall, C.back], s < 0 ? '+x' : '-x', LONG, R, sx, y + R / 2, sz, ry, mid);
+        pane(light, C.strip, 'down', 0.16, LONG - 0.8, lx, y + R - 0.02, lz, ry, mid - 0.2);
       }
       const [cx, cz] = at(-d.w * 0.3), [kx, kz] = at(d.w * 0.2), [wx, wz] = at(-d.w * 0.02), kw = Math.min(2.4, d.w * 0.55);
       piece(light, [C.column, C.wall], 0.45, R, 0.45, cx, y + R / 2, cz, ry, -1.6);
