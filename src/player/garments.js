@@ -91,7 +91,7 @@ function chromaColour(p, c, hex) {
  * its parts list and brings its extras; other slots take their own piece. Unknown or misplaced entries are skipped.
  */
 export function resolveFit(fit) {
-  const out = { extra: [], outfit: null };
+  const out = { extra: [], outfit: null, covers: [] };
   if (!fit || typeof fit !== 'object') return out;
   const entry = (e) => (Array.isArray(e) ? [PIECE[e[0]], Number.isInteger(e[1]) ? e[1] : null, num(e[2], 0, 1, 0), Math.round(num(e[3], 0, 999, 0))] : [null]);
   const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
@@ -109,8 +109,11 @@ export function resolveFit(fit) {
   for (const slot of SLOTS) {
     if (out[slot]) continue;
     const [p, c, w, s] = entry(fit[slot]), way = p?.ways?.[c];
-    if (p?.slot === slot) out[slot] = style(slot, p.base, p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
+    if (p?.slot !== slot) continue;
+    out[slot] = style(slot, p.base, p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
+    for (const f of p.fills || []) if (SLOTS.includes(f) && !out.covers.includes(f)) out.covers.push(f);
   }
+  for (const f of out.covers) delete out[f];
   return out;
 }
 

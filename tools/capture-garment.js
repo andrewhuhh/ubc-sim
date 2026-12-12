@@ -19,7 +19,7 @@ export async function garmentShot(spec, SIZE, stage) {
     const [, id, way, head] = s.match(/^([^~@]+)(?:~(\d+))?(@head)?$/);
     if (id.startsWith('dev:')) {
       const [slot, base, c1 = '8d939c', c2 = '22304a', gfx = null, pattern = 'solid'] = id.slice(4).split('.');
-      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2] };
+      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2], ...(base === 'slipdress' ? { fills: ['bottom'] } : {}) };
     }
     const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
