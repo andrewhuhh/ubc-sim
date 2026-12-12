@@ -71,7 +71,7 @@ describe('contributor badge', () => {
     expect(logs.join('\n').toLowerCase()).not.toContain('contrib.tester');
   });
 
-  it('grants nothing: no role, no staff route, no hub grant', async () => {
+  it('grants nothing: no role, no staff route, and hubs only as any player gets them', async () => {
     const t = await account('Only Contrib'), mod = await account('Hub Mod', 'mod');
     expect((await byKey({ code: t.code, on: true })).status).toBe(200);
     const acct = await loadAccount(env, t.id);
