@@ -99,7 +99,7 @@ export function resolveFit(fit) {
   const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
   if (lp?.slot === 'outfit') {
     out.outfit = lp;
-    const prism = lp.chroma && lc === lp.chroma.length - 1 ? 'prism' : null;
+    const prism = lp.chroma && lc === lp.chroma.length - 1 && lp.chroma[lc][0] === 'Prismatic' ? 'prism' : null;
     for (const [slot, part] of Object.entries(lp.parts)) {
       if (slot === 'extra' || !SLOTS.includes(slot)) continue;
       const [base, pattern, c1, c2, trim] = part;

@@ -3,7 +3,8 @@
 // catalog yet as dev:<slot>.<base>[.<c1>.<c2>[.<gfx>[.<pattern>]]], colours as six hex digits): front, three-quarter,
 // side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
 // A head piece is framed on the head, shoes on the feet, an outfit on the whole body; @head or @body after an id frames
-// the head or the whole body instead, night: before the rows draws them under the night rig on a dark ground (glow), and !<piece id>[~<colourway>] after a row wears another piece with it.
+// the head or the whole body instead, night: before the rows draws them under the night rig on a dark ground (glow),
+// *sit after a row seats the avatar against a plain seat back (what a tail or wings pass through), and !<piece id>[~<colourway>] after a row wears another piece with it.
 // stats: triangles and buffer KB each piece adds over the same avatar without it.
 import * as THREE from 'three';
 import { Avatar } from '../src/player/avatar.js';
@@ -75,6 +76,8 @@ export async function garmentShot(spec, SIZE, stage) {
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, row.mode || 'idle', 0, row.mode || b ? {} : { stance: 'hero' });
       scene.add(av.root);
+      const seat = row.mode === 'sit' ? new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.05).translate(0, 0.72, -0.19), new THREE.MeshLambertMaterial({ color: '#8a8f96' })) : null;
+      if (seat) scene.add(seat);
       av.root.updateMatrixWorld(true);
       const feet = p.slot === 'shoes', y = row.head ? 1.76 : whole ? 1.05 : feet ? 0.16 : p.slot === 'bottom' ? 0.6 : 1.25, d = row.head ? 2.5 : whole ? 5.4 : feet ? 1.7 : 3.6;
       for (const [v, yaw] of VIEWS.entries()) {
@@ -85,6 +88,7 @@ export async function garmentShot(spec, SIZE, stage) {
         g.drawImage(tile, (b * VIEWS.length + v) * w, r * (h + label));
       }
       scene.remove(av.root);
+      if (seat) scene.remove(seat);
     }
     const st = stats[row.id];
     g.fillStyle = (night ? '#f4efe2' : '#1c1c1e');
