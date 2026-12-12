@@ -24,7 +24,10 @@ export const BASES = {
 };
 
 /** Patterns the wear shader draws (index = its id there), with the word they add to a name. */
-export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'], knit: [10, 'Knit'], fleece: [11, 'Fleece'], sheen: [12, 'Satin'] };
+export const PATTERNS = { solid: [0, ''], stripe: [1, 'Striped'], pinstripe: [2, 'Pinstripe'], gingham: [3, 'Gingham'], plaid: [4, 'Plaid'], block: [5, 'Colourblock'], camo: [6, 'Camo'], dots: [7, 'Polka'], tiedye: [8, 'Tie-dye'], ringer: [9, 'Ringer'], knit: [10, 'Knit'], fleece: [11, 'Fleece'], sheen: [12, 'Satin'],
+  leopard: [13, 'Leopard'], checker: [14, 'Checkerboard'], houndstooth: [15, 'Houndstooth'], argyle: [16, 'Argyle'], cable: [17, 'Cable-knit'], ditsy: [18, 'Ditsy'], daisy: [19, 'Daisy'],
+  tartan: [20, 'Tartan'], denim: [21, 'Denim'], quilt: [22, 'Quilted'], patent: [23, 'Patent'], croc: [24, 'Croc'], metal: [25, 'Metal'], ripstop: [26, 'Ripstop'],
+};
 
 /** Trims: small geometry details on rares and up, with the word they add. Exotic effects (fx) are drawn by the shader. */
 export const TRIMS = { piping: 'Piped', patch: 'Patched', hem: 'Contrast', logo: 'Crest', reflect: 'Reflective' };
