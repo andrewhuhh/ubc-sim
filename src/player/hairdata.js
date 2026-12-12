@@ -69,6 +69,10 @@ export const HEADWEAR = {
   'extra:hardhat': { cut: 0.045, r: 0.158 },
   'extra:spores': { open: true },
   'extra:mortarboard': { cut: 0.05, r: 0.14 },
+  'extra:raccoonhood': { cut: 0.045, r: 0.158 },
+  'extra:bunnyhood': { cut: 0.045, r: 0.158 },
+  'extra:dinohood': { cut: 0.045, r: 0.158 },
+  'extra:orbithelmet': { cut: -0.08, r: 0.17 },
   'hat:cap': { cut: 0.03, r: 0.143 },
   'hat:toque': { cut: 0.012, r: 0.148 },
 };
