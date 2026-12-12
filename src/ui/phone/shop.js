@@ -50,7 +50,7 @@ const frameBeside = (device) => {
  * backpack from anywhere (`boxbuy` with shop 'phone'), to open in Parcels.
  */
 export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, selfie = () => {}, now = Date.now }) {
-  let el = null, phone = null, tab = 'today', slot = 'all', wished = false, open = null, way = 0, busy = false, trying = null, tier = 'style';
+  let el = null, phone = null, tab = 'today', slot = 'all', wished = false, open = null, way = 0, busy = false, trying = null, tier = 'style', warming = false;
   const trail = [];
   const thumbs = new Thumbs({ size: 144 }), big = new Thumbs({ size: 288, cap: 24 });
   const boxSheets = sheets(ITEMS.index);
@@ -168,6 +168,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     if (row) strip(row);
     for (const cv of el.querySelectorAll('canvas[data-id]')) {
       const q = PIECE[cv.dataset.id], c = cv.dataset.c ? +cv.dataset.c : q.chroma ? 0 : cOf(q, 0);
+      if (warming) thumbs.prime(q.id + '|' + (c ?? ''), shot(q, c));
       thumbs.want(cv, q.id + '|' + (c ?? ''), shot(q, c));
     }
     for (const cv of el.querySelectorAll('canvas[data-box]')) {
@@ -261,6 +262,20 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           go(b.dataset.open);
         }
       });
+    },
+    /** Draws Today's and the Catalogue's thumbnails now, behind the loader, so the first visit compiles and draws none of them. */
+    warm() {
+      if (!el) return;
+      warming = true;
+      try {
+        for (const t of ['today', 'catalogue']) {
+          tab = t;
+          render();
+        }
+      } finally {
+        warming = false;
+        tab = 'today';
+      }
     },
     onOpen(topic) {
       if (topic === 'boxes') tab = 'boxes';
