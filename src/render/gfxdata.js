@@ -43,7 +43,7 @@ export const GFX_MIN_TEXT = 4;
 /**
  * Graphics by key: the cell it is painted in, where it goes on a garment (`on`: an anchor in player/garments.js) and
  * its size there in metres [w, h]. ops paint the cell in a 128 px square: text(string, top, pixel size, { arch, down }),
- * rect(x, y, w, h), cut(x, y, w, h) (clears), ring(r0, r1) round the centre. An arched line sets its outer letters
+ * rect(x, y, w, h), cut(x, y, w, h) (clears), ring(r0, r1) round the centre, ['disc', x, y, r]. An arched line sets its outer letters
  * `arch` pixels lower; `down` stacks the letters, each `wide` pixels per font pixel across (for a tall, narrow quad).
  */
 export const GFX = {
@@ -62,6 +62,7 @@ export const GFX = {
   'koerner-line': { cell: 11, on: 'tote', size: [0.2, 0.2], ops: [rect(6, 104, 116, 10), rect(14, 62, 100, 42), rect(28, 44, 72, 18), rect(44, 26, 40, 18), cut(24, 72, 10, 32), cut(42, 72, 10, 32), cut(60, 72, 10, 32), cut(78, 72, 10, 32), cut(96, 72, 8, 32)] },
   'campus-patch': { cell: 12, on: 'pack', size: [0.11, 0.11], ops: [ring(50, 58), text('UBC', 50, 5)] },
   'side-tape': { cell: 13, on: 'sleeves', size: [0.05, 0.5], ops: [rect(28, 0, 20, 128), rect(80, 0, 20, 128)] },
+  sunset: { cell: 15, on: 'chest', size: [0.26, 0.26], ops: [['disc', 64, 70, 40], cut(0, 70, 128, 58), cut(0, 46, 128, 5), cut(0, 58, 128, 5), rect(14, 76, 100, 7), rect(26, 90, 76, 7), rect(40, 104, 48, 7)] },
   'rowing-sleeve': { cell: 14, on: 'sleeve', size: [0.09, 0.09], ops: [text('ROW', 28, 5), rect(20, 76, 88, 5), rect(20, 90, 88, 5)] },
 };
 
@@ -76,6 +77,7 @@ export function gfxPixels() {
     for (const [kind, a, b, c, d] of g.ops) {
       if (kind === 'rect') fill(a, b, c, d);
       else if (kind === 'cut') fill(a, b, c, d, 0);
+      else if (kind === 'disc') { for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) if (Math.hypot(x - a, y - b) <= c) dot(x, y); }
       else if (kind === 'ring') { for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) { const r = Math.hypot(x - 63.5, y - 63.5); if (r >= a && r <= b) dot(x, y); } }
       else {
         const n = a.length, adv = c * 6, o = d || {}, kx = o.wide || c, w = o.down ? kx * 5 : n * adv - c;

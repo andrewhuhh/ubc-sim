@@ -1,5 +1,6 @@
 // Collection garments on an avatar (player/collectiondata.js, player/merchgarments.js): garment=<piece id>[~<colourway>],...
-// A row per piece (a catalog id such as campus.varsity, or a cast costume such as cast.bird): front, three-quarter,
+// A row per piece (a catalog id such as campus.varsity, a cast costume such as cast.bird, or a draft base not in the
+// catalog yet as dev:<slot>.<base>[.<c1>.<c2>[.<gfx>[.<pattern>]]], colours as six hex digits): front, three-quarter,
 // side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
 // A head piece is framed on the head, an outfit on the whole body; @head after an id frames the head instead.
 // stats: triangles and buffer KB each piece adds over the same avatar without it.
@@ -15,7 +16,12 @@ const tris = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduc
 
 export async function garmentShot(spec, SIZE, stage) {
   const rows = String(spec).split(',').map((s) => {
-    const [, id, way, head] = s.match(/^([^~@]+)(?:~(\d+))?(@head)?$/), p = PIECE[id] || CAST[id];
+    const [, id, way, head] = s.match(/^([^~@]+)(?:~(\d+))?(@head)?$/);
+    if (id.startsWith('dev:')) {
+      const [slot, base, c1 = '8d939c', c2 = '22304a', gfx = null, pattern = 'solid'] = id.slice(4).split('.');
+      PIECE[id] = { id, slot, base, pattern, gfx, name: base, c: ['#' + c1, '#' + c2] };
+    }
+    const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
     return { id, p, c: way == null ? null : +way, head: !!head || p.slot === 'head' };
   });

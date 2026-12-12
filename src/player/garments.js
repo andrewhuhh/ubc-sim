@@ -9,6 +9,7 @@
 // - main.js tryOn(entry) / endTryOn(keep) wear a resolved fit entry on the local avatar for a while.
 import * as THREE from 'three';
 import { PIECE, PATTERNS, SLOTS, CAST } from './cosmeticdata.js';
+import { FASHION_TOPS, FASHION_BOTTOMS } from './fashiongarments.js';
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
 import { GFX } from '../render/gfxdata.js';
@@ -570,7 +571,8 @@ const EXTRAS = {
   },
 };
 
-Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS);
+Object.assign(TOPS, MERCH_TOPS, HOMECOMING_TOPS, FASHION_TOPS);
+Object.assign(BOTTOMS, FASHION_BOTTOMS);
 Object.assign(HEADS, MERCH_HEADS);
 Object.assign(ACCS, HOMECOMING_ACCS);
 Object.assign(EXTRAS, MERCH_EXTRAS, HOMECOMING_EXTRAS);
@@ -578,7 +580,7 @@ const BUILDS = { top: TOPS, bottom: BOTTOMS, head: HEADS, eyes: EYES, bag: BAGS,
 
 /**
  * A piece's graphic (render/gfxdata.js GFX) as a quad just off the cloth that draws only the mask's ink, in the piece's
- * second colour: across the chest (folded down the middle, where the torso has its ridge), on the cap's front, down the left
+ * second colour: across the chest (folded down the middle, where the torso has its ridge; a wider cut says how much wider with k.grow and how deep with k.deep), on the cap's front, down the left
  * thigh, on a tote's or a backpack's face, or on the sleeves.
  */
 function decal(k) {
@@ -588,7 +590,7 @@ function decal(k) {
   const put = (geo, bone) => list.push([geo, av.bones.indexOf(bone), st.c1, o]);
   const quad = (x, y, z, ry = 0, rx = 0) => new THREE.PlaneGeometry(w, h).rotateX(rx).rotateY(ry).translate(x, y, z);
   if (g.on === 'chest') {
-    const r = D.chest * 0.62 + (D.waist + 0.012) * 0.38, z0 = r * 0.66 + 0.005, slope = (0.66 * r * (1 - Math.SQRT1_2)) / (r * Math.SQRT1_2), geo = new THREE.PlaneGeometry(w, h, 2, 1), p = geo.attributes.position;
+    const r = D.chest * 0.62 + (D.waist + 0.012) * 0.38 + (k.grow || 0), z0 = r * (k.deep || 0.66) + 0.005, slope = (0.66 * r * (1 - Math.SQRT1_2)) / (r * Math.SQRT1_2), geo = new THREE.PlaneGeometry(w, h, 2, 1), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) + (st.base === 'hoodie' ? 1.27 : 1.31), z0 - Math.abs(p.getX(i)) * slope);
     geo.computeVertexNormals();
     put(geo, B.chest);
