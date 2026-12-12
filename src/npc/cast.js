@@ -139,7 +139,7 @@ export class Cast {
       this.q.setFromAxisAngle(this.up, n.heading);
       if (n.act === 'lie') this.q.multiply(FLAT);
       this.m4.compose(this.p, this.q, this.s.setScalar(n.scale));
-      this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint, null, n.indoor ?? this.indoor);
+      if (!n.bodyless) this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint, null, n.indoor ?? this.indoor);
     }
     this.bodies.end();
   }

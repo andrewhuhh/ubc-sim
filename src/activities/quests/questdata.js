@@ -1,6 +1,6 @@
 // Quests (server/quests.js): a quest is data, a giver and an ordered list of steps the server alone settles. Pure, so
 // the Worker, tools and the game read the same file. Places come from Mapper's stand points (spots.js); nothing else
-// places a quest giver. The giver's name, look and lines are data, so renaming or swapping one is a data change.
+// places a quest giver. The giver's name, look (an avatar look: player/collectiondata.js cast outfits) and lines are data, so renaming or swapping one is a data change.
 //
 // Step kinds: 'talk' passes when the player talks to the giver and the region places them within the spot's r;
 // 'fact' when the server-raised fact (server/quests.js factOf) has risen by n since the step began; 'reach' when the
@@ -16,7 +16,7 @@ export const QUESTS = [
   {
     id: 'homecoming',
     name: 'Thunderbird Homecoming',
-    giver: { name: 'Thunderbird', shirt: '#0055b7', pants: '#002145', home: 'nest-door' },
+    giver: { name: 'Thunderbird', look: { hair: 'none', fit: { outfit: ['cast.bird', null, 0, 0], acc: ['homecoming.scarf', null, 0, 0] } }, home: 'nest-door' },
     steps: [
       { id: 'meet', kind: 'talk', at: 'nest-door', name: 'Meet the Thunderbird', say: 'Homecoming is tonight and nothing is ready. Got a minute?' },
       { id: 'fish', kind: 'fact', fact: 'fish', n: 1, name: 'Catch a fish for the grill', say: 'First, the grill. Bring back any fish.' },
@@ -27,7 +27,7 @@ export const QUESTS = [
       { id: 'crew', kind: 'crew', at: 'nest-in', name: 'Bring someone to the Nest', say: 'Last thing: a party needs people. Bring someone in, or send your invite link.' },
     ],
     done: 'Best Homecoming yet. Thank you.',
-    reward: { award: { k: 'award', id: 'badge', ev: 'homecoming', t: 'Thunderbird Homecoming' } },
+    reward: { award: { k: 'award', id: 'badge', ev: 'homecoming', t: 'Thunderbird Homecoming' }, piece: { key: 'homecoming-2026:scarf', id: 'homecoming.scarf' } },
   },
 ];
 

@@ -1,7 +1,7 @@
 // The Thunderbird Homecoming giver (activities/quests/quests.js): quest=<meet|next>[&touch=1].
 // The real Quests with a stand-in quest state on a stand-in floor at the nest-door spot: meet, the giver with its name
-// tag, the E prompt and the first step's line; next, the line said after the first step passes and the toast naming the
-// next step. Materials are warmed first, and the shot
+// tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
+// says it). Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
@@ -68,9 +68,9 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   me.root.rotation.set(0, face + Math.PI, 0);
   const side = new THREE.Vector3(Math.cos(face), 0, -Math.sin(face));
   const mid = new THREE.Vector3(spot.x, 0, spot.z).lerp(player.pos, 0.5);
-  cam.position.copy(mid).addScaledVector(side, -2.6).add(new THREE.Vector3(Math.sin(face) * 2.2, 1.7, Math.cos(face) * 2.2));
+  cam.position.copy(mid).addScaledVector(side, -3.4).add(new THREE.Vector3(Math.sin(face) * 3, 1.7, Math.cos(face) * 3));
   if (w < h) cam.position.lerp(mid, -0.9).setY(2.2);
-  cam.lookAt(mid.x, 1.05, mid.z);
+  cam.lookAt(mid.x, 1.35, mid.z);
   cam.updateMatrixWorld(true);
 
   const tick = (n) => {
