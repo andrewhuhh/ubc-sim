@@ -3242,11 +3242,13 @@ function spotMarker(spot, x, y, z, dx, dz) {
  * the stand-ins on flat ground at the door level instead, holed at the doors as the game holes it while the hub is
  * shut, with the glass's faux interior on; &hubs=0 shows the landmark as it stands with hubs off (no stand-ins); &mark=<spot>
  * stands a quest spot's placeholder (spotMarker) on the ground there (&empty=1: not).
+ * &rise=<m> lowers the ground that many metres under the door level and stands the stand-ins' steps down to it
+ * (hubfront.js frontSteps): 0.33, 1.26 and 0.39 at the Nest's doors 0, 1 and 2 on the real terrain.
  */
 async function hubFront(spec) {
   const [key, door = '0'] = spec.split('@');
   const [{ HUBS }, front] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
-  const { frontMaterials, frontTint, hubFronts } = front;
+  const { frontMaterials, frontTint, hubFronts, frontSteps } = front;
   const hub = HUBS[key], d = hub?.doors[+door];
   if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
   const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
@@ -3265,11 +3267,12 @@ async function hubFront(spec) {
     scene.add(wall);
   }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9a978f', roughness: 1 }));
-  ground.position.set(d.x, hub.y - 0.01, d.z);
+  const rise = Number(q.get('rise')) || 0;
+  ground.position.set(d.x, hub.y - rise - 0.01, d.z);
   const mats = frontMaterials();
   frontTint(mats, night ? 1 : 0);
   scene.add(ground);
-  if (on) scene.add(hubFronts(mats));
+  if (on) scene.add(hubFronts(mats, rise ? frontSteps(() => hub.y - rise) : []));
   if (q.has('mark')) {
     const { SPOTS } = await import('../src/activities/quests/spots.js'), sp = SPOTS[q.get('mark')];
     if (!sp || sp.realm) throw new Error('hubfront: &mark=<an outside spot of activities/quests/spots.js>');
