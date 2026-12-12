@@ -356,7 +356,8 @@ function remove(bag, us) {
  * { t: 'mktbuy', car, paint, at? } buys one into garage.cars as { id, paint, got, keys: 0, spot }, at most one of a kind (`owned`),
  * `spot` the parkade (world/parkingdata.js PARKADES) nearest `fix` on the server, else `at` ([x, z]); { t: 'carkeys', id }
  * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack (shop 'phone', the Shop app, only
+ * while the Shop is open); { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`. { t: 'piecebuy', id, c } buys a piece the Shop has on sale
  * (economy/shopdrop.js) at pieceShopPrice into the closet (server only, while the Shop is open), refusing one already
@@ -562,7 +563,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'boxbuy': {
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
-      if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
+      if (a.shop === 'phone' ? !shop : a.shop !== box.shop) return { ok: false, err: a.shop === 'phone' ? 'closed' : 'bad_shop' };
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const c = boxPrice(box, s.closet);
       if (c > w.cents) return { ok: false, err: 'funds' };
