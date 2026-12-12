@@ -1390,7 +1390,7 @@ const UI = {
    * The Shop app (ui/phone/shop.js) with the stock as shipped (the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
    * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
    * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
-   * page with its cap owned), y2k (the Y2K Errand outfit page), bottoms (the Catalogue, Bottom picked), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
+   * page with its cap owned), y2k (the Y2K Errand outfit page), bottoms (the Catalogue, Bottom picked), eyewear (the Catalogue, Eyewear picked), frames (the Square Frames' page), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
    * pity under way and the intro price) or boxbuy (the same, scrolled to its Buy and odds).
    */
   async shop(arg = 'today') {
@@ -1414,6 +1414,8 @@ const UI = {
     else if (['boxes', 'box', 'boxbuy'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
     else if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
     if (arg === 'bottoms') document.querySelector('[data-slot="bottom"]').click();
+    if (arg === 'eyewear' || arg === 'frames') document.querySelector('[data-slot="eyes"]').click();
+    if (arg === 'frames') document.querySelector('[data-open="eyewear.square-frames"]').click();
     if (arg === 'box' || arg === 'boxbuy') document.querySelector('[data-open="b:tidewater"]').click();
     if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
     if (['item', 'owned', 'short', 'tryon'].includes(arg)) {

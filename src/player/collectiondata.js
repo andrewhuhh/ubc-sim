@@ -133,7 +133,7 @@ const EYEWEAR = [
   // 43: novelty silhouette, Epic (contract §4: a silhouette used only at Epic and up).
   { id: 'eyewear.heart-shades', band: 3, slot: 'eyes', cut: 'f', name: 'Heart Shades', base: 'heartshades', pattern: 'solid',
     c: [PINK, ROSE], ways: [['Pink', PINK, ROSE], ['Red', S_RED, SMOKE], ['White', WHITE, BLUSH]] },
-].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'shop', retired: false, ...p }));
 
 /** Costumes and effect pieces (drop 4). A glowing piece lights its second colour, except where its builder says otherwise. */
 const C_RED = '#c8102e', ORANGE = '#ef7d22', YELLOW = '#f2d33a', PURPLE = '#7a4fc0', CYAN = '#3ad4e0', MINT = '#9fd9c0', ACID = '#a6d36a', C_GREY = '#8a8f96', DINO = '#5d9b4a', C_GREEN = '#3c8a4a', C_BLUE = '#2f6fd6', CARDINAL = '#b8242c', TEALBIRD = '#1f8a8a', CHAR = '#2b2b30';
