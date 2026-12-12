@@ -63,6 +63,17 @@ describe('line classes', () => {
     expect(logLine(sent[7])).toBe('**Flag · disguised a blocked name** Class Kid (' + a.code + ') · profanity · "f\\*\\*\\*\\*\\*\\*"');
   });
 
+  it('links report resolve and dismiss lines to the Reports tab, other staff lines to nothing', async () => {
+    const sent = hooked();
+    const a = await acct('Link Kid');
+    await auditAlert(hooks, { label: 'Some Mod' }, 'resolve', a.id, { reports: 2 });
+    await auditAlert(hooks, { label: 'Some Mod' }, 'dismiss', a.id, { reports: 1 });
+    await auditAlert(hooks, { label: 'Some Mod' }, 'kick', a.id, {});
+    expect(sent[0].embeds[0]).toMatchObject({ title: 'Open Reports', url: 'https://ubcsim.ca/?mod=reports' });
+    expect(sent[1].embeds[0].url).toBe('https://ubcsim.ca/?mod=reports');
+    expect(sent[2].embeds[0].url).toBeUndefined();
+  });
+
   it('links a print for review to its review page, with no token, and shows the art', async () => {
     const sent = hooked();
     const seller = await acct('Print Seller');
