@@ -47,7 +47,7 @@
 .ph-shop-price s { margin-right: var(--ui-s1); color: var(--ph-ink-2); font-weight: var(--ui-w-medium); }
 .ph-shop-feature { display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: var(--ui-r-lg); background: var(--ui-paper); box-shadow: none; text-align: left; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .ph-shop-feature canvas { border-radius: 0; }
-.ph-shop-feature > span { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: var(--ui-s0); padding: var(--ui-s7) var(--ui-inset) var(--ui-inset-sm); background: linear-gradient(transparent, var(--ui-scrim-3) 45%); color: var(--ui-text-strong); }
+.ph-shop-feature > span { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; gap: var(--ui-s0); padding: var(--ui-s5) var(--ui-inset) var(--ui-inset-sm); background: linear-gradient(transparent, var(--ui-scrim-3) 40%); color: var(--ui-text-strong); }
 .ph-shop-feature small { color: var(--ui-gold); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
 .ph-shop-feature b { font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-tight) var(--ui-font-display); }
 .ph-shop-feature em { font-size: var(--ui-t-md); font-style: normal; }
@@ -60,4 +60,4 @@
 .ph-shop-odds { display: flex; flex-wrap: wrap; gap: var(--ui-s1); }
 .ph-shop-odds span { display: inline-flex; align-items: center; gap: var(--ui-s1); min-height: var(--ui-hit); padding: 0 var(--ui-s2); border-radius: var(--ui-r-sm); background: var(--ph-card); color: var(--ph-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font); font-variant-numeric: tabular-nums; }
 .ph-shop-odds i { width: var(--ui-s2); height: var(--ui-s2); border-radius: 50%; background: var(--band); }
-.ph-shop-feature canvas { aspect-ratio: 4 / 3; object-fit: contain; }
+.ph-shop-feature canvas { height: calc(var(--ui-s7) * 3 + var(--ui-s6)); aspect-ratio: auto; object-fit: contain; }

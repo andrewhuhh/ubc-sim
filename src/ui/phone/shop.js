@@ -115,7 +115,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     const k = TIERS.find((x) => x.key === tier), box = BOX[t.id + k.id], cl = economy().closet, sum = box.rates.reduce((a, b) => a + b, 0);
     const hero = POOLS[t.id][5][0], top = box.rates[5] / sum, price = boxPrice(box, cl), left = introLeft(box, cl);
     const n = cl?.pity?.[box.tier] || { e: 0, l: 0 }, rule = box.pity, epic = rule && rule.epic - n.e;
-    const badges = rule ? '<span class="ph-shop-badges"><span class="ui-badge navy">' + (epic > 1 ? 'Epic within ' + epic : 'Epic next') + '</span><span class="ui-badge navy">Legendary ' + n.l + ' / ' + rule.hard + '</span></span>' : '';
+    const badges = rule ? '<span class="ph-shop-badges"><span class="ui-badge navy">' + (epic > 1 ? 'Epic within ' + epic : 'Epic next') + '</span><span class="ui-badge navy">Legendary within ' + (rule.hard - n.l) + '</span></span>' : '';
     const tiers = '<div class="ph-shop-ways" role="radiogroup">' + TIERS.map((x) => '<button type="button" role="radio" aria-checked="' + (x.key === tier) + '" data-tier="' + x.key + '"' + (x.key === tier ? ' class="on"' : '') + '>' + esc(x.name.trim()) + '</button>').join('') + '</div>';
     const odds = box.rates.map((r, b) => (r > 0 ? '<span style="--band:' + BANDS[b].color + '"><i></i>' + BANDS[b].name + ' ' + pct((r / sum) * 100) + '</span>' : '')).join('');
     const excl = [...POOLS[t.id][4], ...POOLS[t.id][5]];
