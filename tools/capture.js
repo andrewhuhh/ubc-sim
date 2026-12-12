@@ -3244,6 +3244,9 @@ function spotMarker(spot, x, y, z, dx, dz) {
  * stands a quest spot's placeholder (spotMarker) on the ground there (&empty=1: not).
  * &rise=<m> lowers the ground that many metres under the door level and stands the stand-ins' steps down to it
  * (hubfront.js frontSteps): 0.33, 1.26 and 0.39 at the Nest's doors 0, 1 and 2 on the real terrain.
+ * &friend=1 shoots the whole screen with a friend inside the hub as the world shows them (ui/friendmarks.js, its tag at
+ * the place FriendMarks.list gives, on the ground at the first door from NEST_GROUND); &ping=1 the same with a party
+ * ping from inside (ui/marks/marks.js).
  */
 async function hubFront(spec) {
   const [key, door = '0'] = spec.split('@');
@@ -3251,7 +3254,8 @@ async function hubFront(spec) {
   const { frontMaterials, frontTint, hubFronts, frontSteps } = front;
   const hub = HUBS[key], d = hub?.doors[+door];
   if (!d) throw new Error('hubfront: <' + Object.keys(HUBS).join('|') + '>@<door index>');
-  const night = q.get('view') === 'night', w = Math.round((SIZE * 16) / 9), h = SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
+  const marks = q.get('friend') === '1' || q.get('ping') === '1';
+  const night = q.get('view') === 'night', w = marks ? innerWidth : Math.round((SIZE * 16) / 9), h = marks ? innerHeight : SIZE, shell = q.get('shell') === '1', on = q.get('hubs') !== '0';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(night ? '#0e1726' : '#c9dbe8');
   const sun = new THREE.DirectionalLight(night ? '#9fb3d9' : '#fff4e0', night ? 0.35 : 2.2);
@@ -3288,7 +3292,37 @@ async function hubFront(spec) {
   renderer.render(scene, cam);
   stage.classList.add('model');
   stage.append(out);
-  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length };
+  const tag = marks ? await hubMarks(key, d, cam) : null;
+  return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...tag };
+}
+
+/** The ground (heightAt, data/terrain.bin) at the Nest's first door, which a friend's tag stood on before hubPin. */
+const NEST_GROUND = 86.467;
+
+/** A friend inside hub `key` (&friend=1) and their party ping from inside (&ping=1), drawn by the real FriendMarks and
+ *  Marks over the screen-sized shot from cam; returns where each label's foot sits over the door's floor (m). */
+async function hubMarks(key, d, cam) {
+  const [{ FriendMarks }, { Marks }, { HUBS }] = await Promise.all([import('../src/ui/friendmarks.js'), import('../src/ui/marks/marks.js'), import('../src/interiors/hubdata.js')]);
+  const labels = Object.assign(document.createElement('div'), { id: 'labels' }), hud = Object.assign(document.createElement('div'), { id: 'hud' });
+  document.body.append(labels, hud);
+  cam.updateMatrixWorld();
+  const player = { pos: cam.position }, out = {};
+  if (q.get('friend') === '1') {
+    const social = { online: new Map([['F1', { room: 'r', hub: key, x: d.x, z: d.z, name: 'Robin' }]]), friends: new Map([['F1', { name: 'Robin', look: { topColor: '#e07a5f' } }]]) };
+    const fm = new FriendMarks({ social, net: { status: 'on', room: 'r', peers: new Map() }, player, camera: cam, ground: () => NEST_GROUND, layer: labels, hud, state: () => 'play' });
+    fm.update(true);
+    const f = fm.list()[0];
+    out.friend = +(f.y + (f.lift ?? 2.2) - HUBS[key].y).toFixed(2);
+  }
+  if (q.get('ping') === '1') {
+    const on = new Map(), party = { me: 'me', id: 'p1', name: () => 'Robin', listen: (k, fn) => on.set(k, fn) };
+    const m = new Marks({ scene: new THREE.Scene(), camera: cam, player, ground: () => NEST_GROUND, party, zone: () => null, sound: {}, labels, hud, load: [] });
+    on.get('ping')('F1', [d.x, HUBS[key].y, d.z], 0, key);
+    m.updatePings();
+    const p = [...m.pings.values()][0];
+    out.ping = +(p.y + 0.4 - HUBS[key].y).toFixed(2);
+  }
+  return out;
 }
 
 /**
