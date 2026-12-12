@@ -604,30 +604,17 @@ describe('hub zones', () => {
     expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(g.id).hub)).toBeFalsy();
   });
 
-  it('gives hub zones to Mod and Dev alone, from the stored role, and the zone keeps the grant on its socket', async () => {
+  it('gives hub zones to every account while HUBS is on, from the server alone, and the zone keeps the grant on its socket', async () => {
     const r = room(), [mod, dev, helper, plain] = await Promise.all([player(r, SOUTH.x, SOUTH.z, ON, 'mod'), player(r, SOUTH.x + 1, SOUTH.z, ON, 'admin'), player(r, SOUTH.x, SOUTH.z + 1, ON, 'helper'), player(r, SOUTH.x + 1, SOUTH.z + 1, ON, null)]);
-    for (const p of [mod, dev]) expect(p.welcome).toEqual(['w', p.tid, 0, { hubs: 1 }]);
-    for (const p of [helper, plain]) expect(p.welcome).toEqual(['w', p.tid]);
+    for (const p of [mod, dev, helper, plain]) expect(p.welcome).toEqual(['w', p.tid, 0, { hubs: 1 }]);
     await enter(mod);
-    await enter(dev);
-    for (const p of [helper, plain]) {
-      p.send(['e', 'hub', [1, 'nest', 0]]);
-      await until(() => p.events('hubno').length);
-      expect(p.events('hubno')).toEqual([['off']]);
-      expect(p.events('hub')).toEqual([]);
-      expect(await p.conn((o) => [o.zone, o.cross, o.hubs])).toEqual([undefined, undefined, 0]);
-      p.pres1(['p', r, 5, 6, 0, 'nest']);
-    }
-    await sleep(50);
-    const hubOfAcct = (p) => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (pr) => pr.accts.get(p.id).hub);
-    expect(await hubOfAcct(helper)).toBeFalsy();
-    expect(await hubOfAcct(plain)).toBeFalsy();
+    await enter(plain);
+    expect(await plain.conn((o) => [o.zone.k, o.ws.deserializeAttachment().hubs])).toEqual(['nest', 1]);
     expect(await mod.conn((o) => [o.zone.k, o.ws.deserializeAttachment().hubs])).toEqual(['nest', 1]);
-    expect(await helper.conn((o) => o.ws.deserializeAttachment().hubs)).toBeUndefined();
   });
 
-  it('takes the grant from the account alone: a player claiming it in headers, hello or chat gains nothing, and a new role counts from the next socket', async () => {
-    const r = room(), liar = await player(r, SOUTH.x, SOUTH.z, ON, null, { 'X-Hub-Grant': '1', 'X-Hub-Cap': '1', 'X-Hubs': '1', 'X-Role': 'admin' });
+  it('takes the grant from the server switch alone: with HUBS off, a player claiming it in headers, hello or chat gains nothing', async () => {
+    const OFF = { ...env, HUBS: '' }, r = room(), liar = await player(r, SOUTH.x, SOUTH.z, OFF, null, { 'X-Hub-Grant': '1', 'X-Hub-Cap': '1', 'X-Hubs': '1', 'X-Role': 'admin' });
     expect(liar.welcome).toEqual(['w', liar.tid]);
     liar.send(['h', 'id-liar', liar.name, { top: 'tee' }, [0, SOUTH.x, NEST.y, SOUTH.z, 0, 0, 0, 0], 0, null, 1, { role: 'admin', hubs: 1 }]);
     liar.say('i am a mod');
@@ -637,13 +624,6 @@ describe('hub zones', () => {
     liar.pres1(['p', r, 5, 6, 0, 'nest']);
     await sleep(50);
     expect(await runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (p) => p.accts.get(liar.id).hub)).toBeFalsy();
-    await env.DB.prepare("UPDATE accounts SET role = 'mod' WHERE id = ?").bind(liar.id).run();
-    const head = { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + liar.c.jar.token } };
-    const ws = (await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + r, head), ON)).webSocket, got = [];
-    ws.accept();
-    ws.addEventListener('message', (m) => typeof m.data === 'string' && got.push(JSON.parse(m.data)));
-    expect((await until(() => got.find((m) => m[0] === 'w')))[3]).toEqual({ hubs: 1 });
-    ws.close();
   });
 
   it('shows a player who is not staff what they saw before of staff inside: gone from view and Nearby, "In the Nest" at the door on the room list and to friends', async () => {
@@ -702,10 +682,10 @@ describe('hub zones across a deploy', () => {
     const seen = [], e = { ...ON, REGION: wrap(env.REGION, seen), PRESENCE: wrap(env.PRESENCE, seen) }, r = room();
     const welcomes = [];
     for (const role of ['admin', 'mod', 'helper', null]) welcomes.push((await player(r, SOUTH.x, SOUTH.z, e, role)).welcome[3]);
-    expect(welcomes).toEqual([{ hubs: 1 }, { hubs: 1 }, undefined, undefined]);
+    expect(welcomes).toEqual([{ hubs: 1 }, { hubs: 1 }, { hubs: 1 }, { hubs: 1 }]);
     expect(seen).toHaveLength(8);
     expect(seen.filter(OLD_ON)).toEqual([]);
-    expect(seen.map((h) => h.get('X-Hub-Grant'))).toEqual(['1', '1', '1', '1', '0', '0', '0', '0']);
+    expect(seen.map((h) => h.get('X-Hub-Grant'))).toEqual(['1', '1', '1', '1', '1', '1', '1', '1']);
   });
 
   it('grants nothing on the headers a Worker from before the gate or from the first switch-on sent', async () => {

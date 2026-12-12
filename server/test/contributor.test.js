@@ -80,7 +80,8 @@ describe('contributor badge', () => {
     expect(staffRank(acct.role)).toBe(-1);
     for (const perm of new Set(Object.values(STAFF.can).flatMap(Object.keys))) expect(staffCan(acct.role, perm)).toBe(false);
     expect(STAFF.roles).not.toContain('contributor');
-    expect(hubsFor({ HUBS: '1' }, acct.role)).toBe(false);
+    expect(hubsFor({ HUBS: '1' }, acct.role)).toBe(true);
+    expect(hubsFor({ HUBS: '' }, acct.role)).toBe(false);
     expect(hubsFor({ HUBS: '1' }, (await loadAccount(env, mod.id)).role)).toBe(true);
 
     const staffRoutes = Object.keys(ROUTES).filter((r) => r.split(' ')[1].startsWith('/api/admin/'));
