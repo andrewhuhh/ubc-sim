@@ -2,7 +2,7 @@
 // A row per piece (a catalog id such as campus.varsity, a cast costume such as cast.bird, or a draft base not in the
 // catalog yet as dev:<slot>.<base>[.<c1>.<c2>[.<gfx>[.<pattern>]]], colours as six hex digits): front, three-quarter,
 // side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
-// A head piece is framed on the head, an outfit on the whole body; @head after an id frames the head instead.
+// A head piece is framed on the head, shoes on the feet, an outfit on the whole body; @head after an id frames the head instead.
 // stats: triangles and buffer KB each piece adds over the same avatar without it.
 import * as THREE from 'three';
 import { Avatar } from '../src/player/avatar.js';
@@ -45,7 +45,7 @@ export async function garmentShot(spec, SIZE, stage) {
       for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
       scene.add(av.root);
       av.root.updateMatrixWorld(true);
-      const y = row.head ? 1.76 : whole ? 1.05 : p.slot === 'bottom' || p.slot === 'shoes' ? 0.6 : 1.25, d = row.head ? 2.5 : whole ? 5.4 : 3.6;
+      const feet = p.slot === 'shoes', y = row.head ? 1.76 : whole ? 1.05 : feet ? 0.16 : p.slot === 'bottom' ? 0.6 : 1.25, d = row.head ? 2.5 : whole ? 5.4 : feet ? 1.7 : 3.6;
       for (const [v, yaw] of VIEWS.entries()) {
         cam.position.set(Math.sin(yaw) * d, y + 0.25, Math.cos(yaw) * d);
         cam.lookAt(0, y, 0);

@@ -179,21 +179,24 @@ Object.assign(FASHION_TOPS, {
     }
     for (let j = 0; j < 3; j++) add(box(0.014, 0.014, 0.01, 0.048, 1.16 - j * 0.07, wz + 0.03), B.spine, { col: '#d9cfb8' });
   },
-  /** Cropped puffer: a short quilted jacket that ends above the waist, with a high collar, over a white tee. */
+  /** Cropped puffer: a short quilted jacket that ends above the waist, in shallow baffles with a seam between each, with a high collar, over a white tee. */
   puffercrop: (k) => {
     const { D, B, add } = k;
     k.sleeve = { kind: 'long' };
     add(cyl(D.waist + 0.008, D.waist + 0.002, 0.25, 8, 0, 1.1, 0, 0.72), B.spine, { col: WHITE });
-    for (const [y, r] of [[1.44, D.chest * 1.0], [1.35, D.chest * 1.04], [1.26, D.chest * 1.0]]) add(new THREE.TorusGeometry(r - 0.02, 0.052, 4, 10).rotateX(Math.PI / 2).scale(1, 1, 0.68).translate(0, y, 0), B.chest);
-    add(cyl(D.chest - 0.03, D.chest - 0.03, 0.26, 8, 0, 1.35, 0, 0.66), B.chest);
+    add(cyl(D.chest + 0.026, D.chest + 0.02, 0.29, 8, 0, 1.35, 0, 0.7), B.chest);
+    for (const y of [1.29, 1.37, 1.45]) add(cyl(D.chest + 0.0275, D.chest + 0.0275, 0.008, 8, 0, y, 0, 0.7, true), B.chest, { col: 'dark' });
+    add(cyl(D.chest + 0.022, D.chest + 0.022, 0.02, 8, 0, 1.205, 0, 0.7, true), B.chest, { hem: true });
     add(cyl(0.09, 0.082, 0.085, 8, 0, 1.52, 0, 0.95, true), B.chest);
     for (let i = 0; i < 2; i++) {
       const ax = (i ? 1 : -1) * D.sh;
-      add(ball(0.082, 6, 4, ax, 1.42, 0), B.arms[i]);
-      for (const y of [1.34, 1.24]) add(ball(0.074, 6, 4, ax, y, 0), B.uppers[i]);
-      add(ball(0.066, 6, 4, ax, 1.14, 0), B.elbows[i]);
-      for (const y of [1.05, 0.96]) add(ball(0.066, 6, 4, ax, y, 0), B.elbows[i]);
-      add(cyl(0.048, 0.048, 0.03, 7, ax, 0.9, 0, 1, true), B.elbows[i], { hem: true });
+      add(ball(0.08, 7, 5, ax, 1.42, 0), B.arms[i]);
+      add(cyl(0.074, 0.07, 0.28, 7, ax, 1.28, 0), B.uppers[i]);
+      add(ball(0.07, 6, 4, ax, 1.14, 0), B.elbows[i]);
+      add(cyl(0.07, 0.062, 0.22, 7, ax, 1.03, 0), B.elbows[i]);
+      for (const y of [1.33, 1.23]) add(cyl(0.0745, 0.0745, 0.008, 7, ax, y, 0, 1, true), B.uppers[i], { col: 'dark' });
+      for (const y of [1.07, 0.98]) add(cyl(0.069, 0.069, 0.008, 7, ax, y, 0, 1, true), B.elbows[i], { col: 'dark' });
+      add(cyl(0.05, 0.05, 0.035, 7, ax, 0.905, 0, 1, true), B.elbows[i], { hem: true });
     }
   },
   /** Belted trench: a long coat to the knee with lapels, a tied belt in the second colour and a back vent. */
