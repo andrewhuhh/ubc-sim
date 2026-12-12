@@ -94,8 +94,10 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   /** Buy BOX_PACK of a box at once, priced box by box across the intro meter, or why not. */
   const packBtn = (box, cl) => {
     const bag = economy().backpack;
-    if (bag && bagCap(bag) - bag.items.length < BOX_PACK) return '<button type="button" class="ph-go" disabled>No room for ' + BOX_PACK + '</button>';
-    return buyBtn('boxpack', boxesPrice(box, cl, BOX_PACK), { have: false, label: 'Buy ' + BOX_PACK });
+    const price = boxesPrice(box, cl, BOX_PACK), off = (text) => '<button type="button" class="ph-shop-try ph-shop-pack" disabled>' + text + '</button>';
+    if (bag && bagCap(bag) - bag.items.length < BOX_PACK) return off('No room for ' + BOX_PACK);
+    if (price > wallet()) return off('Buy ' + BOX_PACK + ' · Need ' + money(price - wallet()));
+    return '<button type="button" class="ph-shop-try ph-shop-pack" data-act="boxpack"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>Buy ' + BOX_PACK + ' · ' + money(price) + '</button>';
   };
   const tryBtn = (key) => '<button type="button" class="ph-shop-try" data-act="try" aria-pressed="' + (trying === key) + '">' + (trying === key ? 'Take off' : 'Try on') + '</button>';
 
