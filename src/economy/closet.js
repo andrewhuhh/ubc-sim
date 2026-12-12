@@ -131,8 +131,8 @@ export const FIT_SLOTS = [...SLOTS, 'outfit'];
 /**
  * Rewrites a fit from the closet's own copies: an entry naming an instance (u) keeps it only while the closet holds
  * it; an entry from before ids takes the oldest copy of its item and variant. Each takes that copy's seed and id,
- * with wear 0. The server runs it on every profile write and region hello; the browser runs
- * it when its closet changes.
+ * with wear 0. A piece in a slot another worn piece fills (a bottom under a dress) is dropped. The server runs it on
+ * every profile write and region hello; the browser runs it when its closet changes.
  */
 export function fitFromCloset(fit, cl) {
   const out = {};
@@ -142,18 +142,26 @@ export function fitFromCloset(fit, cl) {
     const mine = cl?.pieces || [];
     const own = typeof e[4] === 'string'
       ? mine.find((x) => x.u === e[4] && x.id === p.id)
-      : grouped(mine).get(p.id + '|' + (p.chroma ? (Number.isInteger(e[1]) ? e[1] : 0) : ''))?.[0];
+      : grouped(mine).get(p.id + '|' + (p.chroma ? (Number.isInteger(e[1]) ? e[1] : 0) : p.ways?.length && Number.isInteger(e[1]) ? e[1] : ''))?.[0];
     if (own) out[slot] = [own.id, own.c ?? null, 0, own.s, own.u];
   }
+  for (const e of Object.values(out)) for (const s of PIECE[e[0]].fills || []) delete out[s];
   return out;
 }
 
-/** The fit with one more piece on: a legendary takes off the pieces in the slots it fills, and a piece takes off a legendary that fills its slot. */
+/** The body slots a piece covers: a legendary's parts, else its own slot and any it fills (a dress, fills: ['bottom']). */
+export const coversOf = (p) => (!p ? [] : p.slot === 'outfit' ? Object.keys(p.parts).filter((s) => s !== 'extra') : [p.slot, ...(p.fills || [])]);
+
+/**
+ * The fit with one more piece on: every worn piece that covers a slot the new one covers comes off. A legendary takes
+ * off the pieces in its slots, a piece takes off a legendary over its slot, a dress takes off the bottom and a bottom
+ * the dress. Taking the new piece off later leaves its slots empty, so the base look shows there again.
+ */
 export function wearPiece(fit, entry) {
   const p = PIECE[entry?.[0]], out = { ...fit };
   if (!p) return out;
-  if (p.slot === 'outfit') for (const s of Object.keys(p.parts)) delete out[s];
-  else if (PIECE[out.outfit?.[0]]?.parts[p.slot]) delete out.outfit;
+  const mine = coversOf(p);
+  for (const [slot, e] of Object.entries(out)) if (coversOf(PIECE[e?.[0]]).some((s) => mine.includes(s))) delete out[slot];
   out[p.slot] = entry;
   return out;
 }
