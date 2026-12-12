@@ -617,8 +617,8 @@ export class Inventory {
   }
 
   facts(g, label) {
-    return '<dl class="inv-facts"><div><dt>Have</dt><dd>' + g.n + '</dd></div><div><dt>' + label + '</dt><dd>' + money(g.each) + '</dd></div>'
-      + (g.n > 1 ? '<div><dt>All</dt><dd>' + money(g.total) + '</dd></div>' : '') + '</dl>';
+    return '<dl class="inv-facts"><div><dt>Have</dt><dd>' + g.n + '</dd></div>' + (label ? '<div><dt>' + label + '</dt><dd>' + money(g.each) + '</dd></div>' : '')
+      + (label && g.n > 1 ? '<div><dt>All</dt><dd>' + money(g.total) + '</dd></div>' : '') + '</dl>';
   }
 
   bagBody(g) {
@@ -658,14 +658,15 @@ export class Inventory {
   pieceBody(g) {
     const p = g.p, m = this.ctx.market?.(), spare = this.spares(g);
     const spares = '<div class="inv-acts">' + (m && spare.length ? '<button type="button" data-act="spares">Sell spares · ' + money(spare.reduce((s, x) => s + piecePrice(p, x.c), 0)) + '</button>' : '') + this.lockButton(g) + '</div>';
-    return '<p class="inv-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + (SLOT_NAME[p.slot] || p.slot) + '</p>'
-      + this.statsOf(g) + this.facts(g, 'Value') + spares + '<div class="inv-copies"></div>';
+    return '<p class="inv-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + (SLOT_NAME[p.slot] || p.slot) + (pieceBound(p) ? ' · Quest reward · Can\'t be sold' : '') + '</p>'
+      + this.statsOf(g) + this.facts(g, pieceBound(p) ? null : 'Value') + spares + '<div class="inv-copies"></div>';
   }
 
   /** What the piece's set or outfit adds, lit when it is active. */
   statsOf(g) {
     const p = g.p, fit = this.ctx.fit?.() || {};
     const gear = gearOf(fit), mine = gear.sets.find((s) => s.theme === p.box), S = SETS[p.box];
+    if (!S) return '';
     const on = (yes, text) => '<span' + (yes ? ' class="on"' : '') + '>' + esc(text) + '</span>';
     let set = '';
     if (p.slot === 'outfit') set = '<b>Outfit</b>' + on(mine?.sig, S.sig.text) + (g.worn && gear.off ? '<span class="off">Off with other pieces</span>' : '');
