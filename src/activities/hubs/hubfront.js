@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
 import { FAUX } from '../../render/fauxroom.js';
 import { HUBS, doorHeight } from '../../interiors/hubdata.js';
+import { colliders, ARCH } from '../../world/colliders.js';
 
 // The outside of a hub's doors while the hub opens as a realm (hubs.js): the building never opens in place, so the
 // shell is holed at each door the way an open interior holes it (frontCuts, Interiors.cut), and a stand-in fills the
@@ -9,10 +10,11 @@ import { HUBS, doorHeight } from '../../interiors/hubdata.js';
 // sheen, and behind them an under-modelled lobby a few metres deep (floor, ceiling with lit strips, side and back walls, a
 // column, a counter and a far doorway), unlit and tinted by the hour (frontTint): daylit by day, warm at night. The
 // shell's own glass shows the same faux interior meanwhile (render/fauxroom.js). Built once from HUBS, two merged meshes
-// for every hub.
+// for every hub. Where the ground outside a door falls away from its floor, steps lead down to it (frontSteps), as the
+// interior lays its own stoops when it opens in place, with their colliders while the hub is shut (stepColliders).
 
 const C = {
-  frame: '#2b2e31', sheen: '#e4ecef', pull: '#b4bcc0',
+  frame: '#2b2e31', sheen: '#e4ecef', pull: '#b4bcc0', step: '#a7a59f',
   floor: '#a89a86', ceil: '#f2efe8', wall: '#e6ddcc', back: '#d4c7b0', strip: '#ffffff', column: '#f4f1ea', counter: '#9a6e48', top: '#efe9de', way: '#4a4440',
 };
 /** The lobby's tint by day; at night (glow 1) it shows warm. */
@@ -23,6 +25,10 @@ const DEEP = 5, WIDE = 2.2, CEIL = 0.9;
 const FRAME = 0.42, FRONT = -0.1;
 /** How far either side of a door's plane its hole in the shell reaches (interiors.js HOLE): past the facade's fins. */
 const HOLE = 0.8;
+/** Steps down from a door (interiors.js TREAD): each riser at most rise m, each tread run m; a drop of max m or more gets none. */
+const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
+/** The collider group of the steps while the hubs are shut. */
+const STEPS = 'hub:steps';
 
 /** Puts geometry g (door frame: x along the wall, y up, z out) at (x, y, z) turned ry, out m along the door's normal, of
  *  colour, or [near, far] shaded along its depth. */
@@ -108,9 +114,52 @@ export function frontCuts() {
   return out;
 }
 
-/** The door stand-ins of every hub in HUBS, in world space, as one group. */
-export function hubFronts(mats) {
+/**
+ * How far a door's floor at y stands above the ground its steps end on (0 at grade), ground(x, z) the walkable ground's
+ * height: the drop 0.7 m out, then where the steps it needs would end (interiors.js stepRise).
+ */
+export function stepDrop(d, y, ground) {
+  const drop = (r) => y - ground(d.x + d.nx * r, d.z + d.nz * r);
+  let rise = drop(0.7);
+  for (let k = 0; k < 2 && rise > 0.05; k++) rise = Math.max(rise, drop(1.3 + TREAD.run * Math.ceil(rise / TREAD.rise)));
+  return Math.max(0, rise);
+}
+
+/**
+ * The steps down from every hub door to the ground outside it: one box per tread, nested and widening outward like an
+ * open interior's stoop (interiors.js frames), each { x, z, ux, uz (along the door), ry (the door's turn), hw (half
+ * width), hd (half depth), y0, y1 } in world space. None where the door is at grade or the drop is past TREAD.max.
+ */
+export function frontSteps(ground) {
+  const out = [];
+  if (!ground) return out;
+  for (const hub of Object.values(HUBS)) {
+    for (const d of hub.doors) {
+      const drop = stepDrop(d, hub.y, ground);
+      if (drop <= 0.05 || drop >= TREAD.max) continue;
+      const n = Math.ceil(drop / TREAD.rise);
+      for (let k = 0; k < n; k++) {
+        const top = (-drop * k) / n, o = 0.65 + (TREAD.run * k) / 2, w = d.w + 0.8 + TREAD.run * 2 * k, dep = 1.3 + TREAD.run * k;
+        out.push({ x: d.x + d.nx * o, z: d.z + d.nz * o, ux: d.nz, uz: -d.nx, ry: Math.atan2(d.nx, d.nz), hw: w / 2, hd: dep / 2, y0: hub.y - drop - 0.3, y1: hub.y + top });
+      }
+    }
+  }
+  return out;
+}
+
+/** Puts the steps' colliders in (on) or takes them out: they stand only while the hubs are shut, as an open interior's stoops stand only while it is open. */
+export function stepColliders(steps, on) {
+  colliders.remove(STEPS);
+  if (on) for (const s of steps) colliders.obb(s.x, s.z, s.ux, s.uz, s.hw, s.hd, s.y0, s.y1, ARCH, STEPS);
+}
+
+/** The door stand-ins of every hub in HUBS, in world space, as one group, with the steps (frontSteps) drawn. */
+export function hubFronts(mats, steps = []) {
   const body = [], light = [];
+  for (const s of steps) {
+    const g = new THREE.BoxGeometry(s.hw * 2, s.y1 - s.y0, s.hd * 2);
+    place(body, g, C.step, s.x, (s.y0 + s.y1) / 2, s.z, s.ry, 0);
+  }
   for (const hub of Object.values(HUBS)) {
     for (const d of hub.doors) {
       const H = doorHeight(d), y = hub.y, ry = Math.atan2(d.nx, d.nz), leaves = d.w > 3 ? 4 : 2, fz = FRONT + FRAME / 2;
