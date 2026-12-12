@@ -13,7 +13,8 @@ import { SPOTS } from './spots.js';
 // entry for its name tag, speech and talk pick. The giver shows at the spot its current step names. Talking says the
 // step's line and asks the server
 // to settle it; while a fact or place step is current the server is asked again now and then. The server alone
-// decides; a passed step is one toast, with a Track chip where the next step has a place.
+// decides. A step passed in conversation is said in the host's bubble; one passed away from the host is one toast, with a
+// Track chip where the next step has a place.
 
 const Q = QUEST.homecoming;
 /** Seconds between checks while a fact step is current, and while near a place step's point. */
@@ -98,7 +99,7 @@ export class Quests {
     const next = r.step < Q.steps.length ? Q.steps[r.step].say : Q.done;
     if (by) by[0].say(by[1], next);
     if (r.done) this.ctx.toast('Homecoming complete · Scarf added to your Closet', 5000, 'good');
-    else if (r.passed != null) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
+    else if (r.passed != null && !by) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
   }
 
   /** The [cast, npc] showing now, if any. */

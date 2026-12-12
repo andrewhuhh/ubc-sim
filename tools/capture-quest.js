@@ -1,7 +1,7 @@
 // The Thunderbird Homecoming giver (activities/quests/quests.js): quest=<meet|next>[&touch=1].
 // The real Quests with a stand-in quest state on a stand-in floor at the nest-door spot: meet, the giver with its name
-// tag, the E prompt and the first step's line; next, the line said after the first step passes and the toast naming the
-// next step. Materials are warmed first, and the shot
+// tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
+// says it). Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
