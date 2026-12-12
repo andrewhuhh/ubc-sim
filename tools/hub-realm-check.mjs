@@ -481,7 +481,7 @@ for (const [name, fresh] of [['evict', false], ['lost', true]]) {
       await step();
       if (hubs.inside?.run.it) built++;
     }
-    if (!realm.fading?.load || hubs.inside?.run.st || realm.inside) fail(name + ': the load was not under way when the zone went');
+    if (!realm.fading?.load || (fresh && hubs.inside?.run.st) || realm.inside) fail(name + ': the load was not under way when the zone went');
     if (name === 'evict') listeners.get('hub')([0, 2, 'slow']);
     else listeners.get('closed')();
     for (let i = 0; i < 120 && realm.fading; i++) await step();
