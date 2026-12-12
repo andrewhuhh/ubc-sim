@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POST } from '../../../world/colliders.js';
 
 // The AMS Student Nest (DIALOG + B+H, 2015) in its footprint's frame: +s runs along the building from the Life Building
 // (project north, true bearing ~332°) to University Blvd, +t from MacInnes Field and the bus loop across to the Knoll
@@ -97,17 +98,54 @@ export function flight(room, rect, y0, y1, dir, { soffit = C.mustard, tread = C.
   const slab = () => new THREE.BoxGeometry(hyp, 0.3, W).rotateZ(tilt);
   if (along) room.add(slab, soffit, cs, ym - 0.2, ct);
   else room.add(() => slab().rotateY(-Math.PI / 2), soffit, cs, ym - 0.2, ct);
+  // The guards' colliders step with the flight, from its underside to the rail, with no top to stand on, between posts
+  // (steel, or the glass's joints). Where a floor runs under a side, its low end (under CLEAR of headroom) is closed to
+  // that floor by a cheek, glass or the soffit's, and the rest is left open.
+  const lo = Math.min(y0, y1), H = Math.abs(rise), floorAt = room.levels.findIndex((_, i) => Math.abs(room.ly(i) - lo) < 0.01);
+  const n2 = Math.max(2, Math.ceil(H / 0.3)), low = (along ? cs : ct) - (sign * L) / 2;
+  const shut = Math.min(n2, Math.ceil(((CLEAR + 0.35) / H) * n2)), glass = sides === 'glass';
   [0, 1].forEach((side) => {
     if (!guards[side] || sides === 'none') return;
     const e = side ? (along ? t1 : s1) - 0.04 : (along ? t0 : s0) + 0.04;
     const panel = () => new THREE.BoxGeometry(hyp, 1.0, 0.03).rotateZ(tilt), rail = () => new THREE.BoxGeometry(hyp, 0.06, 0.08).rotateZ(tilt);
-    const put = (g, color, dy, mat) => (along ? room.add(g, color, cs, ym + dy, e, 0, mat) : room.add(() => g().rotateY(-Math.PI / 2), color, e, ym + dy, ct, 0, mat));
-    put(panel, sides === 'glass' ? C.glassRail : C.steel, 0.55, sides === 'glass' ? 'glass' : 'paint');
+    const put = (g, color, dy, mat, c = ym) => (along ? room.add(g, color, cs, c + dy, e, 0, mat) : room.add(() => g().rotateY(-Math.PI / 2), color, e, c + dy, ct, 0, mat));
+    put(panel, glass ? C.glassRail : C.steel, 0.55, glass ? 'glass' : 'paint');
     put(rail, C.woodLight, 1.07, 'paint');
-    if (along) room.solid(cs, e, Math.min(y0, y1), Math.max(y0, y1) + 1.1, L, 0.1);
-    else room.solid(e, ct, Math.min(y0, y1), Math.max(y0, y1) + 1.1, 0.1, L);
+    const at = low + (sign * L * shut) / n2 / 4, floored = floorAt >= 0 && !room.holed(floorAt, along ? at : e, along ? e : at);
+    const closed = floored ? shut : 0, bot = (k) => (k < closed ? lo : Math.max(lo, lo + (H * k) / n2 - 0.35));
+    for (let k = 0; k <= n2; k++) {
+      const u = low + (sign * L * k) / n2, y = lo + (H * k) / n2, b = k - 1 < closed ? lo : Math.max(lo, y - 0.3);
+      const [ps, pt, pw, pd] = along ? [u, e, 0.03, 0.06] : [e, u, 0.06, 0.03];
+      room.box(ps, pt, b, pw, y + 1.04 - b, pd, glass ? C.glassRail : C.steel, { mat: glass ? 'glass' : 'paint' });
+      if (k === n2) break;
+      const um = u + (sign * L) / n2 / 2;
+      if (along) room.solid(um, e, bot(k), y + H / n2 + 1.1, L / n2, 0.1, 0, POST);
+      else room.solid(e, um, bot(k), y + H / n2 + 1.1, 0.1, L / n2, 0, POST);
+    }
+    if (!closed) return;
+    const x0 = (0.3 / H) * L * sign - (sign * L) / 2, x1 = (sign * L * closed) / n2 - (sign * L) / 2, top = (H * closed) / n2 - 0.3;
+    if (top > 0.05) put(() => wedge([[x0, 0], [x1, 0], [x1, top]], glass ? 0.03 : 0.1), glass ? C.glassRail : soffit, 0, glass ? 'glass' : 'paint', lo);
   });
   room.ramps.push({ rect, y0, y1, dir, thick: 0.35 });
+}
+
+/** Headroom (m) under a flight below which its sides are closed to the floor. */
+const CLEAR = 2.2;
+
+/** A triangle in the x-y plane, thick along z, as a prism. */
+function wedge(pts, thick) {
+  const a = pts.slice();
+  if ((a[1][0] - a[0][0]) * (a[2][1] - a[0][1]) - (a[1][1] - a[0][1]) * (a[2][0] - a[0][0]) < 0) a.reverse();
+  const f = a.map(([x, y]) => [x, y, thick / 2]), b = a.map(([x, y]) => [x, y, -thick / 2]), pos = [];
+  pos.push(...f[0], ...f[1], ...f[2], ...b[0], ...b[2], ...b[1]);
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3;
+    pos.push(...f[i], ...b[i], ...b[j], ...f[i], ...b[j], ...f[j]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Points round a superellipse (n = 2 an ellipse, larger squarer), counter-clockwise, k of them. */
