@@ -17,7 +17,8 @@ import { nameError } from './phone/namefield.js';
 import { crumbStart, crumbStep, crumbDone, crumbAt, crumbWhere, crumbLost, lastCrash, crumbUndo } from '../core/bootcrumb.js';
 import { appOf, devOf, handoffToken, handoffUrl } from '../net/arrival.js';
 import { reportQuit, reportFail, errorLine } from '../net/loadfail.js';
-import { inAppGate, lowMemory, signInGate } from './loadgate.js';
+import { inAppGate, lowMemory, signInGate, nameSignIn } from './loadgate.js';
+import { allowLeave } from '../core/keyguard.js';
 import { stageEnd } from '../core/bootclock.js';
 import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
 import { trackBoot, bootNamed, bootSkip } from '../net/bootbeacon.js';
@@ -145,13 +146,40 @@ async function crashStep() {
   return crash.name;
 }
 
+/**
+ * Mails a sign-in link from the name step. Once one is sent, another tab that opens it moves this browser's session to
+ * that account (store key 'known' names it), and this page reloads into it rather than write the guest's draft there.
+ */
+let following = false;
+async function sendLink(email) {
+  const result = await requestLink(email);
+  if (result === 'sent' && !following) {
+    following = true;
+    addEventListener('storage', (e) => {
+      if (e.key !== 'ubcsim.known') return;
+      let id = null;
+      try { id = JSON.parse(e.newValue)?.id; } catch {}
+      if (!id || !account.id || id === account.id) return;
+      allowLeave();
+      location.reload();
+    });
+  }
+  return result;
+}
+
 function nameStep(carried) {
   if (carried && !placeholderName(carried)) return Promise.resolve(carried);
   if (!placeholderName(store.get('look', null)?.name)) return Promise.resolve(null);
   root.dataset.boot = 'name';
   bootNamed();
   if (!TOUCH) input.focus({ preventScroll: true });
-  return new Promise((done) => {
+  const quit = new AbortController();
+  nameSignIn(form, sendLink, { signal: quit.signal, focus: !TOUCH });
+  return new Promise((named) => {
+    const done = (name) => {
+      quit.abort();
+      named(name);
+    };
     let busy = false;
     session.then(() => {
       if (!busy && !input.value.trim() && !placeholderName(account.name)) done(account.name);

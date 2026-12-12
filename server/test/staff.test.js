@@ -254,6 +254,8 @@ describe('Discord alerts', () => {
     expect(p.line).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
     expect(p.line).not.toMatch(/faggot|fucking/i);
     expect(p.line).toMatch(/· open the Mod app → Reports for the lines$/);
+    expect(p.embeds[0]).toMatchObject({ title: 'Open Reports', url: ALERTS.origin + '/?mod=reports' });
+    expect(p.embeds[0].url).not.toMatch(/localhost|workers\.dev|127\.0/);
     expect(JSON.stringify(sent)).not.toMatch(/hello|more abuse|you f/);
     expect(p.line).not.toContain('example.com');
     expect(p.line).not.toMatch(/fd00:|\d+\.\d+\.\d+\.\d+/);

@@ -1249,7 +1249,8 @@ const UI = {
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
    * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
-   * link is sent.
+   * link is sent; 'name' the name step with its Sign in, 'name.signin' the sign-in it opens over a typed name, and
+   * 'name.back' the name step after Back, the typed name kept.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -1263,8 +1264,17 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg.startsWith('signin')) {
+    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('name')) {
+      root.dataset.boot = 'name';
+      const form = document.getElementById('shell');
+      nameSignIn(form, async () => 'sent');
+      if (arg !== 'name') {
+        form.querySelector('input').value = 'Sam';
+        form.querySelector('.bd-signin').click();
+      }
+      if (arg === 'name.back') [...document.querySelectorAll('.bd-note .ui-btn')].find((b) => b.textContent === 'Back').click();
+    } else if (arg.startsWith('signin')) {
       root.dataset.boot = 'load';
       signInGate(async () => 'sent');
       if (arg === 'signin.sent') {
@@ -1374,6 +1384,36 @@ const UI = {
     phone.openApp('decor');
     if (arg === 'item') document.querySelector('[data-open="beanbag"]').click();
     await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
+  /**
+   * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
+   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
+   * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
+   */
+  async shop(arg = 'today') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
+    const stock = CATALOG.filter((p) => p.box === 'campus' && p.src === 'held');
+    for (const p of [...stock, ...CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band >= 2 && p.band <= 3).slice(0, 8)]) p.src = 'shop';
+    const hero = PIECE['campus.pompom-beanie'];
+    const s = fresh();
+    if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
+    const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(shopApp({ toast: noop, sound: null, now: () => Date.UTC(2026, 11, 12, 18) }));
+    phone.openApp('shop');
+    if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
+    if (['item', 'owned', 'short'].includes(arg)) {
+      document.querySelector('[data-open="' + hero.id + '"]').click();
+      document.querySelector('[data-way="1"]').click();
+    }
+    await new Promise((done) => setTimeout(done, 1200));
     await frames(4);
   },
   /**
