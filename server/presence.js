@@ -389,6 +389,10 @@ export class Presence extends DurableObject {
     return {};
   }
 
+  scheduleChanged() {
+    for (const a of this.accts.values()) this.all(a, ['events']);
+  }
+
   /**
    * RPC from a Region (server/region.js callGlobal): a ball fight call to Global for fight zone `zone` in `room`, once
    * per CALL.accountMs per account and once per CALL.zoneMs per zone and room (both kept in storage, so they outlast

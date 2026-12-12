@@ -1,0 +1,58 @@
+// Collection garments on an avatar (player/collectiondata.js, player/merchgarments.js): garment=<piece id>[~<colourway>],...
+// A row per piece (a catalog id such as campus.varsity, or a cast costume such as cast.bird): front, three-quarter,
+// side and back under the dressing room's day rig, on the broad build in the Hero stance and the slim build at rest.
+// A head piece is framed on the head, an outfit on the whole body; @head after an id frames the head instead.
+// stats: triangles and buffer KB each piece adds over the same avatar without it.
+import * as THREE from 'three';
+import { Avatar } from '../src/player/avatar.js';
+import { DEFAULT_LOOK } from '../src/player/look.js';
+import { PIECE, CAST } from '../src/player/cosmeticdata.js';
+import { LIGHTS, LightRig, draw } from '../src/render/dressroom.js';
+
+const VIEWS = [0, 0.7, Math.PI / 2, Math.PI];
+const bytes = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, g.index ? g.index.array.byteLength : 0), 0);
+const tris = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
+
+export async function garmentShot(spec, SIZE, stage) {
+  const rows = String(spec).split(',').map((s) => {
+    const [, id, way, head] = s.match(/^([^~@]+)(?:~(\d+))?(@head)?$/), p = PIECE[id] || CAST[id];
+    if (!p) throw new Error('no piece ' + id);
+    return { id, p, c: way == null ? null : +way, head: !!head || p.slot === 'head' };
+  });
+  const w = SIZE, h = Math.round(SIZE * 1.25), cols = VIEWS.length * 2, label = Math.round(SIZE * 0.14);
+  const out = Object.assign(document.createElement('canvas'), { width: w * cols, height: (h + label) * rows.length, className: 'shot wide' });
+  Object.assign(out.style, { width: 'min(100vw, 160vh)', height: 'auto', background: '#f4efe2' });
+  stage.append(out);
+  const g = out.getContext('2d'), scene = new THREE.Scene(), rig = new LightRig();
+  g.fillStyle = '#f4efe2';
+  g.fillRect(0, 0, out.width, out.height);
+  rig.set(LIGHTS.day);
+  scene.add(rig.group);
+  const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 50), tile = Object.assign(document.createElement('canvas'), { width: w, height: h }), stats = {};
+  for (const [r, row] of rows.entries()) {
+    const { p, c } = row, cast = !!CAST[p.id], whole = p.slot === 'outfit';
+    for (const [b, build] of ['broad', 'slim'].entries()) {
+      const base = { ...DEFAULT_LOOK, name: 'Me', build, hair: cast ? 'none' : row.head ? 'buzz' : b ? 'long' : 'short', bag: 'none', top: 'tee', topColor: '#8d939c', pantsColor: '#3b4252' };
+      const bare = new Avatar(base), av = new Avatar({ ...base, fit: { [p.slot]: [p.id, c, 0, 0] } });
+      stats[row.id + (c == null ? '' : '~' + c)] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
+      av.tag.visible = false;
+      for (let i = 0; i < 60; i++) av.animate(1 / 60, 'idle', 0, b ? {} : { stance: 'hero' });
+      scene.add(av.root);
+      av.root.updateMatrixWorld(true);
+      const y = row.head ? 1.76 : whole ? 1.05 : p.slot === 'bottom' || p.slot === 'shoes' ? 0.6 : 1.25, d = row.head ? 2.5 : whole ? 5.4 : 3.6;
+      for (const [v, yaw] of VIEWS.entries()) {
+        cam.position.set(Math.sin(yaw) * d, y + 0.25, Math.cos(yaw) * d);
+        cam.lookAt(0, y, 0);
+        rig.aim(yaw + 0.5);
+        await draw(tile, scene, cam, LIGHTS.day);
+        g.drawImage(tile, (b * VIEWS.length + v) * w, r * (h + label));
+      }
+      scene.remove(av.root);
+    }
+    const st = stats[row.id + (c == null ? '' : '~' + c)];
+    g.fillStyle = '#1c1c1e';
+    g.font = '700 ' + Math.round(label * 0.5) + 'px sans-serif';
+    g.fillText(p.name + (p.ways?.[c] ? ' · ' + p.ways[c][0] : '') + '   ' + (st.tris >= 0 ? '+' : '') + st.tris + ' tris  ' + st.kb + ' KB', w * 0.06, r * (h + label) + h + label * 0.62);
+  }
+  return stats;
+}

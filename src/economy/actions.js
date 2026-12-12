@@ -4,15 +4,16 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
+import { onSale, bundlesOnSale, bundlePrice } from './shopdrop.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../activities/residences/decordata.js';
 import { seat, fits, decorCap, bearing, stockOf, stockFits } from '../activities/residences/decorfit.js';
-import { POSTERS_OPEN, CARS_OPEN } from '../core/flags.js';
+import { POSTERS_OPEN, CARS_OPEN, SHOP_OPEN } from '../core/flags.js';
 import { PARKADES } from '../world/parkingdata.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
-import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
+import { freshCloset, cleanCloset, rollBox, receive, roomFor, PIECES_MAX } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
 import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
@@ -355,9 +356,13 @@ function remove(bag, us) {
  * { t: 'mktbuy', car, paint, at? } buys one into garage.cars as { id, paint, got, keys: 0, spot }, at most one of a kind (`owned`),
  * `spot` the parkade (world/parkingdata.js PARKADES) nearest `fix` on the server, else `at` ([x, z]); { t: 'carkeys', id }
  * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack (shop 'phone', the Shop app, only
+ * while the Shop is open); { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
- * shopkeeper at piecePrice, taking off worn ones only with `off`.
+ * shopkeeper at piecePrice, taking off worn ones only with `off`. { t: 'piecebuy', id, c } buys a piece the Shop has on sale
+ * (economy/shopdrop.js) at pieceShopPrice into the closet (server only, while the Shop is open), refusing one already
+ * owned in that colourway. { t: 'outfitbuy', id } buys an outfit on sale (economy/bundledata.js): its pieces not owned in
+ * their colourway, at bundlePrice.
  * Locks (economy/locks.js): { t: 'lock', us, ps, on } locks (or with `on` false unlocks) backpack items by uid and closet
  * pieces by id; sell and piecesell refuse a locked one (`locked`). { t: 'autolock', rules } sets the backpack's auto-lock
  * rules (`auto`), which lock new items and pieces that match as they arrive; a rule switched on also locks what already
@@ -475,7 +480,7 @@ function buyCar(s, a, now, fix, cars) {
   return { ok: true, c, spot };
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, tel = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -558,7 +563,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'boxbuy': {
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
-      if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
+      if (a.shop === 'phone' ? !shop : a.shop !== box.shop) return { ok: false, err: a.shop === 'phone' ? 'closed' : 'bad_shop' };
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const c = boxPrice(box, s.closet);
       if (c > w.cents) return { ok: false, err: 'funds' };
@@ -797,6 +802,36 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
       return { ok: true, out: { box: it.id, ...got } };
     }
+    case 'piecebuy': {
+      if (!server) return { ok: false, err: 'server_only' };
+      if (!shop) return { ok: false, err: 'closed' };
+      const p = PIECE[a.id], n = p?.ways?.length || p?.chroma?.length || 0;
+      if (!p || !onSale(a.id, now)) return { ok: false, err: 'bad_item' };
+      const c = n && Number.isInteger(a.c) && a.c >= 0 && a.c < n ? a.c : undefined;
+      if (a.c != null && c === undefined) return { ok: false, err: 'bad_item' };
+      if (s.closet.pieces.some((x) => x.id === a.id && x.c === c)) return { ok: false, err: 'owned' };
+      if (!roomFor(s.closet)) return { ok: false, err: 'full' };
+      const cost = pieceShopPrice(p);
+      if (cost > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= cost;
+      const got = receive(s.closet, { id: a.id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) }, now, rand);
+      if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
+      return { ok: true, c: cost, out: got };
+    }
+    case 'outfitbuy': {
+      if (!server) return { ok: false, err: 'server_only' };
+      if (!shop) return { ok: false, err: 'closed' };
+      const b = bundlesOnSale(now).find((x) => x.id === a.id);
+      if (!b) return { ok: false, err: 'bad_item' };
+      const { missing, c: cost } = bundlePrice(b, s.closet);
+      if (!missing.length) return { ok: false, err: 'owned' };
+      if (s.closet.pieces.filter((x) => !x.q).length + missing.length > PIECES_MAX) return { ok: false, err: 'full' };
+      if (cost > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= cost;
+      const got = missing.map(([id, c]) => receive(s.closet, { id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) }, now, rand).piece);
+      for (const p of got) if (autoMatch(bag.auto, p, true)) p.lk = 1;
+      return { ok: true, c: cost, out: { pieces: got } };
+    }
     case 'lock': {
       const us = Array.isArray(a.us) ? a.us : [], ps = Array.isArray(a.ps) ? a.ps : [];
       const list = [...us.map((u) => bag.items.find((x) => x.u === u)), ...ps.map((u) => s.closet.pieces.find((x) => x.u === u))];
@@ -821,10 +856,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const us = Array.isArray(a.us) ? a.us : [];
       if (!SHOP[a.shop]) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
-      if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
+      if (!list.length || new Set(us).size < us.length || list.some((x) => !x || !PIECE[x.id])) return { ok: false, err: 'bad_item' };
       if (list.some((x) => x.lk)) return { ok: false, err: 'locked' };
+      if (list.some((x) => pieceBound(PIECE[x.id]))) return { ok: false, err: 'bound' };
       if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
-      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0), WALLET_MAX - w.cents);
+      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0), WALLET_MAX - w.cents);
       s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
       w.cents += c;
       return { ok: true, c, n: list.length };

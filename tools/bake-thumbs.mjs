@@ -1,6 +1,6 @@
 // Bakes the thumbnail sheets the game paints from instead of drawing thumbnails live (render/thumbsheets.js), one set
 // per user (tools/thumbsets.mjs SETS): Parcels (one WebP per box theme, every piece in every variant), the
-// inventory's clothing (per theme and wear band) and its other items (per category), both again at 288 px for the
+// inventory's clothing (one sheet per theme) and its other items (per category), both again at 288 px for the
 // detail page (clothesBig, itemsBig), a new player's first Look closet page (lookFirst), and the Decor app's furniture
 // (decor, decorBig at 288 px), and the personal vehicles (cars, carsBig). Each cell is drawn in headless
 // Chromium by the game's own thumbnailer (render/dressroom.js Thumbs) from the same model and view as the live

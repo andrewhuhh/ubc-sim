@@ -16,6 +16,7 @@
 // to the audit log (which tells the logs channel) and leaves each player a note their phone fetches (GET /api/market/notes).
 import { MARKET_REV, STAFF, cleanCode } from '../src/net/protocol.js';
 import { nameOf } from '../src/economy/prices.js';
+import { PIECE, pieceName } from '../src/player/cosmeticdata.js';
 import { cleanItem, WALLET_MAX } from '../src/economy/actions.js';
 import { DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { netWorth } from '../src/economy/worth.js';
@@ -33,16 +34,23 @@ const ID = /^[0-9a-f]{16}$/;
 const SOLD = "m.buyer_id IS NOT NULL AND m.state IN ('sold', 'paid', 'reversed', 'returning', 'returned')";
 
 const canon = (e) => {
+  if (e?.piece) return JSON.stringify([e.piece, e.c ?? null, e.s || 0]);
   const c = cleanItem(e);
   return c && JSON.stringify(Object.keys(c).sort().map((k) => [k, c[k]]));
 };
 
 /** A listed item's name for notes and the audit line. */
-export const itemName = (item) => (item.print ? 'a poster print' : item.decor ? DECOR_PIECE[item.decor]?.name || item.decor : (item.shiny ? 'Shiny ' : '') + nameOf(item));
+export const itemName = (item) => (item.print ? 'a poster print' : item.piece ? (PIECE[item.piece] ? pieceName(PIECE[item.piece], item.c) : item.piece) : item.decor ? DECOR_PIECE[item.decor]?.name || item.decor : (item.shiny ? 'Shiny ' : '') + nameOf(item));
 
-/** Where the item sale r delivered is in the buyer's economy s: { decor: i } or { bag: i }, or null. */
+/** Where the item sale r delivered is in the buyer's economy s: { decor: i }, { closet: i } or { bag: i }, or null. */
 function held(s, r, item) {
   const decor = s.home.decor || [];
+  if (item.piece) {
+    const want = canon(item), pieces = s.closet.pieces;
+    let i = pieces.findIndex((x) => String(x.u) === String(r.got_u) && canon({ piece: x.id, c: x.c, s: x.s }) === want);
+    if (i < 0) i = pieces.findIndex((x) => canon({ piece: x.id, c: x.c, s: x.s }) === want);
+    return i < 0 ? null : { closet: i };
+  }
   if (item.print) {
     const i = decor.findIndex((e) => e.id === 'print' && e.m === r.id);
     return i < 0 ? null : { decor: i };
@@ -119,6 +127,7 @@ async function undo(env, actor, r, { why, note, premium, linked, auto = false, n
     let buyerTouched = false, sellerTouched = false;
     if (where?.bag != null) sb.s.backpack.items.splice(where.bag, 1);
     if (where?.decor != null) sb.s.home.decor.splice(where.decor, 1);
+    if (where?.closet != null) sb.s.closet.pieces.splice(where.closet, 1);
     if (where) buyerTouched = true;
     let outcome = premium ? 'kept' : item.print ? 'removed' : 'back';
     if (outcome === 'back') {

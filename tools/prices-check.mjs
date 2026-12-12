@@ -2,10 +2,11 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, GRADE_PAY, PHOTO, POSTER, MENU, WAGE, MERCH, price, category, piecePrice, PIECE_BAND, photoRarity, researchPrice, SHOP_BAND, pieceShopPrice, DECOR, MARKET_DECOR, VEHICLES, CAR_PAINTS, decorPrice, BOUND, sellable, MARKET, marketBand, isCompass } from '../src/economy/prices.js';
 import { DRIVE, PAINTS } from '../src/world/vehicledata.js';
 import { DECOR_PIECES, DECOR_PIECE, PRINT_PIECE } from '../src/activities/residences/decordata.js';
-import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
+import { BANDS, BOXES, THEMES, CATALOG, POOLS, PIECE } from '../src/player/cosmeticdata.js';
+import { BUNDLES, OUTFIT_SHARE } from '../src/economy/bundledata.js';
 import { SHOPS, CARTS, TIMES } from '../src/activities/shops/shopdata.js';
 import { VENUES } from '../src/activities/venues/venuedata.js';
 
@@ -55,16 +56,27 @@ if (Math.abs(BANDS.reduce((s, b) => s + b.rate, 0) - 1) > 1e-9) bad.push('band r
 if (new Set(CATALOG.map((p) => p.id)).size !== CATALOG.length) bad.push('duplicate cosmetic ids');
 for (const b of BOXES) {
   const sum = b.rates.reduce((x, y) => x + y, 0);
-  const top = b.rates.reduce((s, r, i) => s + (r / sum) * POOLS[b.theme][i].reduce((m, p) => Math.max(m, piecePrice(p, 0, p.chroma ? 0 : undefined)), 0), 0);
+  const top = b.rates.reduce((s, r, i) => s + (r / sum) * POOLS[b.theme][i].reduce((m, p) => Math.max(m, piecePrice(p, p.chroma ? 0 : undefined)), 0), 0);
   if (!(top < b.price / 2)) bad.push('box ' + b.id + ' can resell for ' + top + ' cents on average, not well under its price');
   if (!(Number.isInteger(b.intro) && b.intro > 0 && b.intro <= b.price)) bad.push('box ' + b.id + ' has a bad intro price');
-  const wear = WEAR.reduce((s, x, i) => s + (Math.max(0, Math.min(x.max, b.wearMax) - (WEAR[i - 1]?.max ?? 0)) / b.wearMax) * x.mult, 0);
-  const mean = b.rates.reduce((s, r, i) => s + (r / sum) * (POOLS[b.theme][i].reduce((m, p) => m + PIECE_BAND[i] * (p.chroma ? 1.5 : 1), 0) / (POOLS[b.theme][i].length || 1)) * wear * 100, 0);
+  const mean = b.rates.reduce((s, r, i) => s + (r / sum) * (POOLS[b.theme][i].reduce((m, p) => m + PIECE_BAND[i] * (p.chroma ? 1.5 : 1), 0) / (POOLS[b.theme][i].length || 1)) * 100, 0);
   if (!(mean < b.intro)) bad.push('box ' + b.id + ' resells for ' + Math.round(mean) + ' cents on average, not under its intro price');
   const p = b.pity;
   if (p && !(Number.isInteger(p.epic) && p.epic > 1 && Number.isInteger(p.soft) && Number.isInteger(p.hard) && p.soft > 0 && p.soft < p.hard && b.rates[5] > 0)) bad.push('box ' + b.id + ' has a bad pity rule');
 }
-for (const p of CATALOG) for (const w of [0, 0.5, 1]) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, w, c) > 0)) bad.push(p.id + ' has no worth');
+if (SHOP_BAND.length !== BANDS.length || SHOP_BAND.some((d, i) => !(d > PIECE_BAND[i]))) bad.push('SHOP_BAND must cover every band and stay above PIECE_BAND');
+for (const p of CATALOG) if ((p.src === 'shop' || p.src === 'vault') && !(pieceShopPrice(p) > Math.max(...(p.chroma ? p.chroma.map((_, i) => i) : [undefined]).map((c) => piecePrice(p, c))))) bad.push(p.id + ' sells in the Shop for no more than a shopkeeper pays');
+for (const p of CATALOG) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, c) > 0)) bad.push(p.id + ' has no worth');
+if (!(OUTFIT_SHARE > 0 && OUTFIT_SHARE <= 1)) bad.push('OUTFIT_SHARE must be in (0, 1]');
+for (const b of BUNDLES) {
+  if (b.pieces.length < 2 || new Set(b.pieces.map(([id]) => id)).size < b.pieces.length) bad.push('outfit ' + b.id + ' needs two or more different pieces');
+  for (const [id, c] of b.pieces) {
+    const p = PIECE[id], n = p?.ways?.length || 0;
+    if (!p) bad.push('outfit ' + b.id + ' names unknown piece ' + id);
+    else if (n ? !(Number.isInteger(c) && c >= 0 && c < n) : c !== undefined) bad.push('outfit ' + b.id + ' has a bad colourway for ' + id);
+  }
+}
+if (new Set(BUNDLES.map((b) => b.id)).size !== BUNDLES.length) bad.push('duplicate outfit ids');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);

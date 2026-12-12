@@ -9,17 +9,23 @@
 // live lease. Prices come from economy/prices.js (marketBand, marketFee); the client names only uids and its price.
 // Rows are the audit log: nothing deletes them. A print of your own poster (k 'print', item { print: poster id }) never
 // leaves the save: its row holds one of the poster's `keep`, waits pending for staff review (server/printqueue.js) unless
-// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home. A poster sells PRINTQ.edition prints at
-// most (printsSold), each numbered by the order it sold.
+// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home. A poster sells
+// PRINTQ.edition prints at most (printsSold), each numbered by the order it sold.
+// A closet piece (k 'piece', item { piece: id, c?, s }: its colourway and pattern seed, never its instance id) lists
+// only while the Shop is open (shopOpen), and not while worn, locked or bound; whoever it goes to (the buyer, or the
+// seller on a return) gets it under a freshly minted instance id, in the same colourway.
 import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
-import { MARKET_OPEN } from '../src/core/flags.js';
+import { MARKET_OPEN, SHOP_OPEN } from '../src/core/flags.js';
 import { marketBand, marketFee, bagCap } from '../src/economy/prices.js';
 import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave, logAnomaly } from './save.js';
-import { tableMove } from './econ.js';
+import { tableMove, lookOf } from './econ.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
+import { mintId, roomFor, fitFromCloset } from '../src/economy/closet.js';
+import { pieceBound } from '../src/economy/prices.js';
 import { postDiscord, escapeDiscord } from './discord.js';
 import { printAlert } from './alerts.js';
 import { presence } from './social.js';
@@ -33,6 +39,8 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b
 
 /** The market is open when the flag is, or when the Worker's MARKET_OPEN var is '1' (tests and wrangler dev). */
 export const marketOpen = (env) => MARKET_OPEN || env?.MARKET_OPEN === '1';
+/** Closet pieces list only while the Shop is: the flag, or the Worker's SHOP_OPEN var (tests). */
+export const shopOpen = (env) => SHOP_OPEN || env?.SHOP_OPEN === '1';
 
 async function ipHash(request) {
   const ip = request.headers.get('CF-Connecting-IP');
@@ -74,15 +82,16 @@ async function step(env, r, from, set, now) {
   return true;
 }
 
-/** Whether s has room for the listed item: a backpack slot, for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
+/** Whether s has room for the listed item: a backpack slot, for a piece closet room (else 'closet'), for decor a live lease and room under DECOR_OWN, for a print also no print of that poster and room under PRINT.own. */
 export function room(s, item, now) {
   const decor = s.home.decor || [];
   if (item.print) return !keyLive(s.home, now) ? 'locked' : decor.some((e) => e.poster === item.print) ? 'hung' : decor.filter((e) => DECOR_PIECE[e.id]?.print).length >= PRINT.own ? 'prints' : decor.length >= DECOR_OWN ? 'full' : null;
   if (item.decor) return !keyLive(s.home, now) ? 'locked' : (s.home.decor?.length || 0) >= DECOR_OWN ? 'full' : null;
+  if (item.piece) return roomFor(s.closet) ? null : 'closet';
   return s.backpack.items.length >= bagCap(s.backpack) ? 'full' : null;
 }
 
-/** Puts the listed item into s: decor packed into the home (a print naming listing m), anything else in the backpack on a new uid. Returns the uid (decor: its index). */
+/** Puts the listed item into s: decor packed into the home (a print naming listing m), a piece in the closet on a new instance id, anything else in the backpack on a new uid. Returns the uid (decor: its index; piece: its instance id). */
 export function deliver(s, item, now, m) {
   if (item.print) {
     (s.home.decor ||= []).push({ id: 'print', poster: item.print, m });
@@ -92,11 +101,25 @@ export function deliver(s, item, now, m) {
     (s.home.decor ||= []).push({ id: item.decor });
     return s.home.decor.length - 1;
   }
+  if (item.piece) {
+    const u = mintId(s.closet, Math.random);
+    s.closet.pieces.push({ u, id: item.piece, ...(Number.isInteger(item.c) ? { c: item.c } : {}), s: item.s || 0, at: now });
+    return u;
+  }
   return receiveItem(s.backpack, cleanItem(item), now).u;
 }
 
-/** Takes the item a list request names out of s: { decor: i } a packed piece, else backpack uid u. Returns { item } or { err }. */
-function takeOut(s, body, now) {
+/** Takes the item a list request names out of s: { decor: i } a packed piece, { piece: u } a closet piece not in `worn`, else backpack uid u. Returns { item } or { err }. */
+function takeOut(s, body, now, worn) {
+  if (typeof body.piece === 'string') {
+    const i = s.closet.pieces.findIndex((x) => x.u === body.piece), x = s.closet.pieces[i];
+    if (!x) return { err: 'bad_item' };
+    if (!PIECE[x.id] || pieceBound(PIECE[x.id])) return { err: 'not_listable' };
+    if (x.lk) return { err: 'locked' };
+    if (worn.has(x.u)) return { err: 'worn' };
+    s.closet.pieces.splice(i, 1);
+    return { item: { piece: x.id, ...(Number.isInteger(x.c) ? { c: x.c } : {}), s: x.s || 0 } };
+  }
   if (Number.isInteger(body.decor)) {
     const e = s.home.decor?.[body.decor];
     if (!e || !DECOR_PIECE[e.id]) return { err: 'bad_item' };
@@ -253,7 +276,7 @@ async function watch(env, r, now) {
   if (!ip && !friends && !big) return;
   const who = await env.DB.prepare('SELECT id, code, name FROM accounts WHERE id IN (?, ?)').bind(r.seller_id, r.buyer_id).all();
   const tag = (id) => { const a = who.results.find((w) => w.id === id); return escapeDiscord((a?.name || '?') + ' (' + (a?.code || id.slice(0, 8)) + ')'); };
-  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
+  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.piece ? 'piece:' + item.piece + (item.c != null ? ' c' + item.c : '') : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
   const why = ip ? 'same IP' : friends ? 'friends, ' + x.toFixed(1) + '× floor' : x >= LISTINGS.bigX ? x.toFixed(1) + '× floor' : 'big sale';
   if (ip || friends) await logAnomaly(env, r.buyer_id, { kind: 'market_pair', detail: { id: r.id, seller: r.seller_id, c: r.c, ref: r.ref, why } }, now);
   const usd = (c) => '$' + (c / 100).toFixed(2);
@@ -314,7 +337,8 @@ async function list(env, me, body, request, now) {
   if (again) return again;
   const c = body.c;
   if (!Number.isSafeInteger(c) || c <= 0) throw new HttpError(400, 'bad_amount');
-  if (body.print == null && !Number.isInteger(body.decor) && !Number.isInteger(body.u)) throw new HttpError(400, 'bad_item');
+  if (body.print == null && !Number.isInteger(body.decor) && !Number.isInteger(body.u) && typeof body.piece !== 'string') throw new HttpError(400, 'bad_item');
+  if (body.piece != null && !shopOpen(env)) throw new HttpError(409, 'closed');
   const acct = await env.DB.prepare('SELECT email, created_at FROM accounts WHERE id = ?').bind(me).first();
   if (!acct?.email) throw new HttpError(403, 'verify');
   if (now - acct.created_at < LISTINGS.age) throw new HttpError(403, 'too_new');
@@ -322,16 +346,18 @@ async function list(env, me, body, request, now) {
   if ((await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state IN ('open', 'pending')", me)) >= LISTINGS.open) throw new HttpError(429, 'too_many');
   const ip = await ipHash(request);
   if (body.print != null) return listPrint(env, me, body, request, ip, now);
+  const look = body.piece != null ? await lookOf(env, me) : null;
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(400, 'bad_item');
-    const out = takeOut(sv.s, body, now);
+    const worn = new Set(look ? Object.values(fitFromCloset(look.fit, sv.s.closet)).map((e) => e[4]) : []);
+    const out = takeOut(sv.s, body, now, worn);
     if (out.err) throw new HttpError(out.err === 'bad_item' ? 400 : 409, out.err);
     const band = marketBand(out.item);
     if (!band) throw new HttpError(409, 'not_listable');
     if (c < band[0] || c > band[1]) throw new HttpError(409, 'price', { lo: band[0], hi: band[1] });
     const r = {
-      id: rid(), seller_id: me, nonce, k: out.item.decor ? 'decor' : out.item.k, item_id: out.item.decor || out.item.id, item: JSON.stringify(out.item),
+      id: rid(), seller_id: me, nonce, k: out.item.decor ? 'decor' : out.item.piece ? 'piece' : out.item.k, item_id: out.item.decor || out.item.piece || out.item.id, item: JSON.stringify(out.item),
       ref: band[0], c, fee: marketFee(c), state: 'open', why: null, created_at: now, expires_at: now + LISTINGS.ttl, at: now, seller_ip: ip,
     };
     const cols = Object.keys(r);
@@ -449,8 +475,8 @@ export async function getMarket(request, env) {
 }
 
 /**
- * POST /api/market: { action: 'list', u | decor, c, nonce } lists a backpack item by uid or a packed decor piece by index
- * at c cents; { action: 'buy', id, c, nonce } buys at the price the buyer saw (409 price when it differs); { action:
+ * POST /api/market: { action: 'list', u | decor | piece, c, nonce } lists a backpack item by uid, a packed decor piece by
+ * index or a closet piece by instance id (409 closed while the Shop is, worn while the saved look wears it) at c cents; { action: 'buy', id, c, nonce } buys at the price the buyer saw (409 price when it differs); { action:
  * 'delist', id } and { action: 'claim', id } take back a listing or a return that waited for room. A repeated nonce
  * answers as the first did. Answers with the row and the listing.
  */

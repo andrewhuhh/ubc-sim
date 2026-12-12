@@ -4,7 +4,7 @@ import { EVENT_FISH } from '../activities/fishing/eventfish.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
-import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
+import { BOXES, INTRO, PIECE } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 import { RODS } from '../activities/fishing/roddata.js';
 import { HOUR } from '../core/realtime.js';
@@ -147,9 +147,13 @@ export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : Object
 export const MARKET = { fee: 0.1, ceil: 10, decor: [0.5, 3], print: [500, 20000], kinds: ['catch', 'photo', 'trophy', 'fungi'] };
 /** Whether a backpack item may be listed: a listable kind, priced, not bound, not locked, and not a Compass card (stored cash). */
 export const listable = (e) => MARKET.kinds.includes(e?.k) && !BOUND.has(e.k) && !e.lk && !isCompass(e) && price(e) > 0;
-/** A listing's floor and ceiling in cents, as [lo, hi], for a backpack item or ({ decor: id }) a decor piece; null for neither. */
+/** A listing's floor and ceiling in cents, as [lo, hi], for a backpack item, ({ decor: id }) a decor piece or ({ piece: id }) a closet piece (its Shop price up to MARKET.ceil times it); null for none or a bound piece. */
 export function marketBand(e) {
   if (e?.print) return [...MARKET.print];
+  if (e?.piece) {
+    const p = PIECE[e.piece];
+    return !p || pieceBound(p) ? null : [pieceShopPrice(p), pieceShopPrice(p) * MARKET.ceil];
+  }
   if (e?.decor) {
     const c = decorPrice(e.decor);
     return c == null ? null : [Math.round(c * MARKET.decor[0]), Math.round(c * MARKET.decor[1])];
@@ -241,7 +245,7 @@ export function price(e) {
 }
 
 /**
- * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in cents: by band, wear, and chromatic. One
+ * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in dollars by band, half again for a chromatic variant. One
  * rate everywhere, with no shop, time, weather or glut modifier. A box's expected resale stays far below its price.
  */
 export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
@@ -257,4 +261,14 @@ export const boxesPrice = (box, cl, n) => {
   const cheap = Math.min(n, introLeft(box, cl));
   return cheap * box.intro + (n - cheap) * box.price;
 };
-export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));
+/** Whether a cosmetic piece is bound to the account that got it: a quest reward (src 'quest') unless it says trade. Shopkeepers and the Marketplace refuse it and it is worth nothing. */
+export const pieceBound = (p) => p?.src === 'quest' && !p.trade;
+
+/** What the Shop app charges for a cosmetic piece, in dollars by band (economy/shopdrop.js says what is on sale). Always above PIECE_BAND's buyback, chroma included. */
+export const SHOP_BAND = [5, 10, 25, 60, 180, 600];
+
+/** A piece's Shop price in cents (SHOP_BAND). Every colourway costs the same. */
+export const pieceShopPrice = (p) => SHOP_BAND[p.band] * 100;
+
+/** A piece's shopkeeper price in cents (PIECE_BAND), for catalog piece p in chromatic variant c. */
+export const piecePrice = (p, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));
