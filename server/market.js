@@ -14,7 +14,7 @@
 // only while the Shop is open (shopOpen), and not while worn, locked or bound; whoever it goes to (the buyer, or the
 // seller on a return) gets it under a freshly minted instance id, in the same colourway.
 import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
-import { MARKET_OPEN, SHOP_OPEN } from '../src/core/flags.js';
+import { MARKET_OPEN, shopOpen } from '../src/core/flags.js';
 import { marketBand, marketFee, bagCap } from '../src/economy/prices.js';
 import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
@@ -38,8 +38,6 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b
 
 /** The market is open when the flag is, or when the Worker's MARKET_OPEN var is '1' (tests and wrangler dev). */
 export const marketOpen = (env) => MARKET_OPEN || env?.MARKET_OPEN === '1';
-/** Closet pieces list only while the Shop is: the flag, or the Worker's SHOP_OPEN var (tests). */
-export const shopOpen = (env) => SHOP_OPEN || env?.SHOP_OPEN === '1';
 
 async function ipHash(request) {
   const ip = request.headers.get('CF-Connecting-IP');

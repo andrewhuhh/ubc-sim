@@ -19,7 +19,7 @@ styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/phone/shop.css', document.baseURI).href;
 document.head.append(styles);
 
-const SLOT_NAMES = { all: 'All', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras', outfit: 'Outfit' };
+const SLOT_NAMES = { all: 'All', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras', outfit: 'Outfit' };
 const ERR = { funds: 'Not enough on your meal plan', owned: 'You already own that', full: 'Your closet is full', bagfull: 'Your backpack is full', bad_item: 'That has left the Shop', closed: 'The Shop is closed', offline: 'Can\'t reach the Shop right now' };
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const THEME = Object.fromEntries(THEMES.map((t) => [t.id, t]));

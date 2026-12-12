@@ -1387,8 +1387,7 @@ const UI = {
     await frames(4);
   },
   /**
-   * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
-   * for the capture; the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
+   * The Shop app (ui/phone/shop.js) with the stock as shipped (the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
    * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
    * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
    * page with its cap owned), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
@@ -1397,8 +1396,6 @@ const UI = {
   async shop(arg = 'today') {
     localStorage.clear();
     const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
-    const stock = CATALOG.filter((p) => p.box === 'campus' && p.src === 'held');
-    for (const p of [...stock, ...CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band >= 2 && p.band <= 3).slice(0, 8)]) p.src = 'shop';
     const hero = PIECE['campus.pompom-beanie'];
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
