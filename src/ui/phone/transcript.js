@@ -32,7 +32,7 @@ export function transcriptApp({ phone, post }) {
       el.innerHTML = '<p class="ui-empty">Offline</p>';
       return;
     }
-    const open = COURSES.filter((c) => data.have[c.id] > 0).sort((a, b) => data.have[b.id] / b.need - data.have[a.id] / a.need).slice(0, PROGRESS);
+    const open = COURSES.filter((c) => data.have[c.id] > 0).sort((a, b) => !!b.quest - !!a.quest || data.have[b.id] / b.need - data.have[a.id] / a.need).slice(0, PROGRESS);
     const done = [...data.done].reverse().map(([id]) => BY_ID[id]).filter(Boolean);
     el.innerHTML = '<div class="ts">' + progressMeter(data)
       + (open.length ? '<h3 class="ui-h">In progress</h3><ul class="ui-group">' + open.map((c) => rowHtml(c, data.have[c.id])).join('') + '</ul>' : '')

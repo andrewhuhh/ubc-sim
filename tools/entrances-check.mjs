@@ -279,6 +279,26 @@ for (const [rec, spec] of list) {
   interiors.close(st);
 }
 
+// Hub doors (interiors/hubdata.js): while the hubs are on the building stays shut and its doors are stand-ins with
+// steps of their own down to the ground (activities/hubs/hubfront.js frontSteps). Each must be reached on foot from
+// open ground and walked up to its floor at its plane, where E asks into the hub.
+if (!only.length) {
+  const [{ HUBS }, { frontSteps, stepColliders }] = await Promise.all([import('../src/interiors/hubdata.js'), import('../src/activities/hubs/hubfront.js')]);
+  stepColliders(frontSteps(terrain), true);
+  for (const [key, hub] of Object.entries(HUBS)) {
+    hub.doors.forEach((d, i) => {
+      checked++;
+      const what = 'hub ' + key + ' door ' + i + ' (' + d.x.toFixed(1) + ', ' + d.z.toFixed(1) + ')', fx = d.x + d.nx * 1.5, fz = d.z + d.nz * 1.5, r = reachable(fx, fz);
+      if (r.none) return fails.push(what + ': not reachable on foot from open ground ' + OUT + ' m out');
+      const fy = physics.groundAt(fx, fz, terrain(fx, fz) + 0.3, terrain(fx, fz)), into = (p) => -((p.x - d.x) * d.nx + (p.z - d.z) * d.nz);
+      const end = stride(fx, fy, fz, -d.nx * 3, -d.nz * 3, 2, () => false);
+      if (into(end) < -0.6 || Math.abs(end.y - hub.y) > 0.1) fails.push(what + ': walking in stops ' + (-into(end)).toFixed(2) + ' m out, ' + (end.y - hub.y).toFixed(2) + ' m off its floor');
+      else if (verbose) console.log('  ' + what + ': reached from ' + r.seeds + ' starts, walked up to its floor');
+    });
+  }
+  stepColliders([], false);
+}
+
 // The shell paints the doors each interior opens (src/buildings/opendoors.js, read by paintedDoors in doors.js), so
 // what a building shows is what it opens: the table must be what this run opened.
 painted.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[3] - b[3]);

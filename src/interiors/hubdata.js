@@ -42,10 +42,18 @@ export const HUBS = {
 /** The hub with this key, or null. */
 export const hubOf = (key) => (typeof key === 'string' && Object.hasOwn(HUBS, key) ? HUBS[key] : null);
 
-/** Where a player inside hub `key` shows to anyone outside it: its first door at the doors' floor, or null for no hub. */
+/** A hub door's height (m), as its stand-in outside stands (activities/hubs/hubfront.js): tall over 3 m wide, else short. */
+export const DOOR = { tall: 3.0, short: 2.6 };
+export const doorHeight = (d) => (d.w > 3 ? DOOR.tall : DOOR.short);
+
+/** Where markers for a player inside a hub stand: out m from its first door along the normal, over m above its head. */
+export const PIN = { out: 1.5, over: 0.6 };
+
+/** Where a player inside hub `key` shows to anyone outside it: in front of its first door, y the height a marker's label
+ *  sits at over the door's head; or null for no hub. */
 export function hubPin(key) {
   const hub = hubOf(key), d = hub?.doors[0];
-  return d ? { x: d.x, y: hub.y, z: d.z, name: hub.name } : null;
+  return d ? { x: d.x + d.nx * PIN.out, y: hub.y + doorHeight(d) + PIN.over, z: d.z + d.nz * PIN.out, name: hub.name } : null;
 }
 
 /** The hub on this campus building, or null. */

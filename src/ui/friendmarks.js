@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { store } from '../core/store.js';
 import { HOME_ROOM } from '../net/protocol.js';
 import { atHome } from '../activities/residences/homedata.js';
-import { hubOf } from '../interiors/hubdata.js';
+import { hubPin } from '../interiors/hubdata.js';
 import { staffTrack } from '../net/locate.js';
 
 const MAX_PINS = 2;
@@ -40,7 +40,8 @@ export class FriendMarks {
     store.set('friendPins', [...this.pins]);
   }
 
-  /** Online friends in your room: { code, name, color, x, y, z, peer } with y from the peer or the ground. */
+  /** Online friends in your room: { code, name, color, x, y, z, lift, peer } with y from the peer or the ground, and a
+   *  friend inside a hub at its pin (hubPin: y is where the label sits, so no lift). */
   list() {
     const { social, net, ground } = this.ctx;
     if (net.status === 'off') return [];
@@ -52,11 +53,11 @@ export class FriendMarks {
     for (const [code, o] of seen) {
       const f = social.friends.get(code) || { name: o.name };
       const peer = peers.get(code);
-      const inn = !peer && o.room === net.room ? hubOf(o.hub) : null;
+      const inn = !peer && o.room === net.room ? hubPin(o.hub) : null;
       const home = !peer && o.room === HOME_ROOM && !net.room.startsWith(HOME_ROOM) ? atHome(o.x, o.z) : inn ? 'In ' + inn.name : null;
       if (!peer && !home && o.room !== net.room) continue;
-      const s = peer?.state;
-      out.push({ code, name: peer?.name || f.name || 'Player', color: colour(peer?.look?.topColor || f.look?.topColor), x: s ? s.x : o.x, y: s ? s.y : ground(o.x, o.z), z: s ? s.z : o.z, peer, away: o.away, home });
+      const at = peer?.state || inn;
+      out.push({ code, name: peer?.name || f.name || 'Player', color: colour(peer?.look?.topColor || f.look?.topColor), x: at ? at.x : o.x, y: at ? at.y : ground(o.x, o.z), z: at ? at.z : o.z, lift: inn ? 0 : LIFT, peer, away: o.away, home });
     }
     return out;
   }
@@ -78,7 +79,7 @@ export class FriendMarks {
     for (const f of show ? this.list() : []) {
       live.add(f.code);
       const d = Math.hypot(f.x - me.x, f.z - me.z);
-      v.set(f.x, f.y + LIFT, f.z).applyMatrix4(camera.matrixWorldInverse);
+      v.set(f.x, f.y + f.lift, f.z).applyMatrix4(camera.matrixWorldInverse);
       const ahead = v.z < 0, ndcX = ahead ? (v.x * camera.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * camera.projectionMatrix.elements[5]) / -v.z : 0;
       const onScreen = ahead && Math.abs(ndcX) < 0.95 && Math.abs(ndcY) < 0.92;
       let tag = this.tags.get(f.code);
@@ -93,7 +94,7 @@ export class FriendMarks {
         }
         if (tag.firstChild.textContent !== f.name) tag.firstChild.textContent = f.name;
         tag.lastChild.textContent = f.home || fmtDist(d);
-        tag.style.display = 'block';
+        tag.style.display = '';
         tag.style.transform = 'translate(' + ((ndcX + 1) * W / 2).toFixed(1) + 'px,' + ((1 - ndcY) * H / 2).toFixed(1) + 'px) translate(-50%,-100%)';
       } else if (tag) tag.style.display = 'none';
       this.arrow(f, d, onScreen, ndcX, ndcY, W, H);

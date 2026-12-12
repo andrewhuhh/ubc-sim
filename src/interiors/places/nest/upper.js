@@ -204,6 +204,7 @@ function* level3(room) {
   row(room, L3, [[25.35, UP.hall - 0.1, 'AMS IT']], UP.se, -8, -8);
   // The Great Hall's foyer is open to its roof: a glass guard where Level 3 meets it.
   guard(room, room.ly(L3), 44.85, HALL[3], 44.85, 2.5);
+  room.hole(L3, [45, HALL[1], HALL[3], 2.5]);
   yield;
 
   // North-west: SASC (3130), Health & Dental (3127), the archive (3126), Peer Support (3125), AMS Services (3107).
