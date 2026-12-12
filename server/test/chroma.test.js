@@ -1,7 +1,7 @@
 // Box rolls over colourway sets of any length (AGA-566): the chromatic roll covers exactly a piece's colourways, keeps
 // the legacy five-way weights and prismatic share, and leaves the rarity roll alone.
 import { describe, it, expect } from 'vitest';
-import { CATALOG, CHROMA_WEIGHTS, BOX, BANDS } from '../../src/player/cosmeticdata.js';
+import { CATALOG, CHROMA_WEIGHTS, BOX, BANDS, POOLS } from '../../src/player/cosmeticdata.js';
 import { rollBox, rollVariant, variantWeights } from '../../src/economy/closet.js';
 
 const N = 200000;
@@ -10,7 +10,8 @@ const way = (name) => [name, '#000000', '#ffffff'];
 const BUNNY = { id: 'test.bunny', chroma: ['Snow', 'Cocoa', 'Lilac'].map(way) };
 const ORBIT = { id: 'test.orbit', chroma: ['Orange', 'Red', 'Blue', 'Green', 'Yellow', 'Pink', 'Purple', 'Cyan'].map(way) };
 const DINO = { id: 'test.dino', chroma: ['Green', 'Orange', 'Blue', 'Pink', 'Prismatic'].map(way) };
-const LEGACY = CATALOG.filter((p) => p.chroma);
+// The box themes' chromatic legendaries: collection outfits (the costumes) carry colourway sets of other lengths.
+const LEGACY = CATALOG.filter((p) => p.chroma && POOLS[p.box]);
 
 /** The roll as it was before: a fixed 0-4 range on CHROMA_WEIGHTS. */
 const before = (rand) => {
