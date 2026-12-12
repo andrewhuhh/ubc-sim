@@ -332,7 +332,7 @@ export class Region extends DurableObject {
         c.travel = { x: msg[1], z: msg[2], at: this.clock() };
         this.hubs.travelled(c, c.travel.at);
       }
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'aboard' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'sonar' || msg[1] === 'aboard' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
       return;
     } else if (kind === 'e' && (msg[1] === 'hub' || msg[1] === 'hubno')) {
       if (!to && msg[1] === 'hub') this.hubs.message(c, msg[2], this.clock());

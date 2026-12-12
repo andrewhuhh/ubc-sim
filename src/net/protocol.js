@@ -348,6 +348,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'hulls', [record, ...]]]; record is [i, mode, x, z, a, vx, vz, w, t, helm]. A hello from an account whose socket closed on a charter's deck within
 // BACK.ms (server/hulls.js) is followed once by [0, ['e', 'aboard', [i]]] (come back on charter i's deck) or [0, ['e', 'aboard', [-1, x, z]]] (she is gone: the
 // nearest shore to x, z). Clients may not send these to anyone else; the region keeps them.
+// The helm's sonar (fishing/schools.js sonarAt): to the holder alone, at most once a second while a hidden school is in range of the hull,
+// [0, ['e', 'sonar', [s, b]]] (signal 0 to 1, bearing from the bow in eighths clockwise: 0 ahead, 2 starboard, 4 astern, 6 port), then [0, ['e', 'sonar', [0, 0]]] once when it is lost.
 // Personal vehicles (server/cars.js, CAR): a client sends ['e', 'car', [1, id, x, z, a]] to call the car `id` it owns (with keys) to (x, z) facing a,
 // ['e', 'car', [0]] to dismiss its car and, as its owner, ['e', 'car', [2, x, z, a]] to report where it now stands (on leaving the seat). The region answers a
 // refused call or dismiss, to the caller alone, with [0, ['e', 'carno', [why]]]: 'realm' (a realm room), 'own' (not in the garage with keys), 'aboard' (another

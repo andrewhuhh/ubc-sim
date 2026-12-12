@@ -17,6 +17,7 @@ import { CARS_OPEN, shopOpen } from '../src/core/flags.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
+import { schoolAt, seedOf } from '../src/activities/fishing/schools.js';
 
 const TRIES = 4;
 /**
@@ -94,6 +95,12 @@ export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
   return null;
 }
 
+/** Whether a hidden school is under (x, z) at t, from the SCHOOL_SEED secret; null (no schools) while it is unset. */
+const schoolsOf = (env) => {
+  const seed = seedOf(env.SCHOOL_SEED);
+  return seed ? (t, x, z) => !!schoolAt(seed, t, x, z) : null;
+};
+
 /**
  * Gives an account one instance of a quest piece (src 'quest', player/cosmeticdata.js) for quest grant `key`
  * ('<quest id>:<reward id>'), once per account: the instance carries `q: key`, and a piece that can be traded also
@@ -155,7 +162,7 @@ export async function econ(request, env, now = Date.now()) {
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
     const garageWas = garageFact(data.sections?.garage?.keys?.garage);
-    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: shopOpen(env) };
+    const ctx = { now, meter: book.meter, server: true, fix, schools: schoolsOf(env), posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: shopOpen(env) };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
