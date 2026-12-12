@@ -258,4 +258,7 @@ export const boxesPrice = (box, cl, n) => {
   return cheap * box.intro + (n - cheap) * box.price;
 };
 /** A piece's shopkeeper price in cents (PIECE_BAND), for catalog piece p in chromatic variant c. */
+/** Whether a cosmetic piece is bound to the account that got it: a quest reward (src 'quest') unless it says trade. Shopkeepers and the Marketplace refuse it and it is worth nothing. */
+export const pieceBound = (p) => p?.src === 'quest' && !p.trade;
+
 export const piecePrice = (p, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));
