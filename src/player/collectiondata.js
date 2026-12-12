@@ -138,7 +138,7 @@ const EYEWEAR = [
 /** Costumes and effect pieces (drop 4). A glowing piece lights its second colour, except where its builder says otherwise. */
 const C_RED = '#c8102e', ORANGE = '#ef7d22', YELLOW = '#f2d33a', PURPLE = '#7a4fc0', CYAN = '#3ad4e0', MINT = '#9fd9c0', ACID = '#a6d36a', C_GREY = '#8a8f96', DINO = '#5d9b4a', C_GREEN = '#3c8a4a', C_BLUE = '#2f6fd6', CARDINAL = '#b8242c', TEALBIRD = '#1f8a8a', CHAR = '#2b2b30';
 const COSTUMES = [
-  { id: 'costume.cat-ears', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
+  { id: 'costume.cat-ears', src: 'shop', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
     c: [BLACK, PINK], ways: [['Black', BLACK, PINK], ['White', WHITE, PINK], ['Ginger', ORANGE, S_CREAM], ['Lilac', LILAC, WHITE]] },
   { id: 'costume.glow-halo', band: 4, slot: 'head', cut: 'u', name: 'Glow Halo', base: 'halo', pattern: 'solid', fx: 'glow',
     c: [YELLOW, WHITE], ways: [['Gold', YELLOW, WHITE], ['Ice', SKY, WHITE], ['Rose', PINK, WHITE]] },
@@ -150,9 +150,9 @@ const COSTUMES = [
     c: [WHITE, CYAN], ways: [['White', WHITE, CYAN], ['Black', BLACK, ROSE]] },
   { id: 'costume.holo-puffer', band: 4, slot: 'top', cut: 'u', name: 'Holo Puffer', base: 'puffercrop', pattern: 'quilt', fx: 'iris',
     c: [SKY, LILAC], ways: [['Opal', SKY, LILAC], ['Mint', MINT, PINK], ['Night', INK, CYAN]] },
-  { id: 'costume.raccoon-onesie', fills: ['head'], band: 3, slot: 'outfit', cut: 'u', name: 'Raccoon Onesie', base: null, pattern: null, c: null,
+  { id: 'costume.raccoon-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'u', name: 'Raccoon Onesie', base: null, pattern: null, c: null,
     parts: { top: ['onesie', 'solid', C_GREY, BLACK], bottom: ['onesie', 'solid', C_GREY, BLACK], shoes: ['sneakers', 'solid', BLACK, C_GREY], extra: ['raccoonhood', 'raccoontail'] } },
-  { id: 'costume.bunny-onesie', fills: ['head'], band: 3, slot: 'outfit', cut: 'f', name: 'Bunny Onesie', base: null, pattern: null, c: null,
+  { id: 'costume.bunny-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'f', name: 'Bunny Onesie', base: null, pattern: null, c: null,
     parts: { top: ['onesie', 'solid', WHITE, PINK], bottom: ['onesie', 'solid', WHITE, PINK], shoes: ['sneakers', 'solid', WHITE, PINK], extra: ['bunnyhood', 'bunnytail'] },
     chroma: [['Snow', WHITE, PINK], ['Cocoa', BROWN, S_CREAM], ['Lilac', LILAC, WHITE]] },
   { id: 'costume.dino-day', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Dino Day', base: null, pattern: null, c: null,
