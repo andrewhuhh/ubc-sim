@@ -1436,6 +1436,7 @@ parcels = new Parcels({
   pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, 0, got.s, got.u]),
   endTryOn,
+  shop: SHOP_OPEN || devQuery.has('shop') ? () => openPhone('shop', false, 'boxes') : null,
 });
 held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });

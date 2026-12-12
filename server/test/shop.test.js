@@ -118,3 +118,19 @@ describe('outfitbuy', () => {
     expect(apply(state(), { t: 'outfitbuy', id: 'gameday' }, { ...ctx, shop: false })).toEqual({ ok: false, err: 'closed' });
   });
 });
+
+describe('boxbuy from the phone', () => {
+  it('buys a box from anywhere while the Shop is open, on the intro meter like a stall buy', () => {
+    const s = state(5000);
+    const r = apply(s, { t: 'boxbuy', shop: 'phone', id: 'tidewater', u: 0 }, ctx);
+    expect(r).toMatchObject({ ok: true, c: 1499, item: { k: 'box', id: 'tidewater' } });
+    expect(s.closet.intro.style).toBe(1);
+    expect(s.wallet.cents).toBe(5000 - 1499);
+  });
+
+  it('is refused while the Shop is closed; a stall still checks its own boxes', () => {
+    expect(apply(state(), { t: 'boxbuy', shop: 'phone', id: 'tidewater', u: 0 }, { ...ctx, shop: false })).toEqual({ ok: false, err: 'closed' });
+    expect(apply(state(), { t: 'boxbuy', shop: 'farm', id: 'tidewater', u: 0 }, ctx)).toEqual({ ok: false, err: 'bad_shop' });
+    expect(apply(state(), { t: 'boxbuy', shop: 'fish', id: 'tidewater', u: 0 }, { ...ctx, shop: false })).toMatchObject({ ok: true });
+  });
+});

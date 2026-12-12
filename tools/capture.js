@@ -1391,7 +1391,8 @@ const UI = {
    * for the capture; the hero is the pompom beanie): today (the drop, three pieces hearted), catalogue (the Catalogue, Top picked), item (a piece's
    * page, second colourway picked), owned (the same, owned in that colourway), short (the same, with too little on the meal plan),
    * tryon (the same, hearted and being tried on), wish (the Catalogue filtered to the wishlist) or outfit (the Game Day outfit's
-   * page with its cap owned).
+   * page with its cap owned), boxes (the Boxes tab, a few Tidewater pieces owned) box (the Tidewater Stylebox's page, with
+   * pity under way and the intro price) or boxbuy (the same, scrolled to its Buy and odds).
    */
   async shop(arg = 'today') {
     localStorage.clear();
@@ -1402,6 +1403,7 @@ const UI = {
     const s = fresh();
     if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
     if (arg === 'outfit') s.closet = { v: 2, pieces: [{ u: 'capshop2', id: 'campus.ball-cap', c: 0, s: 0, at: 1 }] };
+    if (['boxes', 'box', 'boxbuy'].includes(arg)) s.closet = { v: 2, pieces: CATALOG.filter((p) => p.box === 'tidewater').filter((_, i) => i % 23 === 0).map((p, i) => ({ u: 'capbox' + i, id: p.id, s: 0, at: 1 })), pity: { style: { e: 9, l: 37 } }, intro: { style: 3 } };
     store.set('shopWish', ['today', 'wish', 'tryon'].includes(arg) ? [hero.id, 'campus.varsity', 'campus.knit-scarf'] : []);
     store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
     const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
@@ -1412,7 +1414,9 @@ const UI = {
     phone.addApp(shopApp({ toast: noop, sound: null, tryOn: noop, endTryOn: noop, selfie: noop, now: () => Date.UTC(2026, 11, 12, 18) }));
     phone.openApp('shop');
     if (arg === 'wish') document.querySelector('[data-act="wishes"]').click();
+    else if (['boxes', 'box', 'boxbuy'].includes(arg)) document.querySelector('[data-tab="boxes"]').click();
     else if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'box' || arg === 'boxbuy') document.querySelector('[data-open="b:tidewater"]').click();
     if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
     if (['item', 'owned', 'short', 'tryon'].includes(arg)) {
       document.querySelector('[data-open="' + hero.id + '"]').click();
@@ -1423,7 +1427,24 @@ const UI = {
       document.querySelector('[data-open="campus.wordmark-hoodie"]').click();
       document.querySelector('[data-open="o:gameday"]').click();
     }
+    if (arg === 'boxbuy') document.querySelector('.ph-shop-boxrow').scrollIntoView({ block: 'center' });
     await new Promise((done) => setTimeout(done, 1200));
+    await frames(4);
+  },
+  /**
+   * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
+   * Tidewater boxes, none selected).
+   */
+  async parcels(arg = 'empty') {
+    localStorage.clear();
+    const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
+    const s = fresh();
+    if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: 9120, owned: [] } });
+    const { Parcels } = await import('../src/ui/parcels/parcels.js');
+    const parcels = new Parcels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), avatar: null, sound: null, toast: () => {}, tips: null, net: null, settings: {}, chat: null, players: new Map(), shop: () => {} });
+    parcels.show(true);
+    await new Promise((done) => setTimeout(done, 800));
     await frames(4);
   },
   /**
