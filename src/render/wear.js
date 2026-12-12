@@ -63,8 +63,9 @@ const APPLY = [
   'if ( vWear.x > 0.5 ) {',
   '  float cell = floor( vWear.x - 0.5 );',
   '  vec2 guv = ( vec2( mod( cell, 4.0 ), floor( cell / 4.0 ) ) + clamp( vPat, 0.004, 0.996 ) ) / 4.0;',
-  '  if ( texture2D( uWearGfx, guv ).r < 0.5 ) discard;',
-  '  diffuseColor.rgb = vCol2;',
+  '  float ink = texture2D( uWearGfx, guv ).r;',
+  '  if ( ink < 0.15 ) discard;',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, vCol2, smoothstep( 0.15, 0.5, ink ) );',
   '} else if ( vPat.x > 0.5 ) diffuseColor.rgb = wrPattern( diffuseColor.rgb, vCol2, vPat.x, vPat.y, vBodyRest + vWear.y * vec3( 0.0371, 0.0193, 0.0297 ), vWear.z );',
 ].join('\n');
 
