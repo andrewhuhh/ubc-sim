@@ -35,6 +35,12 @@ export class Notices {
     if (!this.ctx.out()) this.show(note);
   }
 
+  derbyStart(label) {
+    const note = openNote({ icon: 'trophy', label, ask: true, open: ['derby'] }, 'Open derby');
+    if (this.ctx.out()) this.ctx.phone.flash(note);
+    else this.show(note);
+  }
+
   /** Shows note on the HUD toast only, for news the tray doesn't keep. */
   show(note) {
     this.ctx.toast(lineOf(note), note.acts ? SHOW_MS : undefined);
