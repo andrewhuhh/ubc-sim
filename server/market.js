@@ -9,12 +9,13 @@
 // live lease. Prices come from economy/prices.js (marketBand, marketFee); the client names only uids and its price.
 // Rows are the audit log: nothing deletes them. A print of your own poster (k 'print', item { print: poster id }) never
 // leaves the save: its row holds one of the poster's `keep`, waits pending for staff review (server/printqueue.js) unless
-// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home.
+// that image was approved before, and a sale hands the keep to the print it puts in the buyer's home. A poster sells
+// PRINTQ.edition prints at most (printsSold), each numbered by the order it sold.
 // A closet piece (k 'piece', item { piece: id, c?, s }: its colourway and pattern seed, never its instance id) lists
 // only while the Shop is open (shopOpen), and not while worn, locked or bound; whoever it goes to (the buyer, or the
 // seller on a return) gets it under a freshly minted instance id, in the same colourway.
 import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
-import { MARKET_OPEN, SHOP_OPEN } from '../src/core/flags.js';
+import { MARKET_OPEN, shopOpen } from '../src/core/flags.js';
 import { marketBand, marketFee, bagCap } from '../src/economy/prices.js';
 import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
@@ -38,8 +39,6 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b
 
 /** The market is open when the flag is, or when the Worker's MARKET_OPEN var is '1' (tests and wrangler dev). */
 export const marketOpen = (env) => MARKET_OPEN || env?.MARKET_OPEN === '1';
-/** Closet pieces list only while the Shop is: the flag, or the Worker's SHOP_OPEN var (tests). */
-export const shopOpen = (env) => SHOP_OPEN || env?.SHOP_OPEN === '1';
 
 async function ipHash(request) {
   const ip = request.headers.get('CF-Connecting-IP');
@@ -139,6 +138,14 @@ function takeOut(s, body, now, worn) {
 }
 
 export const itemOfRow = (r) => JSON.parse(r.item);
+
+/** A sale of a poster's print counts toward its edition for good, reversed or refunded: the row keeps its buyer. */
+const EDITION = "s.k = 'print' AND s.buyer_id IS NOT NULL";
+/** How many prints of a poster have sold, of PRINTQ.edition. */
+export const printsSold = (env, poster) => env.DB.prepare('SELECT COUNT(*) AS n FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = ?').bind(poster).first('n');
+/** SQL for row m's edition columns: ed_sold, the prints of its poster sold, and ed_no, the number of sale m among them in the order they sold. */
+export const EDITION_COLS = '(SELECT COUNT(*) FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = m.item_id) AS ed_sold, ' +
+  '(SELECT COUNT(*) FROM market_listings s WHERE ' + EDITION + ' AND s.item_id = m.item_id AND (s.sold_at < m.sold_at OR (s.sold_at = m.sold_at AND s.id <= m.id))) AS ed_no';
 
 /** Closes a returning print row: nothing goes back, and the poster's keep the row held is let go. */
 export async function letGo(env, r, now) {
@@ -283,7 +290,7 @@ async function hashOf(bytes) {
  * Lists a print of one of your own live posters ({ print: id }) at c cents inside MARKET.print. The image's earlier
  * decision (print_images, by hash) settles it: approved for you opens at once, rejected or revoked is refused; otherwise it waits
  * pending (at most PRINTQ.pending a seller) and the logs channel hears of it. PRINTQ.rejects rejections in PRINTQ.window
- * stop print listings for PRINTQ.cooldown.
+ * stop print listings for PRINTQ.cooldown. A poster whose PRINTQ.edition prints have sold is refused (sold_out).
  */
 async function listPrint(env, me, body, request, ip, now) {
   const poster = posterId(body.print), c = body.c;
@@ -298,6 +305,7 @@ async function listPrint(env, me, body, request, ip, now) {
   const seen = await env.DB.prepare('SELECT state, account_id FROM print_images WHERE hash = ?').bind(hash).first();
   if (seen && seen.state !== 'approved') throw new HttpError(409, 'rejected');
   if (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND k = 'print' AND item_id = ? AND state IN ('pending', 'open')", me, poster)) throw new HttpError(409, 'listed');
+  if ((await printsSold(env, poster)) >= PRINTQ.edition) throw new HttpError(409, 'sold_out');
   const ok = seen?.account_id === me;
   if (!ok && (await count(env, "SELECT COUNT(*) AS n FROM market_listings WHERE seller_id = ? AND state = 'pending'", me)) >= PRINTQ.pending) throw new HttpError(429, 'pending');
   const r = {
@@ -376,6 +384,7 @@ async function buy(env, me, body, request, now) {
   await caps(env, me, r.seller_id, r.c - r.ref, now);
   const item = itemOfRow(r), ip = await ipHash(request);
   if (item.print && !(await env.DB.prepare("SELECT 1 AS y FROM posters WHERE id = ? AND status = 'live' AND image IS NOT NULL").bind(item.print).first('y'))) throw new HttpError(409, 'gone');
+  if (item.print && (await printsSold(env, item.print)) >= PRINTQ.edition) throw new HttpError(409, 'gone');
   for (let t = 0; t < TRIES; t++) {
     const sv = await load(env, me);
     if (!sv) throw new HttpError(402, 'funds');
@@ -427,21 +436,25 @@ async function claim(env, me, body, now) {
   return r;
 }
 
-/** A row as the client sees it: no IPs, nonces or other account's ids; your own sold rows name the buyer. */
+/**
+ * A row as the client sees it: no IPs, nonces or other account's ids; your own sold rows name the buyer. A print carries
+ * its edition: ed { sold, of }, and once sold its number in it (no).
+ */
 const view = (r, me) => ({
   id: r.id, item: itemOfRow(r), c: r.c, ref: r.ref, fee: r.seller_id === me ? r.fee : undefined, state: r.state, why: r.why,
   until: r.expires_at, mine: r.seller_id === me, bought: r.buyer_id === me, seller: r.code ? { code: r.code, name: r.name } : undefined, sold: r.sold_at,
   buyer: r.seller_id === me && r.bname ? r.bname : undefined,
+  ...(r.k === 'print' && r.ed_sold != null ? { ed: { sold: r.ed_sold, of: PRINTQ.edition }, ...(r.sold_at ? { no: r.ed_no } : {}) } : {}),
 });
 
 async function listing(env, me, k, now = Date.now()) {
-  const SEL = 'SELECT m.*, a.code, a.name FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id';
+  const SEL = 'SELECT m.*, a.code, a.name, ' + EDITION_COLS + ' FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id';
   const kind = typeof k === 'string' && /^[a-z]{1,12}$/.test(k) ? k : null;
   const [open, mine, bought] = await env.DB.batch([
     kind
       ? env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? AND m.k = ? ORDER BY m.created_at DESC LIMIT ?").bind(now, kind, LISTINGS.page)
       : env.DB.prepare(SEL + " WHERE m.state = 'open' AND m.expires_at > ? ORDER BY m.created_at DESC LIMIT ?").bind(now, LISTINGS.page),
-    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'pending', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
+    env.DB.prepare('SELECT m.*, a.code, a.name, b.name AS bname, ' + EDITION_COLS + ' FROM market_listings m LEFT JOIN accounts a ON a.id = m.seller_id LEFT JOIN accounts b ON b.id = m.buyer_id' + " WHERE m.seller_id = ? AND (m.state IN ('open', 'pending', 'returning') OR m.at > ?) ORDER BY m.created_at DESC LIMIT ?").bind(me, now - 7 * DAY, LISTINGS.page),
     env.DB.prepare(SEL + " WHERE m.buyer_id = ? AND m.k = 'print' ORDER BY m.sold_at DESC LIMIT 10").bind(me),
   ]);
   return { open: open.results.map((r) => view(r, me)), mine: mine.results.map((r) => view(r, me)), bought: bought.results.map((r) => view(r, me)), max: LISTINGS.open };

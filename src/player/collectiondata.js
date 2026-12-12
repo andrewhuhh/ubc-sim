@@ -1,15 +1,16 @@
 // Authored collections (AGA-566): pieces added one drop at a time, never generated, with ids <collection>.<slug> that
 // are frozen once shipped (tools/catalog-check.mjs). Pure data: player/cosmeticdata.js appends them to CATALOG and
 // PIECE and keeps them out of the box POOLS. A piece's band, cat, src and retired belong to Gameplay; base, pattern,
-// gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'held' is in the catalog
-// and priced but sold and dropped by nothing; 'quest' is granted by the server only. ways[i] is a colourway
-// [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant index (a fifth entry swaps the pattern for that
-// colourway). fills lists the other slots a piece covers (a dress fills 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
+// gfx, c, ways, trim, fx, parts and fills to the garment builders (player/garments.js). src: 'shop' sells in the Shop
+// app (economy/shopdrop.js; Campus and Street do); 'held' is in the catalog and priced but sold and dropped by nothing; 'quest'
+// is granted by the server only. ways[i] is a colourway [name, c1, c2, gfx?, pattern?] picked by a fit entry's variant
+// index (a fifth entry swaps the pattern for that colourway). fills lists the other slots a piece covers (a dress fills
+// 'bottom'). gfx names a graphic in render/gfxdata.js GFX; a key with no
 // entry there draws nothing (the varsity's letter is part of its model).
 const NAVY = '#002145', GOLD = '#f2a900', WHITE = '#f4f2ec', HEATHER = '#9aa3ad', BLACK = '#1d1d1f', FOREST = '#2f5d3a', RED = '#a6192e';
 
 /** Collections by id, in the order they shipped. */
-export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }, { id: 'eyewear', name: 'Eyewear' }];
+export const COLLECTIONS = [{ id: 'campus', name: 'Campus' }, { id: 'homecoming', name: 'Homecoming' }, { id: 'street', name: 'Street' }, { id: 'eyewear', name: 'Eyewear' }, { id: 'costume', name: 'Costumes' }];
 
 const CAMPUS = [
   { id: 'campus.wordmark-hoodie', band: 1, slot: 'top', name: 'UBC Wordmark Hoodie', base: 'hoodie', pattern: 'solid', gfx: 'ubc-wordmark',
@@ -46,7 +47,7 @@ const CAMPUS = [
     parts: { top: ['gown', 'solid', BLACK, GOLD], bottom: ['chinos', 'solid', BLACK, BLACK], shoes: ['boots', 'solid', BLACK, BLACK], extra: ['mortarboard'] } },
   { id: 'campus.prismatic-varsity', band: 5, slot: 'top', name: 'Prismatic Varsity', base: 'varsity', pattern: 'solid', gfx: 'chenille-u',
     c: [NAVY, GOLD], fx: 'iris', src: 'box' },
-].map((p) => ({ box: 'campus', trim: null, fx: null, parts: null, fills: null, gfx: null, ways: null, cut: 'u', cat: 'merch', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'campus', trim: null, fx: null, parts: null, fills: null, gfx: null, ways: null, cut: 'u', cat: 'merch', src: 'shop', retired: false, ...p }));
 
 const HOMECOMING = [
   { id: 'homecoming.scarf', box: 'homecoming', band: 2, slot: 'acc', name: 'Homecoming Scarf', base: 'hcscarf', pattern: 'knit',
@@ -106,7 +107,7 @@ const STREET = [
     c: [BLACK, METAL], ways: [['Quilted Black', BLACK, METAL], ['Quilted Cream', S_CREAM, METAL], ['Croc Brown', BROWN, METAL, null, 'croc'], ['Croc Green', '#2f4a3a', METAL, null, 'croc']] },
   { id: 'street.hoops-chain', band: 2, slot: 'acc', cut: 'f', name: 'Gold Hoops & Layered Chain', base: 'hoopchain', pattern: 'metal',
     c: [METAL, METAL], ways: [['Gold', METAL, METAL], ['Silver', SILVER, SILVER]] },
-].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'street', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'fashion', src: 'shop', retired: false, ...p }));
 
 /** Eyewear (drop 3): c[0] is the frame and c[1] the lens tint; the round and square frames have open lenses. */
 const TORT = '#6a3d22', CLEAR = '#c9d6de', SMOKE = '#3a3f44', LENS_GREEN = '#2f3f36', AMBER = '#c8782a', BLUSH = '#e7c3c8', PALE = '#dfe8ec', TEAL = '#2a7f86';
@@ -116,7 +117,7 @@ const EYEWEAR = [
     c: [METAL, PALE], ways: [['Gold', METAL, PALE], ['Silver', SILVER, PALE], ['Black', BLACK, PALE]] },
   // 38: the existing square mesh; "Clear" is the translucent-look frame (frame and bridge #c9d6de).
   { id: 'eyewear.square-frames', band: 1, slot: 'eyes', cut: 'u', name: 'Square Frames', base: 'squareglasses', pattern: 'solid',
-    c: [CLEAR, PALE], ways: [['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE], ['Black', BLACK, PALE]] },
+    c: [BLACK, PALE], ways: [['Black', BLACK, PALE], ['Clear', CLEAR, PALE], ['Tortoise', TORT, PALE]] },
   // 39: upswept silhouette.
   { id: 'eyewear.cat-eye', band: 0, slot: 'eyes', cut: 'f', name: 'Cat-eye Frames', base: 'cateye', pattern: 'solid',
     c: [BLACK, SMOKE], ways: [['Black', BLACK, SMOKE], ['Tortoise', TORT, SMOKE], ['Cream', S_CREAM, SMOKE], ['Red', S_RED, SMOKE]] },
@@ -132,10 +133,43 @@ const EYEWEAR = [
   // 43: novelty silhouette, Epic (contract §4: a silhouette used only at Epic and up).
   { id: 'eyewear.heart-shades', band: 3, slot: 'eyes', cut: 'f', name: 'Heart Shades', base: 'heartshades', pattern: 'solid',
     c: [PINK, ROSE], ways: [['Pink', PINK, ROSE], ['Red', S_RED, SMOKE], ['White', WHITE, BLUSH]] },
-].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'held', retired: false, ...p }));
+].map((p) => ({ box: 'eyewear', gfx: null, trim: null, fx: null, parts: null, fills: null, cat: 'eyewear', src: 'shop', retired: false, ...p }));
+
+/** Costumes and effect pieces (drop 4). A glowing piece lights its second colour, except where its builder says otherwise. */
+const C_RED = '#c8102e', ORANGE = '#ef7d22', YELLOW = '#f2d33a', PURPLE = '#7a4fc0', CYAN = '#3ad4e0', MINT = '#9fd9c0', ACID = '#a6d36a', C_GREY = '#8a8f96', DINO = '#5d9b4a', C_GREEN = '#3c8a4a', C_BLUE = '#2f6fd6', CARDINAL = '#b8242c', TEALBIRD = '#1f8a8a', CHAR = '#2b2b30';
+const COSTUMES = [
+  { id: 'costume.cat-ears', src: 'shop', band: 2, slot: 'head', cut: 'f', name: 'Cat-ear Headband', base: 'catears', pattern: 'solid',
+    c: [BLACK, PINK], ways: [['Black', BLACK, PINK], ['White', WHITE, PINK], ['Ginger', ORANGE, S_CREAM], ['Lilac', LILAC, WHITE]] },
+  { id: 'costume.glow-halo', band: 4, slot: 'head', cut: 'u', name: 'Glow Halo', base: 'halo', pattern: 'solid', fx: 'glow',
+    c: [YELLOW, WHITE], ways: [['Gold', YELLOW, WHITE], ['Ice', SKY, WHITE], ['Rose', PINK, WHITE]] },
+  { id: 'costume.neon-horns', band: 4, slot: 'head', cut: 'u', name: 'Neon Horns', base: 'horns', pattern: 'solid', fx: 'glow',
+    c: [C_RED, ORANGE], ways: [['Red', C_RED, ORANGE], ['Violet', PURPLE, PINK], ['Acid', ACID, YELLOW]] },
+  { id: 'costume.light-wings', band: 4, slot: 'bag', cut: 'u', name: 'Light-up Wings', base: 'lightwings', pattern: 'solid', fx: 'glow',
+    c: [WHITE, CYAN], ways: [['Cyan', WHITE, CYAN], ['Magenta', WHITE, ROSE], ['Gold', S_CREAM, YELLOW]] },
+  { id: 'costume.vr-headset', band: 4, slot: 'eyes', cut: 'u', name: 'VR Headset', base: 'vrheadset', pattern: 'solid', fx: 'glow',
+    c: [WHITE, CYAN], ways: [['White', WHITE, CYAN], ['Black', BLACK, ROSE]] },
+  { id: 'costume.holo-puffer', band: 4, slot: 'top', cut: 'u', name: 'Holo Puffer', base: 'puffercrop', pattern: 'quilt', fx: 'iris',
+    c: [SKY, LILAC], ways: [['Opal', SKY, LILAC], ['Mint', MINT, PINK], ['Night', INK, CYAN]] },
+  { id: 'costume.raccoon-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'u', name: 'Raccoon Onesie', base: null, pattern: null, c: null,
+    parts: { top: ['onesie', 'solid', C_GREY, BLACK], bottom: ['onesie', 'solid', C_GREY, BLACK], shoes: ['sneakers', 'solid', BLACK, C_GREY], extra: ['raccoonhood', 'raccoontail'] } },
+  { id: 'costume.bunny-onesie', fills: ['head'], src: 'shop', band: 3, slot: 'outfit', cut: 'f', name: 'Bunny Onesie', base: null, pattern: null, c: null,
+    parts: { top: ['onesie', 'solid', WHITE, PINK], bottom: ['onesie', 'solid', WHITE, PINK], shoes: ['sneakers', 'solid', WHITE, PINK], extra: ['bunnyhood', 'bunnytail'] },
+    chroma: [['Snow', WHITE, PINK], ['Cocoa', BROWN, S_CREAM], ['Lilac', LILAC, WHITE]] },
+  { id: 'costume.dino-day', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Dino Day', base: null, pattern: null, c: null,
+    parts: { top: ['onesie', 'solid', DINO, ACID], bottom: ['onesie', 'solid', DINO, ACID], shoes: ['sneakers', 'solid', DINO, ACID], extra: ['dinohood', 'dinoarms', 'dinotail'] },
+    chroma: [['Green', DINO, ACID], ['Orange', ORANGE, YELLOW], ['Blue', C_BLUE, SKY], ['Pink', PINK, WHITE], ['Prismatic', '#ffffff', '#ffffff']] },
+  { id: 'costume.orbit-suit', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Orbit Suit', base: null, pattern: null, c: null,
+    parts: { top: ['orbitsuit', 'solid', ORANGE, WHITE], bottom: ['onesie', 'solid', ORANGE, WHITE], shoes: ['boots', 'solid', WHITE, ORANGE], extra: ['orbithelmet', 'orbitpack'] },
+    chroma: [['Orange', ORANGE, WHITE], ['Red', C_RED, WHITE], ['Blue', C_BLUE, WHITE], ['Green', C_GREEN, WHITE], ['Yellow', YELLOW, WHITE], ['Pink', PINK, WHITE], ['Purple', PURPLE, WHITE], ['Cyan', CYAN, WHITE]] },
+  { id: 'costume.lab-coat-holo', band: 4, slot: 'outfit', cut: 'u', name: 'Lab Coat, Holo', base: null, pattern: null, c: null, fx: 'glow',
+    parts: { top: ['longsleeve', 'pinstripe', '#f6f4ee', CYAN], bottom: ['chinos', 'solid', '#2b3a55', '#f6f4ee'], shoes: ['sneakers', 'solid', '#2b2f36', '#f6f4ee'], eyes: ['goggles', 'solid', '#cfe8f0', CYAN], extra: ['labcoat'] } },
+  { id: 'costume.bird-suit', fills: ['head'], band: 5, slot: 'outfit', cut: 'u', name: 'Songbird Suit', base: null, pattern: null, c: null,
+    parts: { top: ['plumesuit', 'solid', CARDINAL, S_CREAM], bottom: ['joggers', 'solid', CHAR, CHAR], shoes: ['boots', 'solid', ORANGE, CHAR], extra: ['crestedhood', 'wingcape'] },
+    chroma: [['Cardinal', CARDINAL, S_CREAM], ['Kingfisher', TEALBIRD, ORANGE], ['Finch', YELLOW, CHAR], ['Raven', CHAR, PURPLE], ['Prismatic', '#ffffff', '#ffffff']] },
+].map((p) => ({ box: 'costume', gfx: null, trim: null, fx: null, parts: null, fills: null, ways: null, cat: 'costume', src: 'held', retired: false, ...p }));
 
 /** Every collection piece, in shipping order. */
-export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET, ...EYEWEAR];
+export const COLLECTION_PIECES = [...CAMPUS, ...HOMECOMING, ...STREET, ...EYEWEAR, ...COSTUMES];
 
 /**
  * Costumes only the cast wears: outfits a locally built avatar can name in its fit (fit.outfit: ['cast.bird']) that

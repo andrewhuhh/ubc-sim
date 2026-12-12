@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxesPrice, BOX_PACK, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
 import { onSale, bundlesOnSale, bundlePrice } from './shopdrop.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
@@ -358,8 +358,8 @@ function remove(bag, us) {
  * { t: 'mktbuy', car, paint, at? } buys one into garage.cars as { id, paint, got, keys: 0, spot }, at most one of a kind (`owned`),
  * `spot` the parkade (world/parkingdata.js PARKADES) nearest `fix` on the server, else `at` ([x, z]); { t: 'carkeys', id }
  * hands its keys over at that parkade (keys: 1, spot dropped), on the server only within CAR_PICKUP m of it (`far`).
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack (shop 'phone', the Shop app, only
- * while the Shop is open); { t: 'open', u } opens one (server
+ * Cosmetics: { t: 'boxbuy', shop, id, u, qty } buys a box from its seller into the backpack (shop 'phone', the Shop app, only
+ * while the Shop is open), or with qty BOX_PACK (server only) that many at once, charged once and all or none; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`. { t: 'piecebuy', id, c } buys a piece the Shop has on sale
  * (economy/shopdrop.js) at pieceShopPrice into the closet (server only, while the Shop is open), refusing one already
@@ -566,12 +566,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
       if (a.shop === 'phone' ? !shop : a.shop !== box.shop) return { ok: false, err: a.shop === 'phone' ? 'closed' : 'bad_shop' };
-      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
-      const c = boxPrice(box, s.closet);
+      const qty = a.qty ?? 1;
+      if (qty !== 1 && qty !== BOX_PACK) return { ok: false, err: 'bad_qty' };
+      if (qty > 1 && !server) return { ok: false, err: 'server_only' };
+      if (bag.items.length + qty > bagCap(bag)) return { ok: false, err: 'full' };
+      const c = boxesPrice(box, s.closet, qty), intro = Math.min(qty, introLeft(box, s.closet));
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
-      if (introLeft(box, s.closet)) (s.closet.intro ||= {})[box.tier] = (s.closet.intro[box.tier] || 0) + 1;
-      return { ok: true, c, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
+      if (intro) (s.closet.intro ||= {})[box.tier] = (s.closet.intro[box.tier] || 0) + intro;
+      if (qty === 1) return { ok: true, c, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
+      return { ok: true, c, boxes: Array.from({ length: qty }, () => place(bag, { k: 'box', id: box.id }, 0, now)) };
     }
     case 'bagbuy': {
       if (a.shop !== BAG.shop) return { ok: false, err: 'bad_shop' };
@@ -809,8 +813,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'closed' };
       const p = PIECE[a.id], n = p?.ways?.length || p?.chroma?.length || 0;
       if (!p || !onSale(a.id, now)) return { ok: false, err: 'bad_item' };
-      const c = n && Number.isInteger(a.c) && a.c >= 0 && a.c < n ? a.c : undefined;
-      if (a.c != null && c === undefined) return { ok: false, err: 'bad_item' };
+      if (a.c != null && !(n && Number.isInteger(a.c) && a.c >= 0 && a.c < n)) return { ok: false, err: 'bad_item' };
+      const c = a.c ?? (p.chroma ? 0 : undefined);
       if (s.closet.pieces.some((x) => x.id === a.id && x.c === c)) return { ok: false, err: 'owned' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       const cost = pieceShopPrice(p);

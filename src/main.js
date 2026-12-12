@@ -1615,7 +1615,8 @@ const decorPhone = residencesOn ? decorApp({ decor, units, close: () => held.clo
 if (decorPhone) phone.addApp(decorPhone);
 const marketPhone = residencesOn ? marketApp({ market: new Market(), toast, sound, tips, at: () => [P.pos.x, P.pos.z], mark: (x, z, name) => marks.add(x, z, { name }), showMap: (x, z) => { openMap(); fullMap.center(x, z); }, clothesOn: SHOP_OPEN || devQuery.has('shop'), fit: () => avatar.look.fit || {} }) : null;
 if (marketPhone) phone.addApp(marketPhone);
-if (SHOP_OPEN || devQuery.has('shop')) phone.addApp(shopApp({ toast, sound, tryOn: (list) => tryOn(...list), endTryOn, selfie: (f) => { selfie = f; } }));
+const shopPhone = SHOP_OPEN || devQuery.has('shop') ? shopApp({ toast, sound, tryOn: (list) => tryOn(...list), endTryOn, selfie: (f) => { selfie = f; } }) : null;
+if (shopPhone) phone.addApp(shopPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
@@ -2032,7 +2033,7 @@ watchLongFrames({
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
-const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {});
+const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).then(() => shopPhone?.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
 const warming = Promise.all([

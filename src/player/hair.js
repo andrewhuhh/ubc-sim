@@ -207,6 +207,7 @@ export function tuck(geo, cover) {
  * headwear) its under-hat shape when it names one, tucked either way.
  */
 export function buildHair(id, cover) {
+  if (cover?.hide) return [];
   const build = (cover && UNDER_BUILD[HAIR[id]?.under]) || HAIR_BUILD[id] || HAIR_BUILD.none;
   const parts = build().map((p) => (Array.isArray(p) ? p : [p, 0]));
   return cover ? parts.map(([g, tone]) => [tuck(g, cover), tone]).filter(([g]) => g) : parts;

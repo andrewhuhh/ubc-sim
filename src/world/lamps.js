@@ -103,7 +103,7 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const osm = spots.length;
   const nearReal = (x, z) => spots.some((s, i) => i < osm && Math.abs(s[0] - x) < REAL_GAP && Math.abs(s[1] - z) < REAL_GAP && Math.hypot(s[0] - x, s[1] - z) < REAL_GAP);
   for (const road of data.roads) {
-    if (road.w < 7 || skip?.has(road)) continue;
+    if ((road.cw || road.w) < 7 || skip?.has(road)) continue;
     const p = road.p;
     let carry = 12, side = 1;
     for (let i = 2; i < p.length; i += 2) {

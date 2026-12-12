@@ -18,6 +18,21 @@ export async function posterImage(id, m) {
   }
 }
 
+/**
+ * A hung print's image and, for one bought on the Marketplace (listing m), its number in the edition and the artist:
+ * { img, no, of, by }, or null when the poster is gone, hidden or its image revoked.
+ */
+export async function printImage(id, m) {
+  try {
+    const res = await fetch(API + POSTERS.path + '/' + id + (m ? '?m=' + m : ''), { credentials: 'same-origin' });
+    if (!res.ok) return null;
+    const h = res.headers, by = h.get('X-Print-By');
+    return { img: await createImageBitmap(await res.blob()), no: Number(h.get('X-Print-No')) || 0, of: Number(h.get('X-Print-Of')) || 0, by: by ? decodeURIComponent(by) : '' };
+  } catch {
+    return null;
+  }
+}
+
 const base64 = async (blob) => {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let s = '';
@@ -36,7 +51,7 @@ export const takeDown = (id) => call('DELETE', POSTERS.path + '/' + id).catch(()
 /** Reports someone else's poster. */
 export const reportPoster = (id) => call('POST', POSTERS.path + '/' + id + '/report').catch(() => ({ ok: false }));
 
-/** Your posters a print for your room can show (server/prints.js), [{ id, at }] newest first, or null. */
+/** Your posters a print for your room can show (server/prints.js), [{ id, at, sold, of }] newest first (sold of its edition of prints on the Marketplace), or null. */
 export async function listPrints() {
   const r = await call('GET', '/home/prints').catch(() => null);
   return r?.ok ? r.data.posters : null;
