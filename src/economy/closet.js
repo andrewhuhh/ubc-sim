@@ -20,7 +20,18 @@ const pick = (list, weights, rand) => {
   for (let i = 0; i < list.length; i++) if ((r -= weights[i]) < 0) return list[i];
   return list[list.length - 1];
 };
-const variant = (p, rand) => (p.chroma ? pick([0, 1, 2, 3, 4], CHROMA_WEIGHTS, rand) : undefined);
+/**
+ * The roll weights of a chromatic piece's colourways, one per entry, so a roll covers exactly its colourways: a
+ * colourway named 'Prismatic' takes CHROMA_WEIGHTS' last (prismatic) weight, and the others take its plain weights in
+ * order, the last plain weight repeating for any past them. Five colourways ending in Prismatic weigh CHROMA_WEIGHTS.
+ */
+export const variantWeights = (p) => {
+  const plain = CHROMA_WEIGHTS.slice(0, -1), prism = CHROMA_WEIGHTS.at(-1);
+  let k = 0;
+  return p.chroma.map(([name]) => (name === 'Prismatic' ? prism : plain[Math.min(k++, plain.length - 1)]));
+};
+/** A rolled piece's chromatic variant: an index into its colourways, or undefined for a piece without any. */
+export const rollVariant = (p, rand) => (p.chroma?.length ? pick(p.chroma.map((_, i) => i), variantWeights(p), rand) : undefined);
 const same = (a, id, c) => a.id === id && (a.c ?? null) === (c ?? null);
 
 /** The id a piece saved with a numeric uid gets: a bijection of the 32-bit number, so two never meet and 8-character minted ids never match one. */
@@ -69,7 +80,7 @@ export function rollBox(box, rand, cl = null) {
   const band = pick(BANDS.map((_, i) => i), cl ? pityRates(box.rates, box.pity, cl.pity?.[box.tier]) : box.rates, rand);
   if (cl) count(cl, box, band);
   const pool = POOLS[box.theme][band], p = pool[Math.floor(rand() * pool.length)];
-  const c = variant(p, rand);
+  const c = rollVariant(p, rand);
   return { id: p.id, ...(c !== undefined ? { c } : {}), s: Math.floor(rand() * 1000) };
 }
 
