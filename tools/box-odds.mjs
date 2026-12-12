@@ -43,7 +43,7 @@ function resale(box) {
   for (let i = 0; i < N; i++) {
     const cl = { pity: {} };
     for (let k = 0; k < INTRO * 3; k++) {
-      const got = rollBox(box, rand, cl), c = piecePrice(PIECE[got.id], got.w, got.c);
+      const got = rollBox(box, rand, cl), c = piecePrice(PIECE[got.id], got.c);
       if (k < INTRO) intro += c;
       else if (k >= INTRO * 2) later += c;
     }
@@ -51,7 +51,7 @@ function resale(box) {
   const settled = { pity: {} };
   for (let k = 0; k < 200000; k++) {
     const got = rollBox(box, rand, settled);
-    if (k >= 1000) later += piecePrice(PIECE[got.id], got.w, got.c);
+    if (k >= 1000) later += piecePrice(PIECE[got.id], got.c);
   }
   return { intro: intro / N, open: later / (N * INTRO + 199000) };
 }
@@ -76,5 +76,5 @@ for (const t of TIERS) {
     console.log(row(box, 'Legendary, after', stats(after.leg), box.pity?.hard));
   } else console.log('\nRolls Rare at most, so no pity.');
   const r = resale(box), tb = resale(BOXES.find((b) => b.tier === t.key && b.theme === 'thunderbird'));
-  console.log('\nResale, average theme / Thunderbird (the cleanest wear): the first ' + INTRO + ' opens ' + $(r.intro) + ' / ' + $(tb.intro) + ' against ' + $(INTRO * box.intro) + ' paid; one later open ' + $(r.open) + ' / ' + $(tb.open) + ' against ' + $(box.price) + '.\n');
+  console.log('\nResale, average theme / Thunderbird: the first ' + INTRO + ' opens ' + $(r.intro) + ' / ' + $(tb.intro) + ' against ' + $(INTRO * box.intro) + ' paid; one later open ' + $(r.open) + ' / ' + $(tb.open) + ' against ' + $(box.price) + '.\n');
 }

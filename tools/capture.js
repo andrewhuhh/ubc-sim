@@ -41,6 +41,7 @@ const UI = {
   /**
    * arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page.
    * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
+   * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack.
    */
   async inventory(arg) {
     localStorage.clear();
@@ -52,7 +53,9 @@ const UI = {
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
     const home = arg && !award && arg !== 'parcelnudge' ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
-    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home });
+    const pieces = (q.get('pieces') || '').split(',').filter(Boolean).flatMap((s) => { const [id, n = 1] = s.split('*'); return Array.from({ length: +n }, () => id); })
+      .map((id, i) => ({ u: 'cap' + String(i).padStart(5, '0'), id, s: i * 37, at: i }));
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home, ...(pieces.length ? { closet: { v: 2, pieces } } : {}) });
     const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
     const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
@@ -65,6 +68,7 @@ const UI = {
       inv.root.querySelector('[data-tab="tools"]').scrollIntoView({ inline: 'center' });
     }
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
+    else if (q.get('pick') === 'piece') inv.pick(inv.groups.find((g) => g.kind === 'piece'));
     else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
   },
