@@ -882,6 +882,7 @@ const UI = {
     const hud = new Hud({ mp: { net: { peers: new Map() } }, player: P, avatar: { tag: { material: {} } }, settings: {}, save() {}, state: () => 'play', mark() {}, onUi: (on) => cine.changed(on) });
     cine = new Cinematic({ hud, tips: { active: null, toast: null, crowded: () => false }, player: P, fishing: { equipped: false }, drone: { on: false }, playing: () => true, busy: none, host: () => document.getElementById('tip-stack'), close() {} });
     window.__cine = { cine, hud, touch };
+    if (arg === 'hud') return touch?.update();
     const tick = () => { cine.update(1 / 30); touch?.update(); };
     for (let i = 0; i < 302; i++) cine.update(1 / 30);
     touch?.update();
@@ -2474,6 +2475,35 @@ const UI = {
     const now = Date.now();
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
+  },
+  async eventshout(arg) {
+    await UI.cinematic('hud');
+    const [{ Chat }, { Notices }, { eventShouts }, { EVENTS }, { fillToast }, { autoclose }] = await Promise.all([
+      import('../src/net/chat.js'), import('../src/ui/notices.js'), import('../src/activities/events/shouts.js'), import('../src/activities/events/eventdata.js'),
+      import('../src/ui/toast.js'), import('../src/ui/ui.js'),
+    ]);
+    const el = document.getElementById('toast');
+    const notices = new Notices({ el, phone: { ctx: {}, renderNotes() {} }, out: () => false, open: (id) => { el.dataset.opened = id; }, toast(text, ms) {
+      fillToast(el, text);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    } });
+    const chat = new Chat({ net: { on() {} }, players: { clearBubbles() {} }, safety: { onMute() {} }, enabled: arg !== 'hidden', name: () => 'Ann' });
+    chat.setScope('global');
+    const ev = { ...EVENTS[0], state: 'soon' };
+    let t = ev.start - 3600e3;
+    const update = eventShouts(chat, notices, () => t);
+    t = ev.start - (arg === 'lead' ? 300e3 : 42500);
+    update([ev], t);
+    if (arg !== 'lead') {
+      t = ev.start - 12500;
+      update([ev], t);
+      if (arg !== 'clock') {
+        t = ev.start;
+        update([{ ...ev, state: 'live' }], t);
+      }
+    }
+    await new Promise((done) => setTimeout(done, 350));
   },
   /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {

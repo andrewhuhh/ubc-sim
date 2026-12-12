@@ -43,6 +43,28 @@ const befriend = async (a, b) => {
 };
 
 describe('presence', () => {
+  it('invalidates the schedule for guests across rooms on edits, cancellations and clears', async () => {
+    const a = client(ORIGIN), b = client(ORIGIN);
+    for (const c of [a, b]) await c.call('POST', '/api/session');
+    const pa = await connect(a), pb = await connect(b);
+    pa.send(['p', 'world', 0, 0, 0]);
+    pb.send(['p', 'world-2', 0, 0, 0]);
+    const start = Date.now() + 305e3;
+    for (const edit of [{ kind: 'derby', name: 'Test', start }, { off: true }, { clear: true }]) {
+      const r = await a.call('POST', '/api/admin/events', { body: { id: 'edit', ...edit }, headers: { Authorization: 'Bearer test-admin-key-0123456789' } });
+      expect(r.status).toBe(200);
+      for (const p of [pa, pb]) {
+        await until(() => p.got.some((m) => m[0] === 'events'));
+        expect(p.got.filter((m) => ['g', 'events'].includes(m[0]))).toEqual([['events']]);
+        p.got.length = 0;
+      }
+      const { data } = await b.call('GET', '/api/events');
+      expect(data.events.some((e) => e.id === 'edit')).toBe(!!edit.start);
+    }
+    pa.ws.close(1000);
+    pb.ws.close(1000);
+  });
+
   it('needs a session', async () => {
     const res = await worker.fetch(new Request(ORIGIN + PRESENCE.path, { headers: { Upgrade: 'websocket' } }), env);
     expect(res.status).toBe(401);

@@ -19,7 +19,7 @@ const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', mo
 const place = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 /** The derby shown now, or null. */
-export const shownDerby = () => events().find((e) => e.kind === 'derby') || null;
+export const shownDerby = () => events().find((e) => e.kind === 'derby' && e.state === 'live') || events().find((e) => e.kind === 'derby') || null;
 
 /** The board's clock line for ev at now: [label, value]. */
 export function clockOf(ev, now) {
@@ -69,7 +69,9 @@ export function derbyApp({ tips }) {
   onEvents(() => {
     phone?.showApp('derby', !!shownDerby());
     if (!open) return;
-    ev = shownDerby();
+    const next = shownDerby();
+    if (ev && next && ev.id === next.id && ev.state === next.state && ev.start === next.start && ev.end === next.end && ev.name === next.name) return;
+    ev = next;
     if (ev) load();
   });
   return {
