@@ -18,7 +18,7 @@ import { requireAdmin } from './staff.js';
 import { stored, economyOf, putEconomy, writeSave } from './save.js';
 import { announce } from './news.js';
 import * as derby from './derby.js';
-import { hookFor, postDiscord } from './discord.js';
+import { escapeDiscord, hookFor, postDiscord } from './discord.js';
 import { adminAlert } from './alerts.js';
 
 export const RULES = { derby };
@@ -202,7 +202,7 @@ export async function eventStats(env, ev) {
   return { id: ev.id, entries: entries.results[0].n, catches: entries.results[0].catches, phases };
 }
 
-/** Posts one embed to the automations channel (server/discord.js) unless EVENT_DISCORD is '0'. Resolves with whether it is done (true when off). */
+/** Posts one embed to the events channel (server/discord.js) unless EVENT_DISCORD is '0'. Resolves with whether it is done (true when off). */
 async function discord(env, embed) {
   if (env.EVENT_DISCORD === '0' || !hookFor(env, 'event')) return true;
   return (await postDiscord(env, 'event', { embeds: [embed] }, { ms: SEND_MS })).ok;
@@ -211,12 +211,12 @@ async function discord(env, embed) {
 const unix = (ms) => Math.floor(ms / 1000);
 /** The Discord embed for an event's step: 'soon' (announced), 'live', 'over' (with the result). */
 export async function embedFor(env, ev, step) {
-  const t = titleOf(ev), color = 0x2f7d6d;
+  const t = escapeDiscord(titleOf(ev)), color = 0x2f7d6d;
   if (step === 'soon') return { title: t, description: '<t:' + unix(ev.start) + ':F> (<t:' + unix(ev.start) + ':R>), ' + ev.mins + ' min. Fish anywhere on campus: the heaviest catch of each species wins a trophy.', color };
   if (step === 'live') return { title: t + ' is on', description: 'Ends <t:' + unix(endOf(ev)) + ':R>. Every catch counts.', color };
   const lines = RULES[ev.kind].summary ? await RULES[ev.kind].summary(env, ev) : [];
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM event_entries WHERE event_id = ?').bind(ev.id).first();
-  return { title: t + ' results', description: (lines.length ? lines.join('\n') + '\n' : '') + n + ' players took part.', color };
+  return { title: t + ' results', description: (lines.length ? lines.map(escapeDiscord).join('\n') + '\n' : '') + n + ' players took part.', color };
 }
 
 /** Works out an event's awards and queues them (event_awards); the cron gives them out. */

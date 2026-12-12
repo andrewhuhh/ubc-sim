@@ -5,11 +5,14 @@
 // go to the private #ops channel (OPS_WEBHOOK_URL), else to the logs channel. The chat mirror alone never leaves its own webhooks: its system
 // lines (kind chat) go to CHAT_WEBHOOK_URL or nowhere, and its player lines (kind chatplayer) go to
 // PLAYER_MESSAGES_WEBHOOK_URL, else CHAT_WEBHOOK_URL, else nowhere, so in-game chat never lands in another channel.
+// The public game events channel (kinds event, sky and frenzy: timed event steps, sky-event forecasts, notable frenzies) is its own
+// webhook, EVENTS_WEBHOOK_URL, with no fallback: unset, those posts go nowhere and never to another channel.
 // Every body goes out with allowed_mentions that parse nothing, and a webhook URL is never logged.
 
 /** Channel -> the secret that holds its webhook URL. */
 export const HOOKS = {
   automations: 'AUTOMATIONS_WEBHOOK_URL',
+  events: 'EVENTS_WEBHOOK_URL',
   feedback: 'FEEDBACK_WEBHOOK_URL',
   kudos: 'KUDOS_WEBHOOK_URL',
   logs: 'LOGS_WEBHOOK_URL',
@@ -22,8 +25,9 @@ export const HOOKS = {
 export const KINDS = {
   digest: 'automations',
   newsletter: 'automations',
-  event: 'automations',
-  sky: 'automations',
+  event: 'events',
+  sky: 'events',
+  frenzy: 'events',
   summary: 'automations',
   feedback: 'feedback',
   kudos: 'kudos',
@@ -40,6 +44,7 @@ export const KINDS = {
 /** Channel -> the secrets tried in order when its own is unset. */
 export const FALLBACK = {
   automations: ['DISCORD_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL'],
+  events: [],
   feedback: ['DISCORD_WEBHOOK_URL'],
   kudos: ['FEEDBACK_WEBHOOK_URL', 'DISCORD_WEBHOOK_URL'],
   logs: ['DISCORD_WEBHOOK_URL'],

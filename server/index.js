@@ -5,6 +5,7 @@ import { flushAlerts } from './alerts.js';
 import { postDigest } from './digest.js';
 import { tickEvents } from './events.js';
 import { tickSkycast } from './skycast.js';
+import { tickFrenzycast } from './frenzycast.js';
 import { tickTops } from './tops.js';
 import { pruneChatLog } from './chatlog.js';
 import { pruneFishStats } from './fishstats.js';
@@ -62,6 +63,7 @@ export default {
     ctx.waitUntil(flushAlerts(env).catch((err) => console.error('flush alerts', String(err))));
     ctx.waitUntil(postDigest(env).catch((err) => console.error('digest', String(err))));
     ctx.waitUntil(tickSkycast(env).catch((err) => console.error('skycast', String(err))));
+    ctx.waitUntil(tickFrenzycast(env).catch((err) => console.error('frenzycast', String(err))));
     ctx.waitUntil(tickEvents(env).catch((err) => console.error('events', String(err))));
     ctx.waitUntil(tickTops(env).catch((err) => console.error('tops', String(err))));
     ctx.waitUntil(pruneChatLog(env).catch((err) => console.error('chat log prune', String(err))));

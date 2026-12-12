@@ -12,8 +12,8 @@ import { SESSION_COOKIE, RT, PRESENCE, CHAT, regionName } from '../../src/net/pr
 import { sillyLines } from '../../src/net/silly.js';
 
 const ORIGIN = 'https://ubcsim.test';
-const URLS = { old: 'https://discord.test/api/webhooks/1/old', automations: 'https://discord.test/api/webhooks/2/auto', feedback: 'https://discord.test/api/webhooks/3/feedback', kudos: 'https://discord.test/api/webhooks/4/kudos', logs: 'https://discord.test/api/webhooks/5/logs', chat: 'https://discord.test/api/webhooks/6/chat', players: 'https://discord.test/api/webhooks/7/players', ops: 'https://discord.test/api/webhooks/8/ops' };
-const ALL = { DISCORD_WEBHOOK_URL: URLS.old, AUTOMATIONS_WEBHOOK_URL: URLS.automations, FEEDBACK_WEBHOOK_URL: URLS.feedback, KUDOS_WEBHOOK_URL: URLS.kudos, LOGS_WEBHOOK_URL: URLS.logs, CHAT_WEBHOOK_URL: URLS.chat, PLAYER_MESSAGES_WEBHOOK_URL: URLS.players, OPS_WEBHOOK_URL: URLS.ops };
+const URLS = { old: 'https://discord.test/api/webhooks/1/old', automations: 'https://discord.test/api/webhooks/2/auto', feedback: 'https://discord.test/api/webhooks/3/feedback', kudos: 'https://discord.test/api/webhooks/4/kudos', logs: 'https://discord.test/api/webhooks/5/logs', chat: 'https://discord.test/api/webhooks/6/chat', players: 'https://discord.test/api/webhooks/7/players', ops: 'https://discord.test/api/webhooks/8/ops', events: 'https://discord.test/api/webhooks/9/events' };
+const ALL = { DISCORD_WEBHOOK_URL: URLS.old, AUTOMATIONS_WEBHOOK_URL: URLS.automations, FEEDBACK_WEBHOOK_URL: URLS.feedback, KUDOS_WEBHOOK_URL: URLS.kudos, LOGS_WEBHOOK_URL: URLS.logs, CHAT_WEBHOOK_URL: URLS.chat, PLAYER_MESSAGES_WEBHOOK_URL: URLS.players, OPS_WEBHOOK_URL: URLS.ops, EVENTS_WEBHOOK_URL: URLS.events };
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
 const H = 3600e3;
 const NAMES = Object.fromEntries(Object.entries(URLS).map(([k, v]) => [v, k]));
@@ -57,16 +57,18 @@ async function account(name, role = null, overrides = ALL) {
 
 describe('webhook routing', () => {
   it('sends each kind to its channel secret', () => {
-    const want = { digest: 'automations', newsletter: 'automations', event: 'automations', sky: 'automations', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', ops: 'ops', chat: 'chat', chatplayer: 'players' };
+    const want = { digest: 'automations', newsletter: 'automations', event: 'events', sky: 'events', frenzy: 'events', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', ops: 'ops', chat: 'chat', chatplayer: 'players' };
     expect(KINDS).toEqual(want);
     for (const [kind, channel] of Object.entries(want)) expect(hookFor(ALL, kind)).toBe(URLS[channel]);
-    expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'OPS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
+    expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'EVENTS_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'OPS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
     expect(hookFor(ALL, 'nope')).toBe('');
   });
 
   it('falls back to DISCORD_WEBHOOK_URL when a channel secret is unset, and the chat mirror never does', () => {
     const only = { DISCORD_WEBHOOK_URL: URLS.old };
-    for (const kind of ['digest', 'event', 'feedback', 'kudos', 'mod', 'report', 'automod', 'admin', 'ops']) expect(hookFor(only, kind)).toBe(URLS.old);
+    for (const kind of ['digest', 'feedback', 'kudos', 'mod', 'report', 'automod', 'admin', 'ops']) expect(hookFor(only, kind)).toBe(URLS.old);
+    for (const kind of ['event', 'sky', 'frenzy']) expect(hookFor(only, kind)).toBe('');
+    for (const kind of ['event', 'sky', 'frenzy']) expect(hookFor({ ...ALL, EVENTS_WEBHOOK_URL: '' }, kind)).toBe('');
     expect(hookFor({ ...ALL, OPS_WEBHOOK_URL: '' }, 'ops')).toBe(URLS.logs);
     expect(hookFor(only, 'chat')).toBe('');
     expect(hookFor({ ...ALL, CHAT_WEBHOOK_URL: '' }, 'chat')).toBe('');
