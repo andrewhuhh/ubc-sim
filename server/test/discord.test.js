@@ -57,7 +57,7 @@ async function account(name, role = null, overrides = ALL) {
 
 describe('webhook routing', () => {
   it('sends each kind to its channel secret', () => {
-    const want = { digest: 'automations', newsletter: 'automations', event: 'events', sky: 'events', frenzy: 'events', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', ops: 'ops', chat: 'chat', chatplayer: 'players' };
+    const want = { digest: 'automations', newsletter: 'automations', event: 'events', sky: 'events', frenzy: 'events', weather: 'events', summary: 'automations', feedback: 'feedback', kudos: 'kudos', mod: 'logs', report: 'logs', automod: 'logs', admin: 'logs', market: 'logs', ops: 'ops', chat: 'chat', chatplayer: 'players' };
     expect(KINDS).toEqual(want);
     for (const [kind, channel] of Object.entries(want)) expect(hookFor(ALL, kind)).toBe(URLS[channel]);
     expect(Object.values(HOOKS).sort()).toEqual(['AUTOMATIONS_WEBHOOK_URL', 'CHAT_WEBHOOK_URL', 'EVENTS_WEBHOOK_URL', 'FEEDBACK_WEBHOOK_URL', 'KUDOS_WEBHOOK_URL', 'LOGS_WEBHOOK_URL', 'OPS_WEBHOOK_URL', 'PLAYER_MESSAGES_WEBHOOK_URL']);
@@ -67,8 +67,8 @@ describe('webhook routing', () => {
   it('falls back to DISCORD_WEBHOOK_URL when a channel secret is unset, and the chat mirror never does', () => {
     const only = { DISCORD_WEBHOOK_URL: URLS.old };
     for (const kind of ['digest', 'feedback', 'kudos', 'mod', 'report', 'automod', 'admin', 'ops']) expect(hookFor(only, kind)).toBe(URLS.old);
-    for (const kind of ['event', 'sky', 'frenzy']) expect(hookFor(only, kind)).toBe('');
-    for (const kind of ['event', 'sky', 'frenzy']) expect(hookFor({ ...ALL, EVENTS_WEBHOOK_URL: '' }, kind)).toBe('');
+    for (const kind of ['event', 'sky', 'frenzy', 'weather']) expect(hookFor(only, kind)).toBe('');
+    for (const kind of ['event', 'sky', 'frenzy', 'weather']) expect(hookFor({ ...ALL, EVENTS_WEBHOOK_URL: '' }, kind)).toBe('');
     expect(hookFor({ ...ALL, OPS_WEBHOOK_URL: '' }, 'ops')).toBe(URLS.logs);
     expect(hookFor(only, 'chat')).toBe('');
     expect(hookFor({ ...ALL, CHAT_WEBHOOK_URL: '' }, 'chat')).toBe('');

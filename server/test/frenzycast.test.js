@@ -19,7 +19,7 @@ const hooked = (status = () => 204) => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('frenzy posts', () => {
-  it('are due only for a Rare or better frenzy, from its start for a few minutes', () => {
+  it('are due only for a Epic or better frenzy, from its start for a few minutes', () => {
     const f = next();
     expect(frenzyDue(f.start - 1).some((x) => x.id === f.id)).toBe(false);
     expect(frenzyDue(f.start).some((x) => x.id === f.id)).toBe(true);
@@ -28,9 +28,9 @@ describe('frenzy posts', () => {
   });
 
   it('says the fish and the spot, with no mention or markup that renders', () => {
-    const e = frenzyEmbed({ ...next(), item: { name: '@everyone **x**', tier: 2 }, zone: 'spanish' });
+    const e = frenzyEmbed({ ...next(), item: { name: '@everyone **x**', tier: 3 }, zone: 'spanish' });
     expect(e.title).not.toMatch(/@everyone|\*\*x\*\*/);
-    expect(e.title).toContain('Rare');
+    expect(e.title).toContain('Epic');
     expect(e.description).toContain('Spanish Banks');
   });
 

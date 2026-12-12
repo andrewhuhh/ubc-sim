@@ -1,5 +1,5 @@
 // Fishing frenzies on Discord: the frenzy schedule (activities/fishing/frenzy.js) is a pure function of the clock, so
-// the minute cron posts each Rare or better frenzy once, when it starts, to the events channel (kind 'frenzy',
+// the minute cron posts each Epic or better frenzy once, when it starts, to the events channel (kind 'frenzy',
 // server/discord.js). The sky_posts table (migration 0050) holds the claim under the id 'frenzy:<id>', so the cron
 // and every retry post it once. A frenzy that started more than FRENZYCAST.late ago is never posted, and the deep-sea
 // frenzies (two an hour) and breaches never are.
@@ -10,8 +10,8 @@ import { escapeDiscord, hookFor, postDiscord } from './discord.js';
 
 const MINUTE = 60e3;
 
-/** `off` names the switch ('0', 'off' or 'false'); `minTier` the lowest tier posted (2 is Rare); `late` how long after its start a frenzy still posts. */
-export const FRENZYCAST = { off: 'FRENZY_DISCORD', minTier: 2, late: 3 * MINUTE, tries: 3, sendMs: 5000, keep: 7 * 24 * 60 * MINUTE, color: 0x2f7d6d };
+/** `off` names the switch ('0', 'off' or 'false'); `minTier` the lowest tier posted (3 is Epic); `late` how long after its start a frenzy still posts. */
+export const FRENZYCAST = { off: 'FRENZY_DISCORD', minTier: 3, late: 3 * MINUTE, tries: 3, sendMs: 5000, keep: 7 * 24 * 60 * MINUTE, color: 0x2f7d6d };
 
 const unix = (ms) => Math.floor(ms / 1000);
 
