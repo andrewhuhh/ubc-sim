@@ -261,6 +261,46 @@ describe('print editions', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n, SUM(refund) AS refund, SUM(clawed) AS clawed FROM market_reversals WHERE seller_id = ?').bind(seller.id).first()).toEqual({ n: 2, refund: 12000, clawed: 10800 });
   });
 
+  it('a removal completes a premium-only reversal once: the buyer gets the rest they paid and loses the frame, the seller pays the rest back, retries pay nothing', async () => {
+    const seller = await player('Premium'), mod = await player('ModE7', { role: 'mod' }), admin = await player('AdminE7', { role: 'admin' }), poster = await pin(seller);
+    const a = await sell(seller, mod, poster, 6000), b = await sell(seller, mod, poster, 6000);
+    expect((await mod.call('POST', '/api/admin/market/reverse', { body: { id: a.id, why: 'mistake', premium: true } })).status).toBe(200);
+    expect((await mod.call('POST', '/api/admin/market/reverse', { body: { id: b.id, why: 'alt', premium: true } })).status).toBe(200);
+    expect([await cents(a.buyer), await cents(b.buyer), await cents(seller)]).toEqual([99500, 94000, 0]);
+    expect(await decorOf(a.buyer)).toEqual([{ id: 'print', poster, m: a.id }]);
+    await a.buyer.call('GET', '/api/market/notes');
+    const img = (await mod.queue('approved')).images.find((x) => x.poster_id === poster);
+    expect((await mod.review({ action: 'revoke', hash: img.hash })).data).toMatchObject({ ok: true, refunded: 1 });
+    expect([await cents(a.buyer), await cents(b.buyer), await cents(seller)]).toEqual([100000, 94000, 0]);
+    expect(await decorOf(a.buyer)).toEqual([]);
+    expect(await decorOf(b.buyer)).toHaveLength(1);
+    expect(await keepOf(poster)).toBe(1);
+    const v = await env.DB.prepare('SELECT mode, why, rule, item, refund, clawed, short, actor FROM market_reversals WHERE listing_id = ?').bind(a.id).first();
+    expect(v).toEqual({ mode: 'premium', why: 'mistake', rule: 'refund', item: 'removed', refund: 6000, clawed: 5500, short: 0, actor: mod.id });
+    expect((await a.buyer.call('GET', '/api/market/notes')).data.notes.map((n) => n.text)).toEqual(['Refunded · Print No. 1 removed. $5.00 is back in your wallet.']);
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
+    expect((await mod.call('POST', '/api/admin/market/reverse', { body: { id: a.id, why: 'scam' } })).data.error).toBe('reversed');
+    expect([await cents(a.buyer), await cents(b.buyer), await cents(seller)]).toEqual([100000, 94000, 0]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n, SUM(c) AS c FROM market_moves WHERE key = ?").bind('mkt:' + a.id + ':rest').first()).toEqual({ n: 1, c: 500 });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM market_reversals WHERE seller_id = ?').bind(seller.id).first('n')).toBe(2);
+  });
+
+  it('completing a premium-only reversal when the seller is short still makes the buyer whole and logs the debt', async () => {
+    const seller = await player('PremiumShort', { c: 100000 }), mod = await player('ModE8', { role: 'mod' }), admin = await player('AdminE8', { role: 'admin' }), poster = await pin(seller);
+    const a = await sell(seller, mod, poster, 20000);
+    expect((await mod.call('POST', '/api/admin/market/reverse', { body: { id: a.id, why: 'mistake', premium: true } })).status).toBe(200);
+    expect([await cents(a.buyer), await cents(seller)]).toEqual([99500, 100000 + 18000 - 19500]);
+    const data = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(seller.id).first('data'));
+    data.sections.wallet.keys.wallet.cents = 0;
+    await env.DB.prepare('UPDATE saves SET data = ?, version = version + 1 WHERE account_id = ?').bind(JSON.stringify(data), seller.id).run();
+    const sold = await env.DB.prepare('UPDATE market_reversals SET clawed = 17000 WHERE listing_id = ?').bind(a.id).run();
+    expect(sold.meta.changes).toBe(1);
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
+    expect([await cents(a.buyer), await cents(seller)]).toEqual([100000, 0]);
+    expect(await env.DB.prepare('SELECT rule, item, refund, clawed, short FROM market_reversals WHERE listing_id = ?').bind(a.id).first()).toEqual({ rule: 'refund', item: 'removed', refund: 20000, clawed: 17000, short: 1000 });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'market_debt'").bind(seller.id).first('n')).toBe(1);
+  });
+
   it('an admin removing the poster refunds its prints; a seller who spent the money leaves the buyer whole and a debt logged; a hidden poster refunds nothing', async () => {
     const seller = await player('Removed'), mod = await player('ModE5', { role: 'mod' }), admin = await player('AdminE5', { role: 'admin' }), poster = await pin(seller);
     const a = await sell(seller, mod, poster, 20000);
@@ -364,7 +404,7 @@ describe('print editions', () => {
     expect(await decorOf(a.buyer)).toEqual([]);
   });
 
-  it('after staff reverse the resale, the print is back with the reseller and a removal refunds their own purchase; a premium-only reversal ends it', async () => {
+  it('after staff reverse the resale, the print is back with the reseller and a removal refunds their own purchase; a buyer whose sale was reversed for its premium can relist, and is topped up and loses the frame on removal', async () => {
     const artist = await player('Artist6'), mod = await player('ModR6', { role: 'mod' }), admin = await player('AdminR6', { role: 'admin' }), poster = await pin(artist), other = await pin(artist);
     const a = await sell(artist, mod, poster, 6000), b = await resell(a.buyer, 10000);
     expect((await reverse(mod, b.id, 'mistake')).status).toBe(200);
@@ -380,13 +420,44 @@ describe('print editions', () => {
     expect((await p.buyer.post({ action: 'delist', id: again.id })).data.row.state).toBe('returned');
     expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
     expect((await admin.call('POST', '/api/admin/posters/' + other, { body: { action: 'remove' } })).data).toEqual({ ok: true });
-    expect([await cents(b.buyer), await cents(a.buyer), await cents(p.buyer)]).toEqual([100000, 100000, 99500]);
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(p.buyer)]).toEqual([100000, 100000, 100000]);
     expect(await decorOf(a.buyer)).toEqual([]);
-    expect(await decorOf(p.buyer)).toEqual([{ id: 'print', poster: other, m: p.id }]);
-    expect((await p.buyer.post({ action: 'list', decor: 0, c: 3000, nonce: nonce() })).data.error).toBe('gone');
+    expect(await decorOf(p.buyer)).toEqual([]);
+    expect(await env.DB.prepare('SELECT mode, item, refund FROM market_reversals WHERE listing_id = ?').bind(p.id).first()).toEqual({ mode: 'premium', item: 'removed', refund: 6000 });
     expect((await p.buyer.call('GET', '/api/posters/' + other + '?m=' + p.id)).status).toBe(404);
     expect(await cents(artist)).toBe(0);
     expect(await env.DB.prepare('SELECT refund, clawed, short FROM market_reversals WHERE listing_id = ?').bind(a.id).first()).toEqual({ refund: 6000, clawed: 5300, short: 100 });
+  });
+
+  it('tops up the current holder of a resold print whose resale was reversed for its premium: the rest they paid, frame gone, artist royalty back, the earlier owner untouched', async () => {
+    const artist = await player('Artist7'), mod = await player('ModR7', { role: 'mod' }), admin = await player('AdminR7', { role: 'admin' }), poster = await pin(artist);
+    const a = await sell(artist, mod, poster, 6000), b = await resell(a.buyer, 10000);
+    expect((await reverse(mod, b.id, 'mistake', true)).status).toBe(200);
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(artist)]).toEqual([99500, 92500, 6400]);
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(artist)]).toEqual([100000, 92500, 5400]);
+    expect(await decorOf(b.buyer)).toEqual([]);
+    expect(await keepOf(poster)).toBe(0);
+    expect(await env.DB.prepare('SELECT mode, item, refund, clawed, short FROM market_reversals WHERE listing_id = ?').bind(b.id).first()).toEqual({ mode: 'premium', item: 'removed', refund: 10000, clawed: 10500, short: 0 });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM market_reversals WHERE listing_id = ?').bind(a.id).first('n')).toBe(0);
+    const img = await env.DB.prepare("SELECT hash FROM print_images WHERE poster_id = ?").bind(poster).first('hash');
+    await env.DB.prepare("UPDATE print_images SET state = 'approved' WHERE hash = ?").bind(img).run();
+    expect((await mod.review({ action: 'revoke', hash: img })).data).toMatchObject({ ok: true, refunded: 0 });
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(artist)]).toEqual([100000, 92500, 5400]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM market_moves WHERE key LIKE ? OR key LIKE ?").bind('mkt:' + a.id + ':rest%', 'mkt:' + b.id + ':rest').first('n')).toBe(1);
+  });
+
+  it('never tops up an earlier owner: a buyer whose sale was reversed for its premium and who sold the print on gets nothing more, and the holder is refunded', async () => {
+    const artist = await player('Artist8', { c: 50000 }), mod = await player('ModR8', { role: 'mod' }), admin = await player('AdminR8', { role: 'admin' }), poster = await pin(artist);
+    const a = await sell(artist, mod, poster, 6000);
+    expect((await reverse(mod, a.id, 'mistake', true)).status).toBe(200);
+    const b = await resell(a.buyer, 10000);
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(artist)]).toEqual([90000, 107500, 50000 + 5400 - 5500 + 1000]);
+    expect((await admin.call('POST', '/api/admin/posters/' + poster, { body: { action: 'remove' } })).data).toEqual({ ok: true });
+    expect([await cents(b.buyer), await cents(a.buyer), await cents(artist)]).toEqual([100000, 99500, 49900]);
+    expect(await env.DB.prepare('SELECT mode, item, refund FROM market_reversals WHERE listing_id = ?').bind(a.id).first()).toEqual({ mode: 'premium', item: 'kept', refund: 5500 });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM market_moves WHERE key = ?").bind('mkt:' + a.id + ':rest').first('n')).toBe(0);
+    expect(await env.DB.prepare('SELECT mode, refund, clawed FROM market_reversals WHERE listing_id = ?').bind(b.id).first()).toEqual({ mode: 'auto', refund: 10000, clawed: 9000 });
   });
 });
 

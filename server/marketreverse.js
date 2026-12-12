@@ -221,7 +221,8 @@ async function ping(env, ids) {
  * its buyer, the holder, gets back the price they paid and the print leaves their home or their open listing; that
  * sale's seller gives back what it paid them and, on a resale, the artist the royalty, each down to $0. Earlier owners
  * keep what they sold it for. A latest sale staff reversed in full hands the print back, so the sale before it is the
- * one that stands; one reversed for its premium only, or whose print was destroyed, ends the walk with no refund. A
+ * one that stands; one reversed for its premium only left its buyer the print and out the rest, so that reversal is
+ * completed (settle) unless it burned an alt transfer; one whose print was destroyed ends the walk with no refund. A
  * buyer who shares a device with a short seller gets back only what was recovered; any other shortfall is logged as a
  * market_debt anomaly. Both are told by a market note. Never throws: resolves with { refunded, failed }.
  */
@@ -239,8 +240,12 @@ export async function refundPrints(env, actor, by, now = Date.now()) {
   for (const first of firsts) {
     for (let t = 0; t < TRIES; t++) {
       try {
-        const r = await standing(env, first);
+        const { r, rest } = (await standing(env, first)) || {};
         if (!r) break;
+        if (rest) {
+          if (await settle(env, r, first.ed_no, now)) out.refunded++;
+          break;
+        }
         if (r.state === 'sold' && (await payOut(env, r, now))) throw new Error('unpaid');
         const linked = (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
         const v = await undo(env, actor, r, { why: 'removed', linked, auto: true, no: first.ed_no }, now);
@@ -260,15 +265,80 @@ export async function refundPrints(env, actor, by, now = Date.now()) {
   return out;
 }
 
-/** The latest sale of the print first sold in `first` that still stands (sold or paid, never reversed), or null when nothing is left to refund. */
+/**
+ * The sale of the print first sold in `first` whose buyer holds it now: { r } the latest sale that still stands (sold or
+ * paid, never reversed), or { r, rest: true } one staff reversed for its premium only, whose buyer kept the print and
+ * is owed the rest; null when nothing is left to refund (an alt reversal, a print destroyed or already removed). A
+ * sale reversed in full handed the print back, so the walk goes on to the sale before it. Earlier owners are never reached.
+ */
 async function standing(env, first) {
   const { results } = await env.DB.prepare("SELECT * FROM market_listings WHERE k = ? AND item_id = ? AND buyer_id IS NOT NULL AND json_extract(item, '$.m') = ? ORDER BY sold_at ASC").bind(RESALE, first.item_id, first.id).all();
   for (const r of [first, ...results].reverse()) {
-    const v = await env.DB.prepare('SELECT mode, item FROM market_reversals WHERE listing_id = ?').bind(r.id).first();
-    if (!v) return ['sold', 'paid'].includes(r.state) ? r : null;
-    if (v.mode === 'premium' || !['back', 'waiting'].includes(v.item)) return null;
+    const v = await env.DB.prepare('SELECT mode, item, rule FROM market_reversals WHERE listing_id = ?').bind(r.id).first();
+    if (!v) return ['sold', 'paid'].includes(r.state) ? { r } : null;
+    if (v.mode === 'premium' && v.item === 'kept') return v.rule === 'burn' ? null : { r, rest: true };
+    if (!['back', 'waiting'].includes(v.item)) return null;
   }
   return null;
+}
+
+/**
+ * Completes the premium-only reversal of print sale r once its artwork is removed for good: the buyer, who kept the
+ * print, gets the rest of what they paid (the price less what that reversal refunded) and the print leaves their home;
+ * the seller gives back the rest of what the sale paid them and, on a resale, the artist the royalty, each down to $0;
+ * a listing the buyer has it up in is closed, and a buyer who sold it on is refused (409 moved). A sale is reversed once, so this finishes its
+ * market_reversals row instead of adding one: item kept -> removed, the amounts added to refund and clawed, short set
+ * to what is still owed, fresh notes for both; who reversed it, why and when stay. The row's change guards the batch
+ * (market_moves 'mkt:<id>:rest'), so a retry or a second removal pays nothing. An alt reversal (rule burn) is never
+ * topped up; a buyer who shares a device with a short seller gets only what was recovered; any other shortfall is
+ * logged as a market_debt anomaly. True when it paid.
+ */
+async function settle(env, r, no, now) {
+  const item = itemOfRow(r);
+  for (let t = 0; t < TRIES; t++) {
+    const v = await env.DB.prepare("SELECT * FROM market_reversals WHERE listing_id = ? AND mode = 'premium' AND item = 'kept' AND rule != 'burn'").bind(r.id).first();
+    if (!v) return false;
+    const [sb, ss] = await Promise.all([load(env, r.buyer_id), load(env, r.seller_id)]);
+    if (!sb || !ss) throw new HttpError(409, 'gone');
+    const roy = await royaltyOf(env, r);
+    const sa = !roy ? null : roy.to === r.buyer_id ? sb : roy.to === r.seller_id ? ss : await load(env, roy.to);
+    const where = held(sb.s, r, item), relist = where ? null : await relistOf(env, r, item);
+    if (!where && !relist && (await soldOn(env, r, item))) throw new HttpError(409, 'moved');
+    if (where) sb.s.home.decor.splice(where.decor, 1);
+    const owed = Math.max(0, r.c - r.fee - (roy?.c || 0) - v.clawed), back = Math.max(0, r.c - v.refund);
+    const paid = Math.min(owed, Math.max(0, ss.s.wallet.cents));
+    ss.s.wallet.cents -= paid;
+    const royalty = roy && sa ? Math.min(roy.c, Math.max(0, sa.s.wallet.cents)) : 0;
+    if (royalty) sa.s.wallet.cents -= royalty;
+    const clawed = paid + royalty, short = owed + (roy?.c || 0) - clawed;
+    const linked = short > 0 && (await linkedOf(env, r.buyer_id, now)).includes(r.seller_id);
+    const refund = Math.max(0, Math.min(linked ? back - short : back, WALLET_MAX - sb.s.wallet.cents));
+    sb.s.wallet.cents += refund;
+    const told = notes({ why: 'removed', refund, clawed: paid, auto: true, no }, itemName(item));
+    const batch = [
+      env.DB.prepare("UPDATE market_reversals SET item = 'removed', refund = refund + ?, clawed = clawed + ?, short = ?, rule = ?, seller_note = ?, buyer_note = ?, seller_told = NULL, buyer_told = NULL WHERE listing_id = ? AND mode = 'premium' AND item = 'kept'")
+        .bind(refund, clawed, short, linked ? 'recovered' : 'refund', told.seller, told.buyer, r.id),
+      moved(env, r.buyer_id, 'mkt:' + r.id + ':rest', refund, now),
+    ];
+    if (relist) batch.push(
+      env.DB.prepare("UPDATE market_listings SET state = 'reversed', why = 'staff', settled_at = ?, at = ? WHERE id = ? AND state = ?").bind(now, now, relist.id, relist.state),
+      moved(env, r.buyer_id, 'mkt:' + relist.id + ':rev', 0, now),
+    );
+    if (where || refund || (royalty && sa === sb)) batch.push(saveWrite(env, r.buyer_id, sb, now), moved(env, r.buyer_id, 'mkt:' + r.id + ':rest-buyer', refund, now));
+    if (paid || (royalty && sa === ss)) batch.push(saveWrite(env, r.seller_id, ss, now), moved(env, r.seller_id, 'mkt:' + r.id + ':rest-seller', -paid, now));
+    if (royalty && sa !== sb && sa !== ss) batch.push(saveWrite(env, roy.to, sa, now), moved(env, roy.to, 'mkt:' + r.id + ':rest-artist', -royalty, now));
+    if (where || relist) batch.push(env.DB.prepare('UPDATE posters SET keep = MAX(keep - 1, 0) WHERE id = ?').bind(r.item_id));
+    try {
+      await env.DB.batch(batch);
+    } catch (e) {
+      if (!isConstraint(e)) throw e;
+      continue;
+    }
+    if (short && !linked) await logAnomaly(env, r.seller_id, { kind: 'market_debt', detail: { id: r.id, buyer: r.buyer_id, short, why: 'removed' } }, now);
+    await ping(env, [r.seller_id, r.buyer_id, ...(roy ? [roy.to] : [])]);
+    return true;
+  }
+  throw new HttpError(503, 'busy');
 }
 
 /**
