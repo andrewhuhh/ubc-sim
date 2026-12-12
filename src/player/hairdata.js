@@ -61,9 +61,11 @@ export const HEADWEAR = {
   beret: { cut: 0.064, r: 0.136 },
   headband: { open: true },
   visor: { open: true },
+  pompom: { cut: 0.012, r: 0.148 },
   'extra:toque': { cut: 0.05, r: 0.134 },
   'extra:hardhat': { cut: 0.045, r: 0.158 },
   'extra:spores': { open: true },
+  'extra:mortarboard': { cut: 0.05, r: 0.14 },
   'hat:cap': { cut: 0.03, r: 0.143 },
   'hat:toque': { cut: 0.012, r: 0.148 },
 };
