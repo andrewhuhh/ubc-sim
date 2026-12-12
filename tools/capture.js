@@ -41,7 +41,8 @@ const UI = {
   /**
    * arg 'key' or 'expired': a Brock Commons lease saved without its key, which the save cleaner backfills, picked in the detail page.
    * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
-   * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack.
+   * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack. A piece id
+   * 'quest' is a stand-in bound quest scarf (src 'quest', granted with a q key) added to the catalog for the capture.
    */
   async inventory(arg) {
     localStorage.clear();
@@ -53,11 +54,17 @@ const UI = {
     const [{ fresh }, { store }, { HOME }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/economy/prices.js')]);
     const day = 24 * 3600e3, until = Date.UTC(2026, 11, 6) + (arg === 'expired' ? -2 * day : 3 * HOME.week);
     const home = arg && !award && arg !== 'parcelnudge' ? { ...fresh().home, unit: 'brock', since: until - (arg === 'expired' ? 2 : 4) * HOME.week, until } : fresh().home;
+    if ((q.get('pieces') || '').split(',').some((s) => s.split('*')[0] === 'quest')) {
+      const { PIECE } = await import('../src/player/cosmeticdata.js');
+      PIECE.quest = { id: 'quest', box: 'homecoming', band: 2, slot: 'acc', name: 'Homecoming Scarf', base: 'scarf', pattern: 'stripe', c: ['#f2a900', '#002145'], trim: null, src: 'quest' };
+    }
     const pieces = (q.get('pieces') || '').split(',').filter(Boolean).flatMap((s) => { const [id, n = 1] = s.split('*'); return Array.from({ length: +n }, () => id); })
-      .map((id, i) => ({ u: 'cap' + String(i).padStart(5, '0'), id, s: i * 37, at: i }));
+      .map((id, i) => ({ u: 'cap' + String(i).padStart(5, '0'), id, s: i * 37, at: i, ...(id === 'quest' ? { q: 'homecoming-2026:scarf' } : {}) }));
     store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: [] }, backpack: { ...fresh().backpack, next: bag.length + 1, items: bag }, home, ...(pieces.length ? { closet: { v: 2, pieces } } : {}) });
-    const [{ Inventory }, { bagItemModel }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js')]);
-    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
+    const [{ Inventory }, { bagItemModel }, { PIECE }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js'),
+      import('../src/player/cosmeticdata.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
+    const pieceShot = (id, c, w, s) => ({ object: pieceModel(PIECE[id], { c, w, s }), view: pieceView(PIECE[id]) });
+    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
@@ -875,6 +882,7 @@ const UI = {
     const hud = new Hud({ mp: { net: { peers: new Map() } }, player: P, avatar: { tag: { material: {} } }, settings: {}, save() {}, state: () => 'play', mark() {}, onUi: (on) => cine.changed(on) });
     cine = new Cinematic({ hud, tips: { active: null, toast: null, crowded: () => false }, player: P, fishing: { equipped: false }, drone: { on: false }, playing: () => true, busy: none, host: () => document.getElementById('tip-stack'), close() {} });
     window.__cine = { cine, hud, touch };
+    if (arg === 'hud') return touch?.update();
     const tick = () => { cine.update(1 / 30); touch?.update(); };
     for (let i = 0; i < 302; i++) cine.update(1 / 30);
     touch?.update();
@@ -1241,7 +1249,8 @@ const UI = {
    * The first-load shell's screens in index.html's #backdrop (ui/loadgate.js): 'inapp' is the in-app browser's way out
    * for this page's user agent (tools/capture.mjs --ua), 'lowmem' the note while a load retries on the memory floor,
    * 'hold' the note once the floor ran out too, 'signin' the sign-in after a lost session and 'signin.sent' once its
-   * link is sent.
+   * link is sent; 'name' the name step with its Sign in, 'name.signin' the sign-in it opens over a typed name, and
+   * 'name.back' the name step after Back, the typed name kept.
    */
   async loadgate(arg) {
     arg ||= 'inapp';
@@ -1255,8 +1264,17 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory, signInGate }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
-    if (arg.startsWith('signin')) {
+    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    if (arg.startsWith('name')) {
+      root.dataset.boot = 'name';
+      const form = document.getElementById('shell');
+      nameSignIn(form, async () => 'sent');
+      if (arg !== 'name') {
+        form.querySelector('input').value = 'Sam';
+        form.querySelector('.bd-signin').click();
+      }
+      if (arg === 'name.back') [...document.querySelectorAll('.bd-note .ui-btn')].find((b) => b.textContent === 'Back').click();
+    } else if (arg.startsWith('signin')) {
       root.dataset.boot = 'load';
       signInGate(async () => 'sent');
       if (arg === 'signin.sent') {
@@ -1366,6 +1384,36 @@ const UI = {
     phone.openApp('decor');
     if (arg === 'item') document.querySelector('[data-open="beanbag"]').click();
     await new Promise((done) => setTimeout(done, 400));
+    await frames(4);
+  },
+  /**
+   * The Shop app (ui/phone/shop.js) with stand-in stock (the held campus pieces and a few legacy Rares marked src 'shop'
+   * for the capture; the hero is the pompom beanie): today (the drop), catalogue (the Catalogue, Top picked), item (a piece's page, second colourway
+   * picked), owned (the same, owned in that colourway) or short (the same, with too little on the meal plan).
+   */
+  async shop(arg = 'today') {
+    localStorage.clear();
+    const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
+    const stock = CATALOG.filter((p) => p.box === 'campus' && p.src === 'held');
+    for (const p of [...stock, ...CATALOG.filter((p) => !p.chroma && p.box === 'thunderbird' && p.band >= 2 && p.band <= 3).slice(0, 8)]) p.src = 'shop';
+    const hero = PIECE['campus.pompom-beanie'];
+    const s = fresh();
+    if (arg === 'owned') s.closet = { v: 2, pieces: [{ u: 'capshop1', id: hero.id, c: 1, s: 0, at: 1 }] };
+    store.set('ledger.base', { ...s, wallet: { cents: arg === 'short' ? 420 : 9120, owned: [] } });
+    const [{ Phone }, { shopApp }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/shop.js')]);
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root);
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
+    phone.addApp(shopApp({ toast: noop, sound: null, now: () => Date.UTC(2026, 11, 12, 18) }));
+    phone.openApp('shop');
+    if (arg !== 'today') document.querySelector('[data-tab="catalogue"]').click();
+    if (arg === 'catalogue') document.querySelector('[data-slot="top"]').click();
+    if (['item', 'owned', 'short'].includes(arg)) {
+      document.querySelector('[data-open="' + hero.id + '"]').click();
+      document.querySelector('[data-way="1"]').click();
+    }
+    await new Promise((done) => setTimeout(done, 1200));
     await frames(4);
   },
   /**
@@ -2467,6 +2515,35 @@ const UI = {
     const now = Date.now();
     for (const id of Object.keys(SKY.events)) Multiplayer.prototype.feedLine.call(mp, { k: 'sky', id, start: now, end: now + 1800000 });
     await frames(4);
+  },
+  async eventshout(arg) {
+    await UI.cinematic('hud');
+    const [{ Chat }, { Notices }, { eventShouts }, { EVENTS }, { fillToast }, { autoclose }] = await Promise.all([
+      import('../src/net/chat.js'), import('../src/ui/notices.js'), import('../src/activities/events/shouts.js'), import('../src/activities/events/eventdata.js'),
+      import('../src/ui/toast.js'), import('../src/ui/ui.js'),
+    ]);
+    const el = document.getElementById('toast');
+    const notices = new Notices({ el, phone: { ctx: {}, renderNotes() {} }, out: () => false, open: (id) => { el.dataset.opened = id; }, toast(text, ms) {
+      fillToast(el, text);
+      el.hidden = false;
+      autoclose(el, ms, () => { el.hidden = true; });
+    } });
+    const chat = new Chat({ net: { on() {} }, players: { clearBubbles() {} }, safety: { onMute() {} }, enabled: arg !== 'hidden', name: () => 'Ann' });
+    chat.setScope('global');
+    const ev = { ...EVENTS[0], state: 'soon' };
+    let t = ev.start - 3600e3;
+    const update = eventShouts(chat, notices, () => t);
+    t = ev.start - (arg === 'lead' ? 300e3 : 42500);
+    update([ev], t);
+    if (arg !== 'lead') {
+      t = ev.start - 12500;
+      update([ev], t);
+      if (arg !== 'clock') {
+        t = ev.start;
+        update([{ ...ev, state: 'live' }], t);
+      }
+    }
+    await new Promise((done) => setTimeout(done, 350));
   },
   /** The chat log with roster news (net/multiplayer.js rosterNews): a first-time join beside plain joins, a coalesced burst of first-timers, and a join beside a leave side (older servers), which shows no line. */
   async chatjoin() {
@@ -5300,6 +5377,7 @@ try {
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
+  else if (q.has('garment')) stats = await (await import('./capture-garment.js')).garmentShot(q.get('garment'), SIZE, stage);
   else if (q.has('hairsheet')) stats = await (await import('./capture-hairsheet.js')).hairSheet(q.get('hairsheet'), SIZE, stage, (await import('../src/player/hairdata.js').catch(() => ({}))).HAIR);
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);

@@ -475,6 +475,7 @@ html[data-boot="name"] .bd-load, html[data-boot="inapp"] .bd-load, html[data-boo
 .bd-field .ui-btn { min-height: var(--ui-s7); }
 .bd-hint { min-height: var(--ui-s4); font-size: var(--ui-t-sm); text-shadow: var(--ui-hud-shadow); }
 #shell.bad .bd-hint { color: var(--ui-red); }
+#shell .bd-signin { align-self: flex-start; min-height: var(--ui-hit); color: var(--ui-gold-hi); text-shadow: var(--ui-hud-shadow); }
 .bd-scene { position: relative; height: var(--ui-s7); overflow: hidden; color: var(--ui-white); -webkit-mask-image: linear-gradient(90deg, transparent, var(--ui-white) 10%, var(--ui-white) 90%, transparent); mask-image: linear-gradient(90deg, transparent, var(--ui-white) 10%, var(--ui-white) 90%, transparent); }
 .bd-layer { position: absolute; left: 0; right: 0; bottom: var(--ui-s1); height: 100%; }
 .bd-layer.far { height: 70%; opacity: 0.3; }

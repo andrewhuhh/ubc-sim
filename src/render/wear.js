@@ -1,17 +1,29 @@
 // The wear shader: cloth patterns and exotic effects on cosmetic pieces, chained onto the avatar material after
 // render/bodypaint.js (it reuses its rest position, vBodyRest). Garment parts carry aCol2 (secondary colour), aPat
-// (pattern id from PATTERNS in player/cosmeticdata.js, scale) and aWear (x unused since clothes stopped wearing,
+// (pattern id from PATTERNS in player/cosmeticdata.js, scale; ids 10 and up are materials: knit, fleece, satin sheen, drawn in the first colour) and aWear (x: a graphic's atlas cell plus one on a decal quad, whose aPat is then its uv in the cell, else 0;
 // pattern seed, hem flag, fx); everything else has zeros and skips the whole block, so free looks cost nothing extra.
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { bodyPaintMaterial, hidePartsMaterial } from './bodypaint.js';
+import { GFX_ATLAS, gfxPixels } from './gfxdata.js';
 /** Effect ids in aWear.w: exotic effects plus the Prismatic chromatic variant. */
 export const WEAR_FX = { reflect: 1, glow: 2, iris: 3, prism: 4 };
 
-export const WEAR_UNIFORMS = { uWearTime: { value: 0 } };
+export const WEAR_UNIFORMS = { uWearTime: { value: 0 }, uWearGfx: { value: null } };
+
+/** The graphics atlas (render/gfxdata.js) as a texture, painted the first time a wear material is made (at boot). */
+function gfxTexture() {
+  const t = new THREE.DataTexture(gfxPixels(), GFX_ATLAS.size, GFX_ATLAS.size, THREE.RedFormat);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
 const FRAG = [
   'uniform float uWearTime;',
+  'uniform sampler2D uWearGfx;',
   'varying vec3 vCol2;',
   'varying vec2 vPat;',
   'varying vec4 vWear;',
@@ -39,13 +51,22 @@ const FRAG = [
   '    return n < 0.42 ? c2 : n < 0.55 ? c1 * 0.62 : c1;',
   '  } else if ( id < 7.5 ) m = step( length( fract( vec2( u, v ) * 0.6 ) - 0.5 ), 0.22 );',
   '  else if ( id < 8.5 ) m = smoothstep( -0.3, 0.3, sin( length( vec2( u, v ) * 0.35 ) * 4.0 + atan( q.x, q.y ) * 2.0 + wrNoise( q * 0.3 ) * 5.0 ) );',
-  '  else m = hem;',
+  '  else if ( id < 9.5 ) m = hem;',
+  '  else if ( id < 10.5 ) return c1 * ( 0.8 + 0.2 * abs( fract( u * 1.7 ) - 0.5 ) * 2.0 ) * ( 0.94 + 0.06 * step( 0.5, fract( v * 1.7 ) ) );',
+  '  else if ( id < 11.5 ) return c1 * ( 0.9 + 0.2 * wrNoise( q * 2.4 ) );',
+  '  else return c1 * ( 0.9 + 0.38 * pow( abs( sin( u * 0.3 + v * 0.16 ) ), 8.0 ) );',
   '  return mix( c1, c2, clamp( m, 0.0, 1.0 ) );',
   '}',
 ].join('\n');
 
 const APPLY = [
-  'if ( vPat.x > 0.5 ) diffuseColor.rgb = wrPattern( diffuseColor.rgb, vCol2, vPat.x, vPat.y, vBodyRest + vWear.y * vec3( 0.0371, 0.0193, 0.0297 ), vWear.z );',
+  'if ( vWear.x > 0.5 ) {',
+  '  float cell = floor( vWear.x - 0.5 );',
+  '  vec2 guv = ( vec2( mod( cell, 4.0 ), floor( cell / 4.0 ) ) + clamp( vPat, 0.004, 0.996 ) ) / 4.0;',
+  '  float ink = texture2D( uWearGfx, guv ).r;',
+  '  if ( ink < 0.15 ) discard;',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, vCol2, smoothstep( 0.15, 0.5, ink ) );',
+  '} else if ( vPat.x > 0.5 ) diffuseColor.rgb = wrPattern( diffuseColor.rgb, vCol2, vPat.x, vPat.y, vBodyRest + vWear.y * vec3( 0.0371, 0.0193, 0.0297 ), vWear.z );',
 ].join('\n');
 
 const FX = [
@@ -68,6 +89,7 @@ export function wearMaterial(mat) {
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     base?.(shader, renderer);
+    WEAR_UNIFORMS.uWearGfx.value ??= gfxTexture();
     Object.assign(shader.uniforms, WEAR_UNIFORMS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 aCol2;\nattribute vec2 aPat;\nattribute vec4 aWear;\nvarying vec3 vCol2;\nvarying vec2 vPat;\nvarying vec4 vWear;')

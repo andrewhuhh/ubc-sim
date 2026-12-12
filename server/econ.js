@@ -2,7 +2,8 @@ import { ECON } from '../src/net/protocol.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { activityAward } from './xp.js';
 import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
-import { fitFromCloset } from '../src/economy/closet.js';
+import { fitFromCloset, mintId, QUEST_KEY_RE, QUEST_MAX } from '../src/economy/closet.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
 import { gearOf } from '../src/economy/gear.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
@@ -12,7 +13,7 @@ import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
-import { CARS_OPEN } from '../src/core/flags.js';
+import { CARS_OPEN, SHOP_OPEN } from '../src/core/flags.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
@@ -94,6 +95,39 @@ export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
 }
 
 /**
+ * Gives an account one instance of a quest piece (src 'quest', player/cosmeticdata.js) for quest grant `key`
+ * ('<quest id>:<reward id>'), once per account: the instance carries `q: key`, and a piece that can be traded also
+ * leaves the key in the save's econ book (`quests`), so selling it never earns a second one. It goes in past
+ * PIECES_MAX (up to QUEST_MAX quest pieces). Returns { u, id, c?, new } (new false: the key was granted before,
+ * answering that instance, or null when it was granted and has since left the closet), or null when the save stayed
+ * contended and nothing was written. Throws on a key or piece a quest can't grant.
+ */
+export async function grantPiece(env, accountId, key, pieceId, opts = {}, now = Date.now()) {
+  const p = PIECE[pieceId];
+  if (typeof key !== 'string' || !QUEST_KEY_RE.test(key)) throw new Error('grantPiece: bad key ' + key);
+  if (p?.src !== 'quest') throw new Error('grantPiece: ' + pieceId + ' is not a quest piece');
+  const n = p.chroma?.length || p.ways?.length;
+  const c = n && Number.isInteger(opts.c) && opts.c >= 0 && opts.c < n ? opts.c : p.chroma ? 0 : undefined;
+  const out = (x, fresh) => ({ u: x.u, id: x.id, ...(x.c !== undefined ? { c: x.c } : {}), new: fresh });
+  for (let i = 0; i < TRIES; i++) {
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const s = economyOf(data);
+    const had = s.closet.pieces.find((x) => x.q === key);
+    if (had) return out(had, false);
+    const book = (data.econ ||= { meter: {}, seen: {} });
+    if (book.quests?.includes(key)) return { u: null, id: pieceId, new: false };
+    if (s.closet.pieces.filter((x) => x.q).length >= QUEST_MAX) throw new Error('grantPiece: closet holds ' + QUEST_MAX + ' quest pieces');
+    const piece = { u: mintId(s.closet, Math.random), id: pieceId, ...(c !== undefined ? { c } : {}), s: Math.floor(Math.random() * 1000), at: now, q: key };
+    s.closet.pieces.push(piece);
+    if (p.trade) book.quests = [...(book.quests || []), key];
+    putEconomy(data, s);
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return out(piece, true);
+  }
+  return null;
+}
+
+/**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
  * and answers with the resulting OWNED keys, in their sections, and the fishing streak `sk` after them (the HUD's streak chip). Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
@@ -121,7 +155,7 @@ export async function econ(request, env, now = Date.now()) {
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
     const garageWas = garageFact(data.sections?.garage?.keys?.garage);
-    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1' };
+    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: SHOP_OPEN || env.SHOP_OPEN === '1' };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;

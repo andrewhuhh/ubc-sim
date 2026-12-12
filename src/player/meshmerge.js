@@ -26,14 +26,15 @@ export function mergeIndexed(parts) {
     c2.set(st?.c2 ?? 0);
     pos.set(g.attributes.position.array, v * 3);
     nor.set(g.attributes.normal.array, v * 3);
+    const cell = st?.gfx ?? -1, uv = cell >= 0 ? g.attributes.uv : null;
     for (let i = v; i < v + n; i++) {
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
       col2[i * 3] = c2.r; col2[i * 3 + 1] = c2.g; col2[i * 3 + 2] = c2.b;
       idx[i * 4] = bone;
       wgt[i * 4] = 1;
       part[i] = group;
-      pat[i * 2] = st?.pat ?? 0; pat[i * 2 + 1] = st?.sc ?? 1;
-      wear[i * 4] = st?.w ?? 0; wear[i * 4 + 1] = st?.s ?? 0; wear[i * 4 + 2] = st?.hem ? 1 : 0; wear[i * 4 + 3] = st?.fx ?? 0;
+      if (uv) { pat[i * 2] = uv.getX(i - v); pat[i * 2 + 1] = 1 - uv.getY(i - v); } else { pat[i * 2] = st?.pat ?? 0; pat[i * 2 + 1] = st?.sc ?? 1; }
+      wear[i * 4] = uv ? cell + 1 : 0; wear[i * 4 + 1] = st?.s ?? 0; wear[i * 4 + 2] = st?.hem ? 1 : 0; wear[i * 4 + 3] = st?.fx ?? 0;
     }
     if (g.index) for (let i = 0, a = g.index.array; i < a.length; i++) index[k++] = a[i] + v;
     else for (let i = 0; i < n; i++) index[k++] = v + i;
