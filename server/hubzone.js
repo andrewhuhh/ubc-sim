@@ -104,10 +104,17 @@ export class HubZones {
     return a.zone?.k !== b.zone?.k || !!a.cross || !!b.cross;
   }
 
-  /** A socket that came back from the object's sleep in a zone: placed at its door until its next state. */
+  /**
+   * A socket that came back from the object's sleep in a zone: placed at its door until its next state. With zones off
+   * here (HUBS rolled back) it comes back outside, at the door it saved, with no zone.
+   */
   restore(c, zone) {
     const hub = hubOf(zone?.k), d = hub?.doors[zone.d];
     if (!d) return;
+    if (!this.open) {
+      c.pos = { x: d.x, y: c.pos?.y ?? 0, z: d.z };
+      return;
+    }
     c.zone = { k: zone.k, d: zone.d, at: zone.at || 0 };
     c.pos = { x: d.x, y: HUB.realmY, z: d.z };
   }

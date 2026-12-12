@@ -156,6 +156,17 @@ describe('quests', () => {
     expect((await post(c, 'talk', { at: inside(), crew: true })).data).toEqual({ id: 'homecoming', step: 7, done: true });
   });
 
+  it('stalls a Nest step cleanly once zones are rolled back (HUBS off, QUESTS on): no zone, no company, the same step, no error', async () => {
+    const c = await player();
+    await setStep(c.id, 6, 0, Date.now());
+    for (const at of [{ ...inside(), realm: null }, { ...inside(), realm: null, y: 0 }]) {
+      const r = await post(c, 'talk', { at, crew: false });
+      expect(r.status).toBe(200);
+      expect(r.data).toEqual({ id: 'homecoming', step: 6, done: false });
+    }
+    expect((await call(c, getQuests)).data.quests[0]).toEqual({ id: 'homecoming', step: 6, done: false });
+  });
+
   it('counts an arrival on the invite link since the step began as company', async () => {
     const c = await player(), friend = await player();
     const since = Date.now() - 1000;

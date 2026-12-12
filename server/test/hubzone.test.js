@@ -661,6 +661,20 @@ describe('hub zones', () => {
     });
     expect(res).toEqual(['nest', 1, { x: EAST.x, y: IN, z: EAST.z }]);
   });
+
+  it('wakes a zone member outside, with no zone, once zones are off (HUBS rolled back)', async () => {
+    const r = room(), a = await player(r, EAST.x, EAST.z);
+    await enter(a, 1);
+    const res = await a.conn((c, reg) => {
+      reg.hubs.on = false;
+      const fresh = { ws: c.ws, pos: { x: 1, y: 2, z: 3 } };
+      reg.hubs.restore(fresh, c.ws.deserializeAttachment().zone);
+      const out = [fresh.zone ?? null, fresh.pos.x, fresh.pos.z, reg.hubs.of(a.id)];
+      reg.hubs.on = true;
+      return out;
+    });
+    expect(res.slice(0, 3)).toEqual([null, EAST.x, EAST.z]);
+  });
 });
 
 describe('hub zones across a deploy', () => {
