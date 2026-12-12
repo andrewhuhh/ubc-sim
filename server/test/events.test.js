@@ -147,7 +147,7 @@ describe('settling', () => {
       posts.push(JSON.parse(init.body).embeds[0].title);
       return new Response(null, { status: 204 });
     });
-    const hook = { ...env, FEEDBACK_WEBHOOK_URL: 'https://discord.test/hook' };
+    const hook = { ...env, EVENTS_WEBHOOK_URL: 'https://discord.test/hook' };
     try {
       await tickEvents(hook, T0 + MIN);
       await tickEvents(hook, T0 + 2 * MIN);
