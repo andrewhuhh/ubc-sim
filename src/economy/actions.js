@@ -320,7 +320,8 @@ function remove(bag, us) {
  * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then); off the Predator rig its
  * line carries `sr`, the line's tests (fabled.js strainOf), and landing it is refused as `snapped` when the reported wear
  * `q.w` fails one (snapAt). `ctx.tel` (server only), when given, is called with what server/fishstats.js keeps of each
- * land of a graded species, won, lost or snapped: the grade's inputs and gradeParts. A Fabled is released:
+ * land of a graded species, won, lost or snapped: the grade's inputs and gradeParts, and where it was (the line's zone,
+ * `sea`: 0 shore, 1 offshore from a boat, 2 deep sea, set at the cast) and whether it was shiny. A Fabled is released:
  * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
@@ -911,7 +912,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const dp = rod?.deep && deep && !fz && !br && a.dr ? { r: range, t: [...tags], q: [...real] } : null;
       const dev = !meter && !!a.fab;
       const sea = deep && !rod?.deep ? seaOf(rod) : null, dd = sea?.band || 0;
-      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : sc ? { sc: 1 } : {}) };
+      const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : sc ? { sc: 1 } : {}), ...(a.boat ? { sea: deep ? 2 : 1 } : {}) };
       fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0, dz: !!dz, sc });
       if (dev) line.fx = 1;
       if (meter) meter.line = line;
@@ -987,7 +988,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
       if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
       const sp = FISH[line.id], graded = sp.kind !== 'junk' && sp.kind !== 'treasure';
-      const lost = () => tel && graded && tel({ fish: line.id, tier: sp.tier, rod: line.rod ?? null, won: 0, hook: line.hk ? line.hr / 1000 : null, win: line.b?.win ? line.b.win / 1000 : null });
+      const where = { zone: line.zone, sea: line.sea ?? 0, shiny: line.shiny ? 1 : 0 };
+      const lost = () => tel && graded && tel({ fish: line.id, tier: sp.tier, rod: line.rod ?? null, ...where, won: 0, hook: line.hk ? line.hr / 1000 : null, win: line.b?.win ? line.b.win / 1000 : null });
       if (!a.won) {
         if (meter) meter.sk = 0;
         lost();
@@ -1011,7 +1013,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const x = line.am && FISH[line.am.id];
       if (x && x.tier > c.item.tier && x.tier >= 3) {
         const k = temperOf(x), zone = ZONES[line.zone];
-        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.dd ? { dd: line.dd } : {}), ...(line.ds ? { ds: 1 } : {}), ...(line.fx ? { fx: 1 } : {}) };
+        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(line.sea ? { sea: line.sea } : {}), ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.dd ? { dd: line.dd } : {}), ...(line.ds ? { ds: 1 } : {}), ...(line.fx ? { fx: 1 } : {}) };
         const ls = line.ds ? snapMs(rod, x.tier, rand) : null;
         if (ls != null) next.ls = ls;
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
@@ -1023,7 +1025,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       }
       const gi = { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par };
       const parts = gradeParts(c, gi), g = parts?.g ?? 0;
-      if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, won: 1, ...gi, ...parts, grade: g });
+      if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, ...where, won: 1, ...gi, ...parts, grade: g });
       if (meter) {
         meter.wind = 0;
         if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1 + (line.hh ? 1 : 0)) : 0;
