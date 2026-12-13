@@ -27,6 +27,13 @@ export class ServerClock {
     while (this.samples.length > MAX || got - this.samples[0].at > WINDOW) this.samples.shift();
     this.offset = this.samples.reduce((a, s) => (s.spread < a.spread ? s : a)).off;
   }
+
+  /** The server said this clock is off (a device clock that jumped leaves a stale tight sample in charge): only the newest sample counts from now. */
+  renew() {
+    if (this.samples.length < 2) return;
+    this.samples = this.samples.slice(-1);
+    this.offset = this.samples[0].off;
+  }
 }
 
 /** The one clock the casino socket, the race socket and the API answers all feed. */

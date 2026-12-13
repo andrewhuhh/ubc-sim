@@ -33,6 +33,15 @@ export const BANDS = DEPTH.m.length - 1;
 /** The last moment (ms after the cast) the drop can still be running: the drift sets it. */
 export const DROP_END = DEPTH.splash + SPOOL.drift;
 
+/**
+ * A drop the server reads as still running ('early': the client's clock ran ahead of the server's, so the last hold
+ * ends in the server's future) goes again every `ms`, for up to `tries` sends after the first, which covers the drift.
+ */
+export const DROP_RETRY = { ms: 400, tries: 8 };
+
+/** ms until a drop refused with `err` after `tries` retries goes again, or null when it shouldn't. */
+export const dropRetry = (err, tries) => (err === 'early' && tries < DROP_RETRY.tries ? DROP_RETRY.ms : null);
+
 /** How long (ms) a hold can run with `depth` m of line out before it overruns. */
 export const overrunAt = (depth) => Math.max(0, SPOOL.limit - SPOOL.slope * depth);
 
