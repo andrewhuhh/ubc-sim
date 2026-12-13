@@ -8,7 +8,7 @@ import { client } from './helpers.js';
 import { LISTINGS } from '../../src/net/protocol.js';
 import { PIECE, CATALOG, POOLS, BOXES, THEMES, listed } from '../../src/player/cosmeticdata.js';
 import { SHOP_OPEN, MARKET_OPEN } from '../../src/core/flags.js';
-import { catalogue, todayDrop, onSale } from '../../src/economy/shopdrop.js';
+import { catalogue, todayDrop, onSale, bundlesOnSale } from '../../src/economy/shopdrop.js';
 import { pieceShopPrice, boxPrice } from '../../src/economy/prices.js';
 import { BUNDLE, BUNDLES, OUTFIT_SHARE } from '../../src/economy/bundledata.js';
 import { wearPiece } from '../../src/economy/closet.js';
@@ -48,6 +48,8 @@ async function player(name, c) {
 }
 
 describe('Shop activation, end to end', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('ships with the Shop and the Marketplace on, Campus, Street and Eyewear in stock and the scarf bound', async () => {
     expect(SHOP_OPEN).toBe(true);
     expect(MARKET_OPEN).toBe(true);
@@ -104,8 +106,23 @@ describe('Shop activation, end to end', () => {
   });
 
   it('sells a Street piece in a colourway and a Street outfit, worn and kept through a reload', async () => {
-    const TEE = 'street.leopard-babytee', c = PIECE[TEE].ways.length - 1, a = await player('Cal', 40000);
-    const trace = {};
+    const TEE = 'street.leopard-babytee', c = PIECE[TEE].ways.length - 1;
+    const day = 86400000, from = Date.now();
+    let on = null, off = null;
+    for (let k = 0; k < 365 && (on == null || off == null); k++) {
+      const t = from + k * day, sale = bundlesOnSale(t).some((x) => x.id === 'downtown');
+      if (sale) on ??= t;
+      else off ??= t;
+    }
+    expect(on).not.toBeNull();
+    if (off != null) {
+      vi.useFakeTimers({ toFake: ['Date'], now: off });
+      expect(onSale('street.belted-trench', off)).toBe(false);
+      const early = await player('Kit', 40000);
+      expect((await early.act({ t: 'outfitbuy', id: 'downtown' })).err).toBe('bad_item');
+    }
+    vi.useFakeTimers({ toFake: ['Date'], now: on });
+    const a = await player('Cal', 40000), trace = {};
     const tee = await a.act({ t: 'piecebuy', id: TEE, c });
     expect(tee).toMatchObject({ ok: true, c: pieceShopPrice(PIECE[TEE]), out: { piece: { id: TEE, c } } });
 
@@ -152,8 +169,6 @@ describe('Shop activation, end to end', () => {
     expect((await closet(a.id)).map(({ id, c, u }) => [id, c, u])).toEqual([[FRAMES, c, g.u], [BEANIE, 0, h.u]]);
     console.log('eyewearflow trace', JSON.stringify({ piece: g, paid: got.c, hat: { id: h.id, c: h.c, paid: hat.c }, reloaded: reload.look.fit }));
   });
-
-  afterEach(() => vi.useRealTimers());
 
   it('sells only the Rare and Epic costumes, in Today, while the Exotics and Legendaries stay held', async () => {
     const SHOP = ['costume.cat-ears', 'costume.raccoon-onesie', 'costume.bunny-onesie'];
