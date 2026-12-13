@@ -12,7 +12,7 @@ const typing = (e) => !!e.target?.closest?.('input, textarea, select, [contented
 export class Emotes {
   constructor({ hud, avatar, net, tips, busy, playing }) {
     Object.assign(this, { avatar, net, tips, busy, playing });
-    this.wheel = new QuickSwap({ hud, id: 'emote-wheel', verb: 'Play', ring: true });
+    this.wheel = new QuickSwap({ hud, id: 'emote-wheel', verb: 'Play', ring: true, title: 'Cancel' });
     this.sitting = this.was = false;
     addEventListener('keydown', (e) => {
       if (!K.is(e, 'emote') || e.repeat || typing(e) || !this.ready()) return;
@@ -34,8 +34,40 @@ export class Emotes {
 
   show() {
     if (!this.ready()) return;
-    this.wheel.show(WHEEL.map((e) => ({ id: e.id, name: e.name, icon: e.icon })), 0, (id) => this.play(id));
+    this.wheel.show(WHEEL, 0, (id) => this.play(id));
     this.tips.show('emotes');
+  }
+
+  touchReady() {
+    return this.ready() && K.live('emote');
+  }
+
+  dismiss() {
+    this.wheel.cancel();
+    this.wheel.close(false);
+  }
+
+  bindTouch(button) {
+    const { wheel } = this;
+    addEventListener('pointerdown', (e) => {
+      if (this.open && !wheel.el.contains(e.target) && !button.contains(e.target)) this.dismiss();
+    }, true);
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.open) return this.dismiss();
+      if (!this.touchReady()) return;
+      wheel.cancel();
+      wheel.show(WHEEL, -1, (id) => { if (this.touchReady()) this.play(id); });
+    });
+    button.addEventListener('pointercancel', () => this.dismiss());
+    wheel.el.addEventListener('pointerdown', (e) => e.preventDefault());
+    wheel.el.addEventListener('pointercancel', () => this.dismiss());
+    wheel.el.addEventListener('pointerup', (e) => {
+      const slot = e.target.closest('.qs-slot');
+      if (!slot || !slot.contains(document.elementFromPoint(e.clientX, e.clientY))) return this.dismiss();
+      wheel.close(true, +slot.dataset.i);
+    });
   }
 
   play(id) {

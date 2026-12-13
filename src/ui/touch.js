@@ -28,7 +28,7 @@ const ICONS = {
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
   bag: svg('<path d="M6 9a6 6 0 0 1 12 0v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M9.5 4.6V3.5h5v1.1M9 14h6v3.5H9z"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
-  trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
+  emote: svg('<circle cx="12" cy="12" r="9"/><path d="M8 14q4 5 8 0M9 9h.01M15 9h.01"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
   voice: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
   ping: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
@@ -71,7 +71,7 @@ export class TouchControls {
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
       btn('kick', 'Kick or shoot (hold for more)', 't-kick'),
-      btn('trick', 'Flip or roll', 't-trick t-mv'),
+      btn('emote', 'Emote wheel', 't-emote t-mv'),
       btn('crouch', 'Crouch, or slide while sprinting (hold)', 't-crouch t-mv'),
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('throw', 'Throw', 't-big t-fire t-fb'),
@@ -124,7 +124,7 @@ export class TouchControls {
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Vehicle or bike lights', 'Lamp button while driving or riding'), row('Map', 'Tap the minimap'), row('Voice chat', 'Hold the mic button, or tap it in toggle mode'), BALLFIGHT_OPEN ? row('Ball fight', 'Throw button to throw, swing button to bonk up close') : '',
-      row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
+      row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Emote', 'Tap the smile, then an emote'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul>',
     ].join('');
     pane.prepend(guide);
@@ -171,8 +171,12 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping', voice: 'voice', bike: 'bike' };
-    const tap = { view: 'view', lights: 'lights', reload: 'reload', trick: 'trick' };
+    const tap = { view: 'view', lights: 'lights', reload: 'reload' };
     for (const [act, b] of Object.entries(this.btns)) {
+      if (act === 'emote') {
+        ctx.emotes?.bindTouch(b);
+        continue;
+      }
       if (act === 'chat') {
         let wasOpen = false;
         b.addEventListener('pointerdown', () => { wasOpen = !!this.ctx.chatOpen?.(); });
@@ -329,6 +333,7 @@ export class TouchControls {
   }
 
   reset() {
+    this.ctx.emotes?.dismiss();
     if (this.btns.sling?.classList.contains('down')) this.ctx.sling(false);
     if (this.stick) this.pointerEnd({ pointerId: this.stick.id });
     this.looks.clear();
@@ -401,6 +406,10 @@ export class TouchControls {
 
   update() {
     const playing = this.playing();
+    const emotes = this.ctx.emotes;
+    const canEmote = playing && !!emotes?.touchReady() && !this.ctx.phoneOut() && !this.ctx.chatOpen?.() && !document.body.classList.contains('ui-off');
+    if (!canEmote && emotes?.open) emotes.dismiss();
+    this.show('emote', canEmote);
     this.root.hidden = !playing;
     if (!playing) {
       if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
