@@ -222,8 +222,31 @@ describe('staff gallery', () => {
     const admin = await player('SelfAdmin', { role: 'admin' }), alt = await player('AdminAlt');
     await env.DB.prepare("UPDATE sessions SET device = 'dev-admin-alt' WHERE account_id IN (?, ?)").bind(admin.id, alt.id).run();
     const own = (await admin.send()).data.photo.id, theirs = (await alt.send()).data.photo.id;
-    expect((await admin.act({ action: 'pick', id: own })).data.error).toBe('self');
+    expect((await admin.act({ action: 'reject', id: own, why: 'quality' })).data.error).toBe('self');
     expect((await admin.act({ action: 'pick', id: theirs })).data.error).toBe('linked');
+    expect((await admin.act({ action: 'pick', id: own })).data.state).toBe('picked');
+    expect((await admin.act({ action: 'unpick', id: own })).data.error).toBe('self');
+  });
+
+  it('only lets an admin explicitly pick an existing submission of their own for publication', async () => {
+    const p = await player('Editor');
+    const { id, week } = (await p.send({ caption: 'Sunset' })).data.photo;
+    for (const role of [null, 'helper', 'mod']) {
+      await env.DB.prepare('UPDATE accounts SET role = ? WHERE id = ?').bind(role, p.id).run();
+      expect((await p.act({ action: 'pick', id })).status).toBe(403);
+    }
+    await env.DB.prepare("UPDATE accounts SET role = 'admin' WHERE id = ?").bind(p.id).run();
+    expect((await p.gallery('?id=' + id)).data).toMatchObject({ pick: true, photo: { id, state: 'pending' } });
+    expect((await p.act({ action: 'pick', id })).data.state).toBe('picked');
+    expect((await p.act({ action: 'pick', id })).data.error).toBe('not_open');
+    expect(await env.DB.prepare("SELECT actor, target FROM staff_actions WHERE action = 'photo_pick' AND json_extract(detail, '$.photo') = ?").bind(id).first()).toEqual({ actor: p.id, target: p.id });
+    const reader = await player('Reader');
+    await env.DB.prepare("INSERT INTO saves (account_id, version, data, updated_at, worth, worth_peak) VALUES (?, 1, '{}', 1, 5000, 5000), (?, 1, '{}', 1, 1000, 1000)").bind(p.id, reader.id).run();
+    const pub = await p.call('POST', '/api/admin/newsletter', { body: { act: 'publish', week }, headers: KEY });
+    expect(pub.status).toBe(200);
+    const { sections } = (await reader.call('GET', '/api/newsletter?n=' + pub.data.issue.n)).data.issue;
+    expect(sections.find((s) => s.id === 'photos').rows).toContainEqual({ id, name: 'Editor', caption: 'Sunset' });
+    for (const board of ['rich', 'peak']) expect(sections.find((s) => s.id === board).rows.map((r) => r.name)).toEqual(['Reader']);
   });
 
   it('caps picks at NEWSPHOTO.picks a week', async () => {
@@ -237,6 +260,7 @@ describe('staff gallery', () => {
     const p = await player('Late'), admin = await player('Curator3', { role: 'admin' });
     const id = (await p.send()).data.photo.id;
     expect((await admin.act({ action: 'pick', id })).data.error).toBe('cap');
+    expect((await admin.act({ action: 'pick', id: (await admin.send()).data.photo.id })).data.error).toBe('cap');
     await env.DB.prepare("DELETE FROM newsletter_photos WHERE account_id = ?").bind(filler.id).run();
   });
 
