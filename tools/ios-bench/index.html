@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>UBC Simulator · Phone test</title>
+<link rel="stylesheet" href="/src/ui/kit/tokens.css">
+<link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/src/ui/kit/kit.css">
+<style>
+  body { margin: 0; padding: var(--ui-section-lg) var(--ui-inset-lg); background: var(--ui-deep); color: var(--ui-text); font: var(--ui-t-lg)/var(--ui-lh-body) var(--ui-font); }
+  main { max-width: var(--ui-phone-w); margin: auto; display: grid; gap: var(--ui-gap-lg); }
+  h1, p { margin: 0; }
+  h1 { font: var(--ui-w-heavy) var(--ui-t-3xl)/var(--ui-lh-tight) var(--ui-font-display); }
+  section { background: var(--ui-surface); border-radius: var(--ui-r-xl); padding: var(--ui-inset-xl); display: grid; gap: var(--ui-gap-lg); min-width: 0; }
+  strong { text-transform: uppercase; letter-spacing: var(--ui-track-label); color: var(--ui-text-2); font-size: var(--ui-t-sm); }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--ui-t-sm)/var(--ui-lh-body) var(--ui-font-mono); }
+  button.ui-btn { min-height: var(--ui-hit-touch); }
+  [hidden] { display: none; }
+</style>
+<main>
+  <strong>UBC Simulator · Private test</strong>
+  <section>
+    <h1>First minute on campus</h1>
+    <p>Keep this tab open and leave the controls alone. After loading, the game runs for 60 seconds.</p>
+    <p>Timing and graphics results stay on this phone unless you share them.</p>
+    <button class="ui-btn primary" id="start">Start test</button>
+  </section>
+  <section id="results" hidden>
+    <strong>Last test</strong>
+    <p id="summary"></p>
+    <details><summary>Measurements</summary><pre></pre></details>
+    <button class="ui-btn" id="copy">Copy results</button>
+    <button class="ui-btn" id="clear">Delete results</button>
+  </section>
+</main>
+<script>
+  const $ = (selector) => document.querySelector(selector);
+  const result = JSON.parse(localStorage.getItem('bench.result') || 'null');
+  if (result) {
+    $('#results').hidden = false;
+    $('#summary').textContent = result.outcome === 'complete'
+      ? `Loaded in ${(result.unlockMs / 1000).toFixed(1)} s · ${result.fps} fps`
+      : `${result.outcome} · Last checkpoint: ${result.last}`;
+    $('pre').textContent = JSON.stringify(result, null, 2);
+    $('#copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($('pre').textContent);
+        $('#copy').textContent = 'Copied';
+      } catch { $('details').open = true; }
+    };
+    $('#clear').onclick = () => {
+      localStorage.removeItem('bench.result');
+      location.reload();
+    };
+  }
+  $('#start').onclick = () => {
+    sessionStorage.setItem('bench.start', 'yes');
+    location.replace('/run.html');
+  };
+</script>
+</html>

@@ -1388,6 +1388,15 @@ const UI = {
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
+  iosbench: async () => {
+    const panel = document.createElement('iframe');
+    panel.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+    panel.src = '/tools/ios-bench/index.html';
+    const ready = new Promise((resolve) => { panel.onload = resolve; });
+    document.body.append(panel);
+    await ready;
+    return { start: !!panel.contentDocument.querySelector('#start') };
+  },
   /** The staff newsletter photo gallery #ops links (tools/capture-newsphotos.js): ui=modphotos&arg=<week|focus|reject|picked|helper|signedout>. */
   modphotos: async (arg) => (await import('./capture-newsphotos.js')).modPhotos(arg || 'week', frames),
   /** The Photos app's Submit to newsletter panel (tools/capture-newsphotos.js): ui=newsphoto&arg=<submit|form|sent|picked|asked|closed>. */
