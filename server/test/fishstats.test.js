@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { LINE } from '../../src/economy/actions.js';
+import { LINE, apply, fresh } from '../../src/economy/actions.js';
+import { seeded } from '../../src/activities/fishing/fishloot.js';
+import { offshoreZone, deepSea } from '../../src/activities/fishing/offshore.js';
 import { BY_ID as FISH, catchOf, parOf, gradeParts } from '../../src/activities/fishing/fishloot.js';
 import { FISH_STATS, recordLands, pruneFishStats } from '../fishstats.js';
 
@@ -52,7 +54,7 @@ describe('fishing land telemetry', () => {
     expect(rows).toHaveLength(seen.length);
     for (const [i, { line, res, won }] of seen.entries()) {
       const row = rows[i], c2 = catchOf(line.id, line.kg);
-      expect(row).toMatchObject({ fish: line.id, tier: FISH[line.id].tier, won: won ? 1 : 0, rod: null });
+      expect(row).toMatchObject({ fish: line.id, tier: FISH[line.id].tier, won: won ? 1 : 0, rod: null, zone: 'tower', sea: 0, shiny: line.shiny ? 1 : 0 });
       expect(row.player).toMatch(/^[0-9a-f]{16}$/);
       expect(Object.values(row)).not.toContain(c.id);
       expect(row.win).toBeCloseTo(line.b.win / 1000, 3);
@@ -101,7 +103,44 @@ describe('fishing land telemetry', () => {
     expect(t2).toMatchObject({ n: 1, held: { h: 0, f: 0, r: 1 } });
     const byRod = await client().call('GET', '/api/admin/fishstats?days=7&by=rod&tier=2', { headers: ADMIN });
     expect(byRod.data.groups).toEqual([expect.objectContaining({ k: 'glass', n: 1 })]);
-    expect((await client().call('GET', '/api/admin/fishstats?by=zone', { headers: ADMIN })).status).toBe(400);
+    expect((await client().call('GET', '/api/admin/fishstats?by=place', { headers: ADMIN })).status).toBe(400);
+  });
+
+  it('records the server\u2019s zone, shore/offshore/deep and shiny from the resolved line, whatever the client claims', () => {
+    const DEEP = [-1620, -1180], SHELF = [-1500, 0];
+    const one = (from, boat, seed, extra = {}) => {
+      const seen = [], s = fresh(), meter = {}, t = T0 + seed * 60e3;
+      const ctx = (now) => ({ now, meter, rand: seeded(seed), server: true, fix: { mode: 'sit', at: now, x: from[0], z: from[1] }, tel: (x) => seen.push(x) });
+      const c = apply(s, { t: 'cast', zone: boat ? offshoreZone(...from) : 'tower', d: 20, at: [from[0] + 20, from[1]], p: from, ...(boat ? { boat: 1 } : {}), shiny: true, sea: 0, ...extra }, ctx(t));
+      expect(c.ok).toBe(true);
+      const line = meter.line;
+      apply(s, { t: 'land', won: false, sea: 2, zone: 'nitobe' }, ctx(t + LINE.land + 10));
+      return { line, tel: seen[0] };
+    };
+    let shore = null, off = null, deep = null;
+    for (let seed = 1; seed < 40 && !(off && deep); seed++) {
+      const a = one(SHELF, true, seed), b = one(DEEP, true, seed);
+      if (a.tel) off = a;
+      if (b.tel) deep = b;
+    }
+    expect(deepSea(...SHELF)).toBe(false);
+    expect(deepSea(...DEEP)).toBe(true);
+    expect(off.tel).toMatchObject({ zone: offshoreZone(...SHELF), sea: 1, shiny: off.line.shiny ? 1 : 0 });
+    expect(deep.tel).toMatchObject({ zone: offshoreZone(...DEEP), sea: 2, shiny: deep.line.shiny ? 1 : 0 });
+  });
+
+  it('keeps rows from before the zone, sea and shiny columns as unknown, never guessed', async () => {
+    const now = Date.UTC(2026, 5, 1, 12), since = now - DAY_MS;
+    await env.DB.prepare('INSERT INTO fish_lands (at, player, fish, tier, rod, won) VALUES (?, ?, ?, ?, ?, ?)').bind(since + 1000, 'legacy', 'perch', 0, null, 0).run();
+    await recordLands(env, 'p9', [{ fish: 'perch', tier: 0, zone: 'tower', sea: 0, shiny: 0, won: 0 }, { fish: 'albacore', tier: 3, rod: 'deep', zone: 'tower', sea: 2, shiny: 1, won: 0 }], since + 2000);
+    const rows = await lands(since);
+    expect(rows[0]).toMatchObject({ zone: null, sea: null, shiny: null });
+    expect(rows.slice(1).map((r) => [r.zone, r.sea, r.shiny])).toEqual([['tower', 0, 0], ['tower', 2, 1]]);
+    at(now);
+    const by = async (k) => Object.fromEntries((await client().call('GET', '/api/admin/fishstats?days=1&by=' + k, { headers: ADMIN })).data.groups.map((g) => [g.k, g.n]));
+    expect(await by('sea')).toEqual({ unknown: 1, shore: 1, deep: 1 });
+    expect(await by('shiny')).toEqual({ unknown: 1, plain: 1, shiny: 1 });
+    expect(await by('zone')).toEqual({ unknown: 1, tower: 2 });
   });
 
   it('prunes lands past keepDays', async () => {
