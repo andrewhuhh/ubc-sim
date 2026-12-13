@@ -21,7 +21,7 @@ export function weatherDue(now) {
   return { id: w.event, label: w.label, start: w.start, end: w.end };
 }
 
-export const weatherEmbed = (w) => ({ title: escapeDiscord(w.label), description: 'Ends <t:' + unix(w.end) + ':R>', color: WEATHERCAST.color });
+export const weatherEmbed = (w) => ({ title: escapeDiscord(w.label), description: 'Ends <t:' + unix(w.end) + ':R> · <t:' + unix(w.end) + ':t>', color: WEATHERCAST.color });
 
 /**
  * Cron (every minute): posts the due spell once as Discord kind 'weather', retrying a refused post on the next runs up

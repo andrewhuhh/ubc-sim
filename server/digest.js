@@ -8,7 +8,8 @@
 import { json } from './http.js';
 import { requireAdmin } from './staff.js';
 import { GROUPS, ARRIVED, SUSPECT, DAY_OFFSET, digestDay } from './funnel.js';
-import { hookFor, postDiscord } from './discord.js';
+import { escapeDiscord, hookFor, postDiscord } from './discord.js';
+import { ALERTS } from './modconfig.js';
 
 const DAY = 864e5, HOUR = 3600e3, MINUTE = 60e3;
 /** postHour: the local hour the Discord post goes out from; tries: posts Discord may refuse per day; keep*: days of rows kept. */
@@ -132,22 +133,22 @@ export function digestEmbed(d) {
   const avg = Math.round(week.reduce((s, x) => s + x.players, 0) / week.length);
   const coh = (k) => d.cohorts.find((c) => c.day === new Date(Date.parse(d.end) - k * DAY).toISOString().slice(0, 10));
   const ret = (k) => { const c = coh(k); return 'D' + k + ' ' + rate(c?.['d' + k] ?? 0, c?.['e' + k] ?? 0); };
-  const list = (rows, n = 3) => rows.slice(0, n).map((r) => r.k + ' ' + r.n + (r.loadedPct == null ? '' : ' (' + r.loadedPct + '% loaded)')).join('\n') || '–';
+  const list = (rows) => rows.slice(0, 3).map((r) => escapeDiscord(r.k).replace(/:\/\//g, ':\u200b//') + ' · ' + r.n + (r.loadedPct == null ? '' : ' (' + r.loadedPct + '% loaded)')).join('\n') || '–';
   const loaded = d.arrivals.device.reduce((s, r) => s + r.loaded, 0), arrivals = d.arrivals.device.reduce((s, r) => s + r.n, 0);
   return {
     title: 'Daily digest · ' + short(d.end),
+    url: ALERTS.origin + '/api/admin/digest',
+    description: '**' + day.players + ' players** · ' + day.new + ' new · ' + day.returning + ' returning\n' + week.length + '-day average: ' + avg + ' players',
     color: 0x2b6cb0,
     fields: [
-      { name: 'Players', value: day.players + ' (' + day.returning + ' returning) · 7-day avg ' + avg, inline: false },
-      { name: 'New', value: day.new + ' · ' + rate(loaded, arrivals) + ' loaded (7 days)', inline: true },
       { name: 'Online', value: 'Peak ' + day.peak + hourName(day.peakHour) + ' · median ' + day.median, inline: true },
       { name: 'Saw another player', value: rate(day.social, day.sessions) + ' of ' + day.sessions + ' visits', inline: true },
-      { name: 'Formed', value: day.friends + ' friendships · ' + day.parties + ' parties', inline: true },
-      { name: 'Returns', value: [ret(1), ret(7), ret(30)].join(' · '), inline: true },
-      { name: 'Top sources (7 days)', value: list(d.arrivals.source), inline: false },
-      { name: 'Who (7 days)', value: d.arrivals.who.map((r) => r.k + ' ' + r.n).join(' · ') || '–', inline: false },
+      { name: 'Social', value: day.friends + ' friendships · ' + day.parties + ' parties', inline: true },
+      { name: 'Retention', value: [ret(1), ret(7), ret(30)].join(' · '), inline: false },
+      { name: 'Arrivals · ' + week.length + ' days', value: loaded + '/' + arrivals + ' loaded (' + rate(loaded, arrivals) + ')\n' + (d.arrivals.who.map((r) => escapeDiscord(r.k) + ' ' + r.n).join(' · ') || '–'), inline: true },
+      { name: 'Top sources · ' + week.length + ' days', value: list(d.arrivals.source), inline: true },
     ],
-    footer: { text: 'Days run on UTC-8 · /api/admin/digest' },
+    footer: { text: 'UTC−8 · Admin link includes today' },
   };
 }
 

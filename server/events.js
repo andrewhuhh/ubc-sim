@@ -212,11 +212,12 @@ const unix = (ms) => Math.floor(ms / 1000);
 /** The Discord embed for an event's step: 'soon' (announced), 'live', 'over' (with the result). */
 export async function embedFor(env, ev, step) {
   const t = escapeDiscord(titleOf(ev)), color = 0x2f7d6d;
-  if (step === 'soon') return { title: t, description: '<t:' + unix(ev.start) + ':F> (<t:' + unix(ev.start) + ':R>), ' + ev.mins + ' min. Fish anywhere on campus: the heaviest catch of each species wins a trophy.', color };
-  if (step === 'live') return { title: t + ' is on', description: 'Ends <t:' + unix(endOf(ev)) + ':R>. Every catch counts.', color };
+  const rule = 'Fish anywhere on campus. The heaviest catch of each species wins a trophy.';
+  if (step === 'soon') return { title: t + ' soon', description: 'Starts <t:' + unix(ev.start) + ':R> · <t:' + unix(ev.start) + ':f> · ' + ev.mins + ' min\n' + rule, color };
+  if (step === 'live') return { title: t + ' is on', description: 'Ends <t:' + unix(endOf(ev)) + ':R> · <t:' + unix(endOf(ev)) + ':t>\n' + rule, color };
   const lines = RULES[ev.kind].summary ? await RULES[ev.kind].summary(env, ev) : [];
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM event_entries WHERE event_id = ?').bind(ev.id).first();
-  return { title: t + ' results', description: (lines.length ? lines.map(escapeDiscord).join('\n') + '\n' : '') + n + ' players took part.', color };
+  return { title: t + ' results', description: ['**' + n + (n === 1 ? ' player' : ' players') + '** took part.', ...lines.map(escapeDiscord)].join('\n'), color };
 }
 
 /** Works out an event's awards and queues them (event_awards); the cron gives them out. */

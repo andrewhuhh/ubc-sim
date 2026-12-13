@@ -33,6 +33,7 @@ describe('frenzy posts', () => {
     expect(e.title).not.toMatch(/@everyone|\*\*x\*\*/);
     expect(e.title).toContain('Epic');
     expect(e.description).toContain('Spanish Banks');
+    expect(e.description).toMatch(/Ends <t:(\d+):R> · <t:\1:t>$/);
   });
 
   it('posts once to the events webhook only, retries a refused post, and no-ops unset or off', async () => {
