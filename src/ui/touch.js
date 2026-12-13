@@ -130,9 +130,9 @@ export class TouchControls {
     pane.prepend(guide);
   }
 
-  key(code, type = 'tap') {
+  key(code, type = 'tap', touchCancelled = false) {
     if (type !== 'keyup') dispatchEvent(Object.assign(new KeyboardEvent('keydown', { code, key: code, bubbles: true }), { touch: true }));
-    if (type !== 'keydown') dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
+    if (type !== 'keydown') dispatchEvent(Object.assign(new KeyboardEvent('keyup', { code, key: code, bubbles: true }), { touchCancelled }));
   }
 
   fullscreen() {
@@ -242,18 +242,25 @@ export class TouchControls {
       e.stopPropagation();
       if (!pill || !this.playing()) return;
       if (pill.dataset.hold) {
-        pill.setPointerCapture?.(e.pointerId);
-        this.held = pill.dataset.key;
-        this.key(pill.dataset.key, 'keydown');
+        if (this.held) return;
+        this.ctxEl.setPointerCapture(e.pointerId);
+        this.held = { id: e.pointerId, key: pill.dataset.key };
+        this.key(this.held.key, 'keydown');
       } else this.key(pill.dataset.key);
     });
-    const release = () => {
-      if (!this.held) return;
-      this.key(this.held, 'keyup');
-      this.held = null;
+    const release = (e) => {
+      if (this.held?.id === e.pointerId) this.releasePill(e.type !== 'pointerup');
     };
     this.ctxEl.addEventListener('pointerup', release);
     this.ctxEl.addEventListener('pointercancel', release);
+    this.ctxEl.addEventListener('lostpointercapture', release);
+  }
+
+  releasePill(cancelled) {
+    if (!this.held) return;
+    const { key } = this.held;
+    this.held = null;
+    this.key(key, 'keyup', cancelled);
   }
 
   show(act, on) {
@@ -343,8 +350,7 @@ export class TouchControls {
       this.ctx.fishing.touchRod(false, true);
     } else this.key(K.code('jump'), 'keyup');
     this.key(K.code('crouch'), 'keyup');
-    if (this.held) this.key(this.held, 'keyup');
-    this.held = null;
+    this.releasePill(true);
     this.ctx.clubGear.releaseFire();
     this.ctx.sports?.release();
   }
@@ -400,7 +406,7 @@ export class TouchControls {
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
     if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('leave'), text: 'Hold to quit', hold: true, prog: $('rc-quit') });
     const lv = this.ctx.leaving?.();
-    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Hold to leave', hold: true, prog: $('leave') });
+    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Hold to leave', hold: true, leave: true, prog: $('leave') });
     return out;
   }
 
@@ -412,7 +418,7 @@ export class TouchControls {
     this.show('emote', canEmote);
     this.root.hidden = !playing;
     if (!playing) {
-      if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
+      if (this.held || this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
       return;
     }
     const pb = this.ctx.clubGear, fighting = this.ctx.fight.active, armed = pb.active || fighting;
@@ -451,7 +457,8 @@ export class TouchControls {
       this.ctxKey = sig;
       this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
       [...this.ctxEl.children].forEach((b, n) => {
-        const { text, sub } = items[n];
+        const { text, sub, leave } = items[n];
+        if (leave) b.dataset.leave = '';
         if (!sub) return label(b, text);
         b.innerHTML = '<span class="ui-prompt-stack"><span class="tap"></span><span class="hold"></span></span>';
         label(b.querySelector('.tap'), text);

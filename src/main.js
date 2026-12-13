@@ -960,7 +960,7 @@ addEventListener('keyup', (e) => {
   if (K.is(e, 'horn')) drive.horn(false);
   if (K.is(e, 'bike')) garage.up();
   if (K.is(e, 'voice')) voice.release();
-  if (K.is(e, 'interact')) press.up(target, performance.now())?.();
+  if (K.is(e, 'interact')) press.up(target, performance.now(), e.touchCancelled)?.();
 });
 let windowFocused = document.hasFocus();
 addEventListener('focus', () => { windowFocused = true; });

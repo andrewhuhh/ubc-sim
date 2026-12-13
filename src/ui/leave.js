@@ -23,7 +23,7 @@ export class LeaveNudge {
     this.held = null;
     this.at = 0;
     addEventListener('keydown', (e) => { if (!MOVES.some((id) => K.keys(id).includes(norm(e.code)))) this.touched(); }, true);
-    addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.t-zone, #cine-chip')) this.touched(); }, true);
+    addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.t-zone, #cine-chip, .t-pill[data-leave]')) this.touched(); }, true);
   }
 
   touched() {
