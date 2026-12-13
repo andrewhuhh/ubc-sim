@@ -115,7 +115,7 @@ export function modPanelApp({ toast }) {
     const state = a.reversed_at ? 'reversed' : a.confirmed_at ? 'confirmed' : a.action === 'review' ? 'awaiting review' : '';
     const live = !a.reversed_at, asking = confirming === a.id;
     return '<li class="ui-row mp-item' + (asking ? ' stack' : '') + '"><span class="mp-text">' + who(a.name, a.code) + '<small>' + AUTO[a.action] + (a.ms ? ' ' + span(a.ms) : '') + ' · ' + ago(a.at) + (state ? ' · ' + state : '') + '</small></span>' +
-      (asking ? confirmSheet({ title: 'Ban ' + (a.name || 'player'), detail: 'Permanent', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: btn('confirm', null, 'Ban', ' danger', ' data-id="' + a.id + '" data-go="1"') }) :
+      (asking ? confirmSheet({ title: 'Ban ' + (a.name || 'player'), detail: 'Permanent', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: btn('confirm', null, 'Ban', ' danger', ' data-id="' + a.id + '" data-mod-confirm="1"') }) :
         '<span class="mp-acts">' + (live && a.action !== 'warn' ? btn('reverse', null, 'Reverse', ' ghost', ' data-id="' + a.id + '"') : '') +
         (live && a.action === 'review' && !a.confirmed_at && staffCan(account.role, 'confirm') ? btn('confirm', null, 'Confirm', ' danger', ' data-id="' + a.id + '"') : '') + '</span>') + '</li>';
   };
@@ -135,7 +135,7 @@ export function modPanelApp({ toast }) {
   const approved = (i) => {
     const asking = confirming === i.hash, h = ' data-hash="' + esc(i.hash) + '"';
     return '<li class="ui-row stack mp-item"><div class="mp-print">' + art(i.poster_id, 'i:' + i.hash) + '<span class="mp-text">' + who(i.name, i.code, i.role) + '<small>' + i.sold + ' sold · ' + i.reports + (i.reports === 1 ? ' report' : ' reports') + ' · ' + ago(i.at) + '</small></span></div>' +
-      (asking ? confirmSheet({ title: 'Revoke approval', detail: 'Delists it and blanks sold prints', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: pbtn('prevoke', 'Revoke', ' danger', h + ' data-go="1"') })
+      (asking ? confirmSheet({ title: 'Revoke approval', detail: 'Delists it and blanks sold prints', cancel: btn('noconfirm', null, 'Cancel', ' ghost'), confirm: pbtn('prevoke', 'Revoke', ' danger', h + ' data-mod-confirm="1"') })
         : '<div class="mp-acts">' + pbtn('prevoke', 'Revoke', ' ghost', h) + '</div>') + '</li>';
   };
   const shelves = () => (staffCan(account.role, 'printsRevoke') ? '<div class="ui-tabs mp-shelf">' + [['pending', 'In review'], ['approved', 'Approved']].map(([id, label]) => '<button type="button" data-shelf="' + id + '"' + (id === shelf ? ' class="on"' : '') + '>' + label + '</button>').join('') + '</div>' : '');
@@ -278,7 +278,7 @@ export function modPanelApp({ toast }) {
       rejecting = act0(b) === 'preject' ? pid : null;
       return draw();
     }
-    if (act0(b) === 'prevoke' && !b.dataset.go) {
+    if (act0(b) === 'prevoke' && !b.dataset.modConfirm) {
       confirming = hash;
       return draw();
     }
@@ -288,7 +288,7 @@ export function modPanelApp({ toast }) {
       page = Math.max(0, page + (act === 'next' ? 1 : -1));
       return load();
     }
-    if (act === 'noconfirm' || (act === 'confirm' && !b.dataset.go)) {
+    if (act === 'noconfirm' || (act === 'confirm' && !b.dataset.modConfirm)) {
       confirming = act === 'confirm' ? id : null;
       return draw();
     }

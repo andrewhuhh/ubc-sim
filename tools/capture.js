@@ -424,6 +424,10 @@ const UI = {
   /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketdone (scrolled to a reversed sale), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
+    const failed = arg === 'failedban' || arg === 'failedrevoke';
+    if (failed) arg = arg === 'failedban' ? 'case' : 'listing';
+    let plays = 0;
+    const writes = [];
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
     const now = Date.now();
     const focus = { case: 'auto&focus=29', group: 'reports&focus=TARA7Q2', listing: 'prints&focus=b1b2c3d4e5f60718' }[arg];
@@ -456,23 +460,38 @@ const UI = {
       ], page: 0, more: false },
     };
     if (arg === 'listing') answers.approved.images.length = 1;
-    window.fetch = async (url) => {
+    window.fetch = async (url, init) => {
+      if (init?.method === 'POST') {
+        writes.push(JSON.parse(init.body).action);
+        return Response.json({ error: 'forbidden' }, { status: 403 });
+      }
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
       return new Response(JSON.stringify(answers[key] || {}), { status: answers[key] ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
     };
-    Object.assign(account, { online: true, role: 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
+    Object.assign(account, { online: true, role: failed ? 'admin' : 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
     const root = Object.assign(document.createElement('div'), { id: 'phone' });
     document.body.append(root);
-    const phone = new Phone({ root, place: 'UBC', name: () => 'Moe', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Moe', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() { plays++; } });
+    if (focus) phone.setStatus('', true);
     const app = modPanelApp({ toast() {} });
     phone.addApp(app);
     root.classList.add('held-in');
     phone.showApp('mod', true);
     if (focus) {
       await frames(4);
-      if (!root.querySelector('[data-act="all"]') || !root.querySelector('.mp-item')) throw new Error('Missing focused moderation row');
+      await Promise.allSettled(root.getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished));
+      const all = root.querySelector('[data-act="all"]');
+      if (!all || !root.querySelector('.mp-item') || writes.length) throw new Error('Expected read-only moderation row');
+      const hit = all.getBoundingClientRect().height;
+      if (hit < parseFloat(getComputedStyle(all).getPropertyValue('--ui-hit'))) throw new Error('Short Show all hit area: ' + hit);
+      if (failed) {
+        root.querySelector(arg === 'case' ? '[data-act="confirm"]' : '[data-act="prevoke"]').click();
+        root.querySelector('.ui-confirm .danger').click();
+        await frames(4);
+        if (plays || writes.length !== 1 || writes[0] !== (arg === 'case' ? 'confirm' : 'revoke')) throw new Error('Unexpected Play or moderation writes: ' + JSON.stringify({ plays, writes }));
+      }
       if (arg === 'listing') paintArt(document, '.mp-art');
-      return;
+      return { hit, plays, writes };
     }
     phone.openApp('mod');
     await frames(2);
