@@ -20,12 +20,13 @@ import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, CAST_LEAD, castHeld, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { BirdPiles } from './birdpile.js';
-import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf } from './depth.js';
+import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf, dropRetry } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
 import { request, fishStreak, askStreak } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
+import { serverClock } from '../../core/realtime.js';
 import { YOU } from '../../net/chat.js';
 import { LINE } from '../../economy/actions.js';
 import { items, room, FULL } from '../../economy/inventory.js';
@@ -680,7 +681,7 @@ export class Fishing {
     this.sendDrop(line, 0);
   }
 
-  /** Sends the drop's holds for `line`; a drop the server reads as still running (clock skew) goes again shortly. */
+  /** Sends the drop's holds for `line`; a drop the server reads as still running (clock skew) renews the clock and goes again, through the drift (depth.js DROP_RETRY). */
   sendDrop(line, tries) {
     const h = this.holds.filter(([, u]) => u != null).map((p) => p.slice());
     request({ t: 'drop', h }).then((r) => {
@@ -688,8 +689,10 @@ export class Fishing {
       if (r.ok) {
         this.bait.line = r.line ?? line;
         if (r.line?.tags?.includes('perfect')) this.ctx.tips.show('perfect'), this.noCommons(r.line);
-      } else if (r.err === 'early' && tries < 3) setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), 300);
-      else {
+      } else if (dropRetry(r.err, tries) != null) {
+        if (!tries) serverClock.renew();
+        setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), dropRetry(r.err, tries));
+      } else {
         if (r.err !== 'no_line') this.reelIn(this.out());
         this.lineOut();
       }
