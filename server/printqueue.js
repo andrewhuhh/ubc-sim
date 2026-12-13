@@ -57,11 +57,14 @@ export async function adminPrints(request, env, now = Date.now()) {
   if (q.has('id')) return adminPrint(env, q.get('id'), now);
   const n = page(request);
   if (approved) {
+    const focus = q.get('focus');
     const { results } = await env.DB.prepare(
       "SELECT i.hash, i.poster_id, i.at, a.code, a.name, a.role, (SELECT COUNT(*) FROM market_listings m WHERE m.hash = i.hash AND m.k = 'print' AND m.state IN ('sold', 'paid')) AS sold, " +
         "(SELECT COUNT(*) FROM anomalies x WHERE x.kind = 'print_report' AND json_extract(x.detail, '$.hash') = i.hash) AS reports " +
-        "FROM print_images i LEFT JOIN accounts a ON a.id = i.account_id WHERE i.state = 'approved' ORDER BY reports DESC, i.at DESC LIMIT ? OFFSET ?",
-    ).bind(STAFF.page + 1, n * STAFF.page).all();
+        "FROM print_images i LEFT JOIN accounts a ON a.id = i.account_id WHERE i.state = 'approved' " +
+        (focus == null ? '' : "AND i.hash = (SELECT hash FROM market_listings WHERE id = ? AND k IN ('print', ?)) ") +
+        'ORDER BY reports DESC, i.at DESC LIMIT ? OFFSET ?',
+    ).bind(...(focus == null ? [] : [focus, RESALE]), STAFF.page + 1, n * STAFF.page).all();
     return json({ images: results.slice(0, STAFF.page), page: n, more: results.length > STAFF.page });
   }
   const { results } = await env.DB.prepare(
@@ -173,7 +176,7 @@ export async function reportPrint(request, env, now = Date.now()) {
   const again = await env.DB.prepare("SELECT 1 AS y FROM anomalies WHERE account_id = ? AND kind = 'print_report' AND json_extract(detail, '$.listing') = ?").bind(me, r.id).first('y');
   if (again) return json({ ok: true, again: true });
   await logAnomaly(env, me, { kind: 'print_report', detail: { about: r.seller_id, listing: r.id, hash: r.hash, reason: body.reason, note } }, now);
-  await printReportAlert(env, r.seller_id, body.reason);
+  await printReportAlert(env, r.seller_id, body.reason, r.id);
   return json({ ok: true });
 }
 

@@ -197,6 +197,9 @@ describe('mod panel routes', () => {
     await report(b, bad, ['second line', 'third line'], 'spam', 'floods global chat');
     const q = (await mod.call('GET', '/api/admin/queue')).data;
     const row = q.players.find((x) => x.code === bad.code);
+    expect((await mod.call('GET', '/api/admin/queue?focus=' + bad.code)).data.players).toEqual([row]);
+    expect((await mod.call('GET', '/api/admin/queue?focus=' + a.code)).data.players).toEqual([]);
+    expect((await a.call('GET', '/api/admin/queue?focus=' + bad.code)).status).toBe(403);
     expect(row).toMatchObject({ name: 'Queue Troll', reports: 2, reporters: 2, muted: 0, banned: 0, notes: ['floods global chat'] });
     expect(row.reasons).toEqual(expect.arrayContaining([['harassment', 1], ['spam', 1]]));
     expect(row.lines).toEqual(['first line', 'second line', 'third line']);
@@ -229,6 +232,8 @@ describe('mod panel routes', () => {
     expect(review.action).toBe('review');
     const list = (await mod.call('GET', '/api/admin/autoban?page=0')).data;
     expect(list.actions.find((x) => x.id === review.id)).toBeTruthy();
+    expect((await mod.call('GET', '/api/admin/autoban?focus=' + review.id)).data.actions.map((a) => a.id)).toEqual([review.id]);
+    expect((await once.call('GET', '/api/admin/autoban?focus=' + review.id)).status).toBe(403);
     expect((await mod.call('POST', '/api/admin/autoban', { body: { action: 'confirm', id: review.id } })).status).toBe(403);
     expect((await admin.call('POST', '/api/admin/autoban', { body: { action: 'confirm', id: review.id } })).data.confirmed).toBe(review.id);
     const log = await env.DB.prepare("SELECT action, role FROM staff_actions WHERE target IN (?, ?) AND action IN ('reverse', 'confirm') ORDER BY id").bind(once.id, bad.id).all();
@@ -253,8 +258,8 @@ describe('Discord alerts', () => {
     expect(p.line).toContain('· Harassment/bullying ·');
     expect(p.line).toMatch(/note: "he is a f(\\\*)+ creep @\u200beveryone x+…"/);
     expect(p.line).not.toMatch(/faggot|fucking/i);
-    expect(p.line).toMatch(/· open the Mod app → Reports for the lines$/);
-    expect(p.embeds[0]).toMatchObject({ title: 'Open Reports', url: ALERTS.origin + '/?mod=reports' });
+    expect(p.line).toMatch(/· Review lines in Reports$/);
+    expect(p.embeds[0]).toMatchObject({ title: 'Open Reports', url: ALERTS.origin + '/?mod=reports&focus=' + bad.code });
     expect(p.embeds[0].url).not.toMatch(/localhost|workers\.dev|127\.0/);
     expect(JSON.stringify(sent)).not.toMatch(/hello|more abuse|you f/);
     expect(p.line).not.toContain('example.com');
@@ -265,6 +270,7 @@ describe('Discord alerts', () => {
     await flushAlerts({ ...env, DISCORD_WEBHOOK_URL: HOOK }, Date.now() + ALERTS.reportMs + 1);
     const after = sent.filter((x) => x.line.startsWith('**Report**'));
     expect(after).toHaveLength(2);
+    expect(after[1].embeds[0].url).toBe(p.embeds[0].url);
     expect(after[1].line).toContain('2 reports, 2 reporters');
     expect(after[1].line).toMatch(/Hate speech, Harassment\/bullying|Harassment\/bullying, Hate speech/);
   });
@@ -274,7 +280,7 @@ describe('Discord alerts', () => {
     const hooks = { ...env, DISCORD_WEBHOOK_URL: HOOK };
     const mod = await account('Alert Mod', 'mod', { DISCORD_WEBHOOK_URL: HOOK }), t = await account('Timed Out');
     expect((await act(mod, { code: t.code, action: 'timeout', ms: D, reason: 'spam' })).status).toBe(201);
-    expect(sent.at(-1).line).toBe('**Timeout** Timed Out (' + t.code + ') · 1 d · by Alert Mod (' + mod.code + ', mod) · spam');
+    expect(sent.at(-1).line).toBe('**Timeout** Timed Out (' + t.code + ') · 1 d · spam · by Alert Mod \\(' + mod.code + ', mod\\)');
     expect((await act(mod, { code: t.code, action: 'mute', ms: H })).status).toBe(201);
     expect(sent).toHaveLength(2);
     expect(sent.at(-1).line).toBe('**Mute** Timed Out (' + t.code + ') · 1 h · by Alert Mod \\(' + mod.code + ', mod\\)');
@@ -287,6 +293,8 @@ describe('Discord alerts', () => {
     expect(sent.at(-1).line).toContain('1 d ban');
     for (let i = 0; i < 4; i++) await offend(hooks, bad.id, 'slur', { detail: { where: 'room' } }, at + 2 * D);
     expect(sent.at(-1).line).toMatch(/^\*\*Autoban review\*\*/);
+    const id = await env.DB.prepare("SELECT id FROM mod_actions WHERE account_id = ? AND action = 'review'").bind(bad.id).first('id');
+    expect(sent.at(-1).embeds[0].url).toBe(ALERTS.origin + '/?mod=auto&focus=' + id);
     expect(sent.every((p) => !/faggot/.test(p.line))).toBe(true);
   });
 
