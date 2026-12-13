@@ -68,7 +68,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.ball .t-sling { display: none; }
 .t-sling { right: 94px; bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
 .t-sling svg { width: calc(var(--ui-s5) + var(--ui-s0)); height: calc(var(--ui-s5) + var(--ui-s0)); }
-.t-trick { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
+.t-emote { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 .t-voice { left: calc(var(--sl) + var(--ui-s3)); bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s1) + var(--ui-s0)); }
 .t-crouch { right: 98px; bottom: 76px; width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 #touch.pb .t-pb, #touch.fight .t-fb { display: grid; }
@@ -87,6 +87,8 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-top .t-btn svg { width: 21px; height: 21px; }
 
 .t-top, .t-pad, .t-ctx { z-index: var(--ui-z-hud-over); }
+body.touch:has(#emote-wheel:not([hidden])) :is(.t-ctx, #tip-stack) { visibility: hidden; }
+body.touch #emote-wheel .qs-row { background: var(--ui-surface-hud); }
 .t-ctx { --t-ctx-w: calc(100vw - var(--sl) - var(--sr) - var(--ui-s4) * 2); position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: var(--t-ctx-w); }
 .t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
 .t-pill, .t-pill .tap { display: flex; gap: 0; min-width: 0; }

@@ -780,9 +780,12 @@ const UI = {
     document.body.append(hud);
     document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
     const gear = arg === 'gear', fight = arg === 'fight', none = () => false;
+    const { Emotes } = await import('../src/player/emotes.js');
+    const emotes = new Emotes({ hud, playing: () => true, busy: () => gear || fight, avatar: { emote() {} }, net: { send() {} }, tips: { show() {} } });
     const t = new TouchControls({
-      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
-      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+      emotes, sound: { start() {} },
+      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' }, releaseFire() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {},
     });
     t.update();
     if (arg === 'bounds') {
