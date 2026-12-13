@@ -13,6 +13,21 @@ describe('server clock', () => {
     expect(c.offset).toBe(0);
   });
 
+  it('renews from the newest sample when the server says it is off, so a stale tight sample stops ruling', () => {
+    const c = new ServerClock(), t = 1_000_000;
+    c.sample(t, t + 10, t + 20);
+    expect(c.offset).toBe(0);
+    c.sample(t + 1000, t + 1000 - 2000 + 100, t + 1200);
+    expect(c.offset).toBe(0);
+    c.renew();
+    expect(c.offset).toBe(-2000);
+    expect(c.samples.length).toBe(1);
+    const one = new ServerClock();
+    one.sample(t, t + 50, t + 20);
+    one.renew();
+    expect(one.offset).toBe(40);
+  });
+
   it('weighs a coarse stamp by its rounding', () => {
     const c = new ServerClock(), t = 1_000_000;
     c.sample(t, t + 300, t + 40);
