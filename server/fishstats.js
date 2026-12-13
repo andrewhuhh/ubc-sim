@@ -1,17 +1,20 @@
 // Fishing land telemetry (migration 0051, tools/fishstats.mjs): every land of a graded species on POST /api/econ, won,
 // lost or snapped, with the grade, its hook, fight and reel parts and their inputs (fishloot.js gradeParts). No account
 // is kept: `player` is the account hashed with a secret salt and the day, so a player's lands group within a day and
-// never across days. GET /api/admin/fishstats aggregates them per tier (or rod or species); the minute cron drops rows
-// older than FISH_STATS.keepDays.
+// never across days. Since migration 0064 each row also has the server's zone, sea (shore, offshore or deep) and shiny;
+// older rows leave them NULL (unknown). GET /api/admin/fishstats aggregates them per tier (or rod, species, zone, sea or
+// shiny); the minute cron drops rows older than FISH_STATS.keepDays.
 import { HttpError, json, sha256 } from './http.js';
 import { requireAdmin } from './staff.js';
 
 export const FISH_STATS = { keepDays: 30, maxRows: 50000, minLands: 5 };
 const DAY = 864e5;
-const COLS = ['fish', 'tier', 'rod', 'won', 'grade', 'h', 'f', 'r', 's', 'hook', 'win', 'fight', 'snaps', 'slack', 'miss', 'reel', 'par'];
+const COLS = ['fish', 'tier', 'rod', 'zone', 'sea', 'shiny', 'won', 'grade', 'h', 'f', 'r', 's', 'hook', 'win', 'fight', 'snaps', 'slack', 'miss', 'reel', 'par'];
 const PARTS = ['h', 'f', 'r', 's'], INPUTS = ['hook', 'win', 'fight', 'snaps', 'slack', 'miss', 'reelPar'];
 const RUNS = [[0, '0'], [1, '1'], [2, '2'], [3, '3-4'], [5, '5-9'], [10, '10+']];
-const GROUPS = { tier: (r) => r.tier, rod: (r) => r.rod ?? 'none', fish: (r) => r.fish };
+const SEA = ['shore', 'offshore', 'deep'];
+/** Rows from before migration 0064 have no zone, sea or shiny: they group as 'unknown'. */
+const GROUPS = { tier: (r) => r.tier, rod: (r) => r.rod ?? 'none', fish: (r) => r.fish, zone: (r) => r.zone ?? 'unknown', sea: (r) => SEA[r.sea] ?? 'unknown', shiny: (r) => (r.shiny == null ? 'unknown' : r.shiny ? 'shiny' : 'plain') };
 
 const round = (v, d = 1e4) => (Number.isFinite(v) ? Math.round(v * d) / d : null);
 const sorted = (v) => v.filter(Number.isFinite).sort((a, b) => a - b);
@@ -75,7 +78,7 @@ function summarize(rows) {
   };
 }
 
-/** GET /api/admin/fishstats?days=7[&by=tier|rod|fish][&tier=n]: summarize() over the window's lands, per group and all together. */
+/** GET /api/admin/fishstats?days=7[&by=tier|rod|fish|zone|sea|shiny][&tier=n]: summarize() over the window's lands, per group and all together. */
 export async function adminFishStats(request, env, now = Date.now()) {
   await requireAdmin(request, env);
   const q = new URL(request.url).searchParams;

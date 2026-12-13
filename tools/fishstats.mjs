@@ -2,7 +2,7 @@
 // the lost rate, the grade rates over won lands, the quartiles (p25/p50/p75) of the hook, fight and reel parts and the
 // score, which part held back the lands under Great, the inputs (hook s, bite window s, fight share, snaps, slack,
 // reel over par), and per player-day the Great rate and the longest Great run. Players are never named.
-// ADMIN_KEY=<key> node tools/fishstats.mjs [--days 7] [--by tier|rod|fish] [--tier n] [--url https://ubcsim.ca] [--json]
+// ADMIN_KEY=<key> node tools/fishstats.mjs [--days 7] [--by tier|rod|fish|zone|sea|shiny] [--tier n] [--url https://ubcsim.ca] [--json]
 import { TIERS } from '../src/activities/fishing/fishloot.js';
 
 const args = process.argv.slice(2);
