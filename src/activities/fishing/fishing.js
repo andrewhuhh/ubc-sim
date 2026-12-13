@@ -10,7 +10,8 @@ import { ROD, RODS } from './roddata.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind, catchPrice, gradeLine } from './catchfind.js';
-import { rodCard } from './rodcard.js';
+import { rodCard, rodPicker } from './rodcard.js';
+import { dialog } from '../../ui/kit/overlay.js';
 import { fishHud, paintTackle, paintReel, streakChip, paintStreak, RAIL_FISH } from './fishhud.js';
 import { Studio } from '../../render/studio.js';
 import { TOUCH } from '../../core/quality.js';
@@ -364,6 +365,7 @@ export class Fishing {
         e.stopImmediatePropagation();
         if (!e.repeat) {
           if (this.equipped && this.state === 'snag') this.unsnag('cut');
+          else if (e.touch && this.equipped) this.pickRod();
           else if (!this.busy && this.rodChoices().length > 1) this.swap.press(() => this.openSwap());
           else this.toggle();
         }
@@ -433,7 +435,9 @@ export class Fishing {
   get prompt() {
     if (!this.equipped) return this.zone ? K.hint('rod') + ' Fish' : '';
     switch (this.state) {
-      case 'idle': return TOUCH ? '' : (this.rod?.deep ? 'Press ' : 'Hold ') + castKeys() + ' to cast';
+      case 'idle':
+        if (TOUCH) return !this.stowed && RODS.some((r) => owns(r.id)) ? K.hint('rod') + ' ' + (this.rod?.short ?? 'Starter Rod') + ' · Switch' : '';
+        return (this.rod?.deep ? 'Press ' : 'Hold ') + castKeys() + ' to cast';
       case 'charge': return 'Release to cast';
       case 'wait': {
         const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
@@ -1179,6 +1183,21 @@ export class Fishing {
     this.swap.show(list, at, (id) => { if (!this.equipped || id !== (this.rod?.id ?? null)) this.useRod(id); });
   }
 
+  async pickRod() {
+    if (this.picker || this.state !== 'idle' || this.pressed || this.swap.open) return;
+    const rods = this.rodChoices(), current = this.rod?.id ?? null;
+    if (rods.length < 2) return;
+    const picker = this.picker = rodPicker(rods, current);
+    document.body.append(picker);
+    const choice = await dialog(picker);
+    picker.remove();
+    if (this.picker !== picker) return;
+    this.picker = null;
+    if (choice == null || this.state !== 'idle' || this.stowed || this.ctx.state() !== 'play') return;
+    const { id } = rods[choice];
+    if (id !== current && (!id || owns(id))) this.useRod(id);
+  }
+
   /** A specialty rod was just bought: it becomes the rod R takes out. */
   bought(rod) {
     store.set('fishRod', rod.id);
@@ -1358,6 +1377,10 @@ export class Fishing {
   update(dt) {
     const { player: P, state, cam, avatar, camera } = this.ctx;
     const playing = state() === 'play';
+    if (this.picker && (!playing || this.stowed || this.state !== 'idle')) {
+      this.picker.click();
+      this.picker = null;
+    }
     this.time += dt;
     this.updateRings(dt);
     this.updateRemote(dt);
