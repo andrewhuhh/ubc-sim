@@ -635,7 +635,7 @@ const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null,
 const net = mp.net;
 const helm = new Helm({ charters, aboard, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact') });
 net.on('hull', (d, from) => { if (!from) helm.heard(d, serverClock.now()); });
-const sonar = new Sonar({ corner: $('corner'), holding: () => helm.on != null, tips });
+const sonar = new Sonar({ corner: $('corner'), holding: () => helm.on != null, tips, touch: TOUCH });
 net.on('sonar', (d, from) => { if (!from) sonar.heard(d); });
 net.on('wall', (at, from) => { if (!from && Array.isArray(at)) teleport(at[0], at[2], true); });
 net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) helm.heard(r, serverClock.now()); });

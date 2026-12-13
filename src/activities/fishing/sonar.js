@@ -20,13 +20,17 @@ export const heat = (s) => (s <= 0 ? 'lost' : s >= HEAT.hot ? 'hot' : s >= HEAT.
 
 export class Sonar {
   /** corner: the #corner stack; holding(): whether this player holds a helm; tips: ui/tips.js. */
-  constructor({ corner, holding, tips = null }) {
+  constructor({ corner, holding, tips = null, touch = false }) {
     const el = (this.el = document.createElement('div'));
     el.id = 'sonar';
     el.className = 'ui-hudtext';
     el.hidden = true;
     el.setAttribute('role', 'status');
     el.innerHTML = '<div class="sn-tile"><i class="sn-band"></i><b class="sn-dir"></b></div><span class="ui-hudcap">Sonar</span>';
+    if (touch) {
+      this.signal = document.createElement('b');
+      el.lastElementChild.prepend(this.signal);
+    }
     corner.insertBefore(el, corner.querySelector('#speedo'));
     this.tile = el.firstElementChild;
     this.holding = holding;
@@ -45,6 +49,10 @@ export class Sonar {
 
   /** Paints reading r ({ s, b }), turning the arrow the short way round (at once when the tile was hidden); a return shows the tile, and the first one ever shows the tip. */
   paint({ s, b }) {
+    if (this.signal) {
+      const label = s === 1 ? '✓ Max' : s === 0 ? 'Lost' : Math.round(s * 100) + '%';
+      if (this.signal.textContent !== label) this.signal.textContent = label;
+    }
     this.tile.style.setProperty('--v', s.toFixed(2));
     this.turn += ((b - this.turn) % 8 + 12) % 8 - 4;
     this.tile.style.setProperty('--b', String(this.turn));
