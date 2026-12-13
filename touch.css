@@ -48,6 +48,17 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.fish .t-jump { background: var(--ui-gold); color: var(--ui-on-gold); }
 #touch.fish .t-jump .t-up { display: none; }
 #touch.fish .t-jump .t-fish { display: block; }
+#touch.fish .t-pill:has(.t-tail) { min-height: var(--ui-hit); }
+.rod-picker { padding: calc(var(--ui-edge) + var(--st)) calc(var(--ui-edge) + var(--sr)) calc(var(--ui-edge) + var(--sb)) calc(var(--ui-edge) + var(--sl)); }
+.rod-picker .ui-dialog { max-height: calc(100dvh - var(--st) - var(--sb) - 2 * var(--ui-edge)); padding-bottom: var(--ui-pad); }
+.rod-picker .ui-x.in { top: 0; right: 0; }
+.rod-picker .ui-dialog-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); touch-action: pan-y; }
+.rod-picker .ui-dialog-body button { display: flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-height: var(--ui-hit); padding: var(--ui-inset-sm); }
+.rod-picker [aria-pressed="true"] { border-color: var(--ui-gold); color: var(--ui-gold-ink); background: var(--ui-gold-soft); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .rod-picker .ui-dialog { width: var(--ui-guide-w); --ui-pad: var(--ui-inset); }
+  .rod-picker .ui-dialog-body { grid-template-columns: repeat(auto-fit, minmax(calc(3 * var(--ui-hit)), 1fr)); gap: var(--ui-gap-sm); }
+}
 .t-pb, .t-fb { display: none; }
 .t-fun, .t-mv { display: none; }
 #touch.fun .t-fun, #touch.mv .t-mv { display: grid; }
