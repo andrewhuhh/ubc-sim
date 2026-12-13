@@ -839,8 +839,8 @@ const UI = {
   },
   /**
    * The helm fishfinder tile (activities/fishing/sonar.js) in the corner stack of the real HUD markup over open water:
-   * arg 'off' (no return, nothing shows), 'cold' (a faint return off the port bow), 'warm' (to starboard), 'hot' (over
-   * the school, dead ahead), 'bearing' (a warm return astern), 'lost' (the signal just dropped, before the fade) or 'tip'
+   * arg 'off' (no return, nothing shows), 'cold' (a faint return off the port bow), 'warm' (to starboard), 'hot' (strong,
+   * dead ahead), 'full' (maximum signal), 'bearing' (a warm return astern), 'lost' (the signal just dropped, before the fade) or 'tip'
    * (warm with its first-time tip). Under --touch the touch layout (ui/touch.js) shows, and the result names any touch
    * button the tile overlaps.
    */
@@ -858,8 +858,8 @@ const UI = {
       const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
       new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
     }
-    const tips = new Tips(() => {}), sonar = new Sonar({ corner: document.getElementById('corner'), holding: () => true, tips: arg === 'tip' ? tips : null });
-    const read = { off: [0, 0], cold: [0.2, 7], warm: [0.55, 2], hot: [0.94, 0], bearing: [0.5, 4], lost: [0.6, 1], tip: [0.55, 2] }[arg];
+    const tips = new Tips(() => {}), sonar = new Sonar({ corner: document.getElementById('corner'), holding: () => true, tips: arg === 'tip' ? tips : null, touch: TOUCH });
+    const read = { off: [0, 0], cold: [0.2, 7], warm: [0.55, 2], hot: [0.94, 0], full: [1, 0], bearing: [0.5, 4], lost: [0.6, 1], tip: [0.55, 2] }[arg];
     sonar.heard(read);
     if (arg === 'lost') sonar.heard([0, 0]);
     sonar.frame();

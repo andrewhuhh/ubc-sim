@@ -949,8 +949,13 @@ body.touch #fish-streak { margin: var(--ui-gap-lg) 0 0; }
 #sonar { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; margin-bottom: var(--ui-gap-lg); opacity: 0; transition: opacity var(--ui-dur-5) var(--ui-ease-in-out); pointer-events: none; }
 #sonar.on { opacity: 1; }
 @starting-style { #sonar.on { opacity: 0; } }
-body.touch #sonar { margin: var(--ui-gap-lg) 0 0; }
 #sonar span { margin-top: var(--ui-s1); }
+body.touch #sonar { order: 1; flex-direction: row-reverse; align-items: center; gap: var(--ui-gap-sm); margin: 0; }
+body.touch #sonar span { margin: 0; text-align: right; }
+body.touch #sonar span b { display: block; margin-bottom: var(--ui-s1); font: var(--ui-w-heavy) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.touch .sn-tile { width: var(--ui-s7); height: var(--ui-s7); }
+body.touch .sn-tile.lost .sn-dir { display: none; }
+body.touch .sn-tile.lost::after { content: ''; width: var(--ui-s4); height: var(--ui-s1); border-radius: var(--ui-r-pill); background: var(--ui-hud-ink); }
 .sn-tile { --v: 0; --b: 0; --sn-band: var(--ui-blue-fill); position: relative; display: grid; place-items: center; width: calc(var(--ui-s7) + var(--ui-s4)); height: calc(var(--ui-s7) + var(--ui-s4)); border-radius: var(--ui-r-lg); background: var(--ui-scrim-2); box-shadow: var(--ui-hud-outline); overflow: hidden; }
 .sn-tile.warm { --sn-band: var(--ui-green); }
 .sn-tile.hot { --sn-band: var(--ui-gold-hi); }
