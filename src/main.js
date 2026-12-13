@@ -111,6 +111,7 @@ import { autoTier, DEFAULT_PRESET } from './core/device.js';
 import { TOUCH, QUALITY, IOS_BOOT, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView, LEAN } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { playSampler } from './core/playsample.js';
+import { progress as bootProgress } from './net/bootbeacon.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -2360,6 +2361,7 @@ function frame(now) {
   prof.lap('devpanel');
   prof.end(renderer.info.programs);
   playSample?.tick();
+  bootProgress?.frame(now, !booting && state === 'play' && windowFocused);
   frameBench.end();
   requestAnimationFrame(loop);
 }

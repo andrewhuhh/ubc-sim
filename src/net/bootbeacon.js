@@ -8,9 +8,11 @@ import { gpuFamily } from '../core/diag.js';
 import { store } from '../core/store.js';
 import { CANVAS_ARM } from '../core/quality.js';
 import { API, BOOT } from './protocol.js';
+import { bootProgress } from './bootprogress.js';
 
 const ID = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(16).padStart(8, '0')).join('');
 let sent = false, named = false, ret = 0, est = () => null, device = () => ({});
+export let progress = null;
 
 /** This release's sha, from the pinned page's base (tools/pin-release.mjs), or 'dev'. */
 const sha = () => (document.baseURI.match(/\/r\/([0-9a-f]{7,40})\//) || [])[1] || 'dev';
@@ -47,16 +49,18 @@ export function bootReport(quit) {
   };
 }
 
-function send(quit) {
-  if (sent) return;
-  if (!quit) sent = true;
-  const body = JSON.stringify(bootReport(quit));
-  if (!navigator.sendBeacon?.(API + BOOT.path, new Blob([body], { type: 'application/json' }))) fetch(API + BOOT.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+function post(report) {
+  const body = JSON.stringify(report);
+  try {
+    if (navigator.sendBeacon?.(API + BOOT.path, new Blob([body], { type: 'application/json' }))) return;
+  } catch {}
+  fetch(API + BOOT.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
 }
 
 /** This load reports nothing: the shell is replacing it before it boots (a replaced release). */
 export function bootSkip() {
   sent = true;
+  progress = null;
 }
 
 /** Starts the beacon. estimate(): the loader's first estimate; deviceNow(): the device facts (ui/loader.js deviceNow). */
@@ -64,16 +68,33 @@ export function trackBoot({ estimate, deviceNow }) {
   est = estimate;
   device = deviceNow;
   ret = store.get('bootTimes', null) ? 1 : 0;
+  if (/\biPhone\b/.test(navigator.userAgent)) {
+    const { dev, tier } = device();
+    let finish = null;
+    progress = bootProgress(navigator.userAgent, performance.getEntriesByType('navigation')[0]?.type, (beat) => {
+      const quit = currentStage();
+      if (!quit) finish ??= bootReport(null);
+      const report = finish ?? (beat.vis === 'hidden' ? bootReport(quit) : {
+        id: ID, sha: sha(), dev, tier, ret, named, gpu: CANVAS_ARM, st: stageTimes(), hid: hiddenMs(), quit,
+      });
+      post({ ...report, ...beat });
+    });
+    addEventListener('pageshow', (e) => { if (e.persisted) progress?.visibility(document.hidden); });
+  }
   onStage((stage) => {
+    if (sent) return;
+    if (progress && ['name', 'start', 'systems', 'link', 'frame', 'finish'].includes(stage)) progress.checkpoint(document.hidden);
     if (stage !== 'finish') return;
-    send(null);
+    if (!progress) post(bootReport(null));
+    sent = true;
     console.info('[boot] stages ' + JSON.stringify(stageTimes()));
   });
-  const away = () => {
-    if (!sent && currentStage()) send(currentStage());
+  const visibility = (hidden) => {
+    if (progress) progress.visibility(hidden);
+    else if (hidden && !sent && currentStage()) post(bootReport(currentStage()));
   };
-  addEventListener('pagehide', away);
-  document.addEventListener('visibilitychange', () => document.hidden && away());
+  addEventListener('pagehide', () => visibility(true));
+  document.addEventListener('visibilitychange', () => visibility(document.hidden));
 }
 
 /** The shell asked this player for a name. */

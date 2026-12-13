@@ -109,6 +109,9 @@ export const FEEDBACK = { path: '/feedback', fixed: '/feedback/fixed', snip: 40,
 export const BOOT = {
   path: '/boot',
   stages: ['shell', 'name', 'code', 'start', 'data', 'terrain', 'world', 'interiors', 'systems', 'link', 'warm', 'frame', 'finish'],
+  iosBrowsers: ['safari-like', 'instagram', 'other-app', 'other-browser', 'unknown'],
+  retries: ['navigation', 'reload', 'after-load', 'after-play', 'after-loss', 'unknown'],
+  beats: [0, 30, 300],
   maxMs: 600000,
   keepDays: 60,
 };
