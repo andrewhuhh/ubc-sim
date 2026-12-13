@@ -96,8 +96,8 @@ describe('the invite line', () => {
   it('is never mirrored to Discord or written to the chat log', async () => {
     expect(UNMIRRORED.has('invite')).toBe(true);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
-    const m = new ChatMirror({ CHAT_WEBHOOK_URL: 'https://discord.test/chat' }, null, { clock: () => 1e6 });
-    m.push('chat', { k: 'invite', text: COMMUNITY.discord });
+    const m = new ChatMirror({ ACTIVITY_LOG_WEBHOOK_URL: 'https://discord.test/chat' }, null, { clock: () => 1e6 });
+    m.push('activity', { k: 'invite', text: COMMUNITY.discord });
     await m.system.flush();
     expect(fetchSpy).not.toHaveBeenCalled();
     const log = new ChatLog({}, null);

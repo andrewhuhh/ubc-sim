@@ -4,7 +4,7 @@
 //   entry   'invite' (guests come in on the owner's invite, held here) or 'open' (anyone, up to cap)
 //   cap     accounts in the room at once, the owner included
 //   seats   how many a seat key holds when it is not 1
-//   mirror  whether Nearby lines and joins go to the Discord chat mirror
+//   mirror  whether joins, departures and catches go to the Discord activity log
 //   channel the room's name in the chat log, the chat counts and the mirror (never an account)
 // A region whose room has no kind is a plain room and none of this runs there.
 //

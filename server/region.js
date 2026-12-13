@@ -470,15 +470,15 @@ export class Region extends DurableObject {
     return r;
   }
 
-  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party; one that went out also goes to the chat mirror (server/chatmirror.js) as it was read. Never throws. */
+  /** Queues a chat line for the chat log in its channel: this room ('world' without one), 'global' or the sender's party; a Global line that went out also goes to the chat mirror (server/chatmirror.js) as it was read. Never throws. */
   logChat(c, scope, text, verdict, sent, now) {
     const party = scope === 'party' && this.parties.of.get(c.account);
     const room = scope === 'local' ? this.hubs.channel(c, this.shared.channel) : this.shared.channel;
     this.chatLog.add(c, scope === 'global' ? 'global' : scope === 'party' ? party && 'party:' + party.id : room, text, verdict, sent, now);
-    if (c?.account && !verdict.startsWith('dropped') && (scope !== 'party' || party) && (scope !== 'local' || this.mirrored)) this.chatMirror.chat(c, scope, room, sent ?? text);
+    if (scope === 'global' && c?.account && !verdict.startsWith('dropped')) this.chatMirror.chat(c, scope, room, sent ?? text);
   }
 
-  /** Whether this room's Nearby lines, joins and catches go to the chat mirror: every plain room, and a shared room whose kind says so (server/sharedroom.js; a residence unit doesn't, like DMs). */
+  /** Whether this room's activity goes to Discord: plain rooms and shared rooms that opt in, never residence units. */
   get mirrored() {
     return this.shared.cfg?.mirror ?? true;
   }
@@ -746,8 +746,13 @@ export class Region extends DurableObject {
     if (!key) return;
     const twin = [...this.conns.values()].some((o) => o !== c && o.announced && (o.account || o.id) === key);
     if (join) {
-      const back = Date.now() - (this.gone.get(key) ?? -Infinity) < NEWS.rejoin;
-      this.gone.delete(key);
+      const gone = this.gone.get(key);
+      const back = gone && Date.now() < gone.until;
+      if (gone) {
+        clearTimeout(gone.timer);
+        if (!back) this.finishLeave(key);
+        else this.gone.delete(key);
+      }
       if (twin || back) {
         c.announced = 1;
         c.first = 0;
@@ -755,18 +760,24 @@ export class Region extends DurableObject {
       }
       if (!playing) return;
       c.announced = 1;
-      this.joins.push({ tid: c.tid, who: [c.name, c.code], first: c.first });
+      this.joins.push({ key, tid: c.tid, who: [c.name, c.code], first: c.first });
       c.first = 0;
     } else {
       if (!c.announced || twin) return;
-      const i = this.joins.findIndex((j) => j.tid === c.tid);
+      const i = this.joins.findIndex((j) => j.key === key);
       if (i >= 0) return void this.joins.splice(i, 1);
-      const now = Date.now();
-      for (const [k, at] of this.gone) if (now - at >= NEWS.rejoin) this.gone.delete(k);
-      this.gone.set(key, now);
+      const timer = setTimeout(() => this.finishLeave(key), NEWS.rejoin);
+      this.gone.set(key, { timer, until: Date.now() + NEWS.rejoin, who: [c.name, c.code] });
       return;
     }
     this.newsSoon();
+  }
+
+  finishLeave(key) {
+    const gone = this.gone.get(key);
+    if (!gone) return;
+    this.gone.delete(key);
+    if (this.mirrored) this.chatMirror.left(this.room, gone.who);
   }
 
   newsSoon() {
@@ -792,6 +803,7 @@ export class Region extends DurableObject {
     if (e.kind === 'fabled') {
       const c = this.player(e.account, e.name);
       if (!c || FISH[e.id]?.tier !== 5 || !ZONES[e.zone] || !FABLED_ST.has(e.st)) return;
+      if (e.st === 'won' && this.mirrored) this.chatMirror.caught(this.room, { id: e.id, name: c.name, code: c.code });
       const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', ...(e.anon && e.st === 'lost' ? {} : { id: e.id }), zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;

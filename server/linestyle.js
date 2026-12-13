@@ -18,13 +18,13 @@ export const CLASSES = {
 };
 
 /**
- * Chat mirror kinds (server/chatmirror.js). join: players who joined a room, grey with a muted arrow; catch: a routine
- * catch shout, grey; notable: a Legendary or Fabled catch (its tier colour) or one in the top weight percentile (gold),
+ * Chat mirror kinds (server/chatmirror.js). join and leave: grey with directional arrows;
+ * notable: a Legendary or Fabled catch (its tier colour) or a shiny (gold),
  * marked; player: a player's chat line, plain content with no colour bar.
  */
 export const CHAT_KINDS = {
   join: { mark: '→', color: GREY },
-  catch: { mark: '🎣', color: GREY },
+  leave: { mark: '←', color: GREY },
   notable: { mark: '★', color: hex(TIER_COLORS[4]) },
   player: { mark: '', color: null },
 };
