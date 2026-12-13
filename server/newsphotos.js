@@ -240,10 +240,12 @@ export async function adminPhotoImage(request, env) {
   return picture(r, 'private, no-store');
 }
 
-/** Refuses an action on the actor's own photo or one sent by an account linked to them by a browser device id. */
-async function notTheirs(env, actor, ownerId, now) {
+async function checkPhotoOwner(env, actor, ownerId, action, now) {
   if (actor.key) return;
-  if (ownerId === actor.id) throw new HttpError(400, 'self');
+  if (ownerId === actor.id) {
+    if (actor.role === 'admin' && action === 'pick') return;
+    throw new HttpError(400, 'self');
+  }
   if ((await linkedOf(env, actor.id, now)).includes(ownerId)) throw new HttpError(403, 'linked');
 }
 
@@ -252,7 +254,8 @@ async function notTheirs(env, actor, ownerId, now) {
  * in the issue, at most NEWSPHOTO.picks a week (409 cap); 'unpick' takes a pick back to pending, or, when its player
  * asked to withdraw it, withdraws it; 'reject' (newsletterReview, helpers and up) closes a pending photo with a
  * NEWSPHOTO.reasons reason ('other' needs a note), and 'inappropriate' also clears the image (state removed) and
- * records an 'image' offence on the autoban ladder. Never your own photo or a linked account's; every action is audited.
+ * records an 'image' offence on the autoban ladder. Only admins may pick their own photos; no other self or linked
+ * actions are allowed. Every action is audited.
  */
 export async function adminPhotosAct(request, env, now = Date.now()) {
   const actor = await requireRole(request, env, 'newsletterReview');
@@ -264,7 +267,7 @@ export async function adminPhotosAct(request, env, now = Date.now()) {
   const r = await env.DB.prepare('SELECT * FROM newsletter_photos WHERE id = ?').bind(body.id).first();
   if (!r) throw new HttpError(404, 'not_found');
   const acct = await target(env, { id: r.account_id });
-  await notTheirs(env, actor, acct.id, now);
+  await checkPhotoOwner(env, actor, acct.id, action, now);
   const by = actor.id;
   let state, detail = { photo: r.id };
   if (action === 'pick') {
