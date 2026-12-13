@@ -142,6 +142,9 @@ describe('digest', () => {
     expect(d.rooms.find((r) => r.room === 'realm')).toMatchObject({ peak: 5, sessions: 11 });
     const embed = digestEmbed(await digest(env, { days: 7, end: day, now }));
     expect(embed.fields.find((f) => f.name === 'Online').value).toBe('Peak 7 at 7 pm · median 0');
+    expect(embed.url).toBe('https://ubcsim.ca/api/admin/digest');
+    expect(embed.description).toContain('7-day average:');
+    expect(embed.fields.find((f) => f.name.startsWith('Arrivals')).name).toContain('7 days');
     expect(JSON.stringify(embed).length).toBeLessThan(6000);
   });
 

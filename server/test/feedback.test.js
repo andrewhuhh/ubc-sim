@@ -65,13 +65,32 @@ describe('POST /api/feedback', () => {
     expect(d).not.toMatch(/(^|[^\u200b])@(everyone|here)/);
     expect(d).not.toMatch(/<@&?\d/);
     expect(d).not.toMatch(/(^|[^\\])\[[^\]]*\]\(/);
-    expect(d).toContain('\\[free coins\\]\\(https://evil.test\\)');
+    expect(d).toContain('\\[free coins\\]\\(https:\u200b//evil.test\\)');
+    expect(JSON.stringify(embed.fields)).not.toContain('https://');
     expect(d).toContain('\\*\\*loud\\*\\*');
     expect(d).toContain('@\u200beveryone');
     const where = embed.fields.find((f) => f.name === 'Where').value;
     expect(where).toContain('@\u200beveryone');
     expect(where).not.toMatch(/(^|[^\\])\[/);
     expect((await row(r.data.id)).text).toBe(text);
+  });
+
+  it('links only the submitted record for an admin session without changing it', async () => {
+    const sent = hooked();
+    const c = await player();
+    const { id } = (await send(c, { kind: 'other', text: 'First' })).data;
+    await send(c, { kind: 'other', text: 'Second' });
+    const path = '/api/admin/feedback?id=' + id;
+    const [card] = sent[0].embeds;
+    expect(card.url).toBe('https://ubcsim.ca' + path);
+    expect(card.fields.map((f) => f.name)).not.toContain('GPU');
+    expect((await client().call('GET', path)).status).toBe(404);
+    expect((await c.call('GET', path)).status).toBe(403);
+    await env.DB.prepare("UPDATE accounts SET role = 'admin' WHERE id = ?").bind(c.id).run();
+    const before = await row(id);
+    expect((await c.call('GET', path)).data.items.map((r) => r.id)).toEqual([id]);
+    expect(await row(id)).toEqual(before);
+    expect((await c.call('GET', path + 'x')).status).toBe(400);
   });
 
   it('stores kudos with no text and posts one short line, under the same rate limit', async () => {
@@ -84,6 +103,7 @@ describe('POST /api/feedback', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].allowed_mentions).toEqual({ parse: [] });
     expect(sent[0].embeds).toBeUndefined();
+    expect(sent[0].flags).toBe(4);
     expect(sent[0].content).toMatch(/^👍 Kudos from Kudos Kai \([A-Z0-9]+\)$/);
     const noted = await send(c, { kind: 'kudos', text: 'Love the @everyone bus' });
     expect(noted.status).toBe(201);

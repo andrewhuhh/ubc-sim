@@ -19,7 +19,7 @@ const unix = (ms) => Math.floor(ms / 1000);
 /** The embed for frenzy `f` (frenzy.js): the fish, its tier and spot, and when it ends. Public schedule data only. */
 export function frenzyEmbed(f) {
   const tier = TIERS[f.item.tier] ?? '';
-  return { title: escapeDiscord((tier ? tier + ' ' : '') + f.item.name + ' frenzy'), description: 'At ' + escapeDiscord(ZONES[f.zone]?.name ?? f.zone) + ' · ends <t:' + unix(f.end) + ':R>', color: FRENZYCAST.color };
+  return { title: escapeDiscord((tier ? tier + ' ' : '') + f.item.name + ' frenzy'), description: '**' + escapeDiscord(ZONES[f.zone]?.name ?? f.zone) + '** · Ends <t:' + unix(f.end) + ':R> · <t:' + unix(f.end) + ':t>', color: FRENZYCAST.color };
 }
 
 /** Frenzies due a post at `now`: started within FRENZYCAST.late, still on, tier FRENZYCAST.minTier or better. */
