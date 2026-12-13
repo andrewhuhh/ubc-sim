@@ -97,11 +97,14 @@ const parse = (s) => {
  */
 export async function adminQueue(request, env, now = Date.now()) {
   const actor = await requireRole(request, env, 'reports'), ids = staffCan(actor.role, 'ids');
+  const focus = new URL(request.url).searchParams.get('focus');
   const n = page(request);
   const { results } = await env.DB.prepare(
     "SELECT json_extract(detail, '$.about') AS about, COUNT(*) AS reports, COUNT(DISTINCT account_id) AS reporters, MAX(at) AS last, MIN(at) AS first FROM anomalies " +
-      "WHERE kind = 'chat_report' AND closed_at IS NULL GROUP BY about ORDER BY last DESC LIMIT ? OFFSET ?",
-  ).bind(STAFF.page + 1, n * STAFF.page).all();
+      "WHERE kind = 'chat_report' AND closed_at IS NULL " +
+      (focus == null ? '' : "AND json_extract(detail, '$.about') = (SELECT id FROM accounts WHERE code = ?) ") +
+      'GROUP BY about ORDER BY last DESC LIMIT ? OFFSET ?',
+  ).bind(...(focus == null ? [] : [focus]), STAFF.page + 1, n * STAFF.page).all();
   const rows = results.slice(0, STAFF.page);
   const players = await Promise.all(rows.map(async (r) => {
     const [acct, reps, why, mute, ban] = await Promise.all([

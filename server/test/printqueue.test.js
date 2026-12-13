@@ -150,10 +150,14 @@ describe('print listings', () => {
     const relist = (await seller.listPrint(poster)).data.row;
     const img = (await mod.queue('approved')).images.find((x) => x.poster_id === poster);
     expect(img).toMatchObject({ sold: 1, reports: 1 });
+    const focus = '/api/admin/market/prints?state=approved&focus=' + id;
+    expect((await mod.call('GET', focus)).data.images).toEqual([img]);
+    expect((await helper.call('GET', focus)).status).toBe(403);
     expect((await helper.review({ action: 'revoke', hash: img.hash })).status).toBe(403);
     expect((await mod.review({ action: 'revoke', hash: img.hash })).data).toMatchObject({ ok: true, sold: 1 });
     expect(await row(relist.id)).toMatchObject({ state: 'returned', why: 'revoked' });
     expect((await buyer.call('GET', '/api/posters/' + poster + '?m=' + id)).status).toBe(404);
+    expect((await mod.call('GET', focus)).data.images).toEqual([]);
     expect((await buyer.call('GET', '/api/posters/' + poster)).status).toBe(200);
     expect((await seller.listPrint(poster)).data.error).toBe('rejected');
   });
@@ -346,6 +350,7 @@ describe('print editions', () => {
     expect([img.status, img.headers.get('X-Print-No'), decodeURIComponent(img.headers.get('X-Print-By'))]).toEqual([200, '1', 'Artist1']);
     expect((await artist.call('GET', '/api/home/prints')).data.posters.find((x) => x.id === poster)).toMatchObject({ sold: 1 });
     expect((await c.call('POST', '/api/market/report', { body: { id: l.id, reason: 'spam' } })).data).toEqual({ ok: true });
+    expect((await mod.call('GET', '/api/admin/market/prints?state=approved&focus=' + l.id)).data.images).toMatchObject([{ poster_id: poster, reports: 1 }]);
   });
 
   it('refuses a resale of a print on the wall, of a revoked image and of a hidden poster; an open resale of a hidden poster cannot be bought', async () => {

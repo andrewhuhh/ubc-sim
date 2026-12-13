@@ -426,6 +426,8 @@ const UI = {
     localStorage.clear();
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
     const now = Date.now();
+    const focus = { case: 'auto&focus=29', group: 'reports&focus=TARA7Q2', listing: 'prints&focus=b1b2c3d4e5f60718' }[arg];
+    if (focus) history.replaceState(null, '', location.pathname + '?mod=' + focus);
     const answers = {
       find: { players: [{ code: 'TARA7Q2', name: 'Tara', role: null, online: true }, { code: 'TARO5K9', name: 'Taro', role: null, online: true }, { code: 'TAR3M8B', name: 'Tarquin', role: null, online: false }] },
       audit: { actions: [
@@ -434,7 +436,8 @@ const UI = {
         { id: 1, at: now - 3600000, actor: 'h', role: 'helper', action: 'mute', actor_name: 'Hal', actor_code: 'HAL8P3W', target_name: 'Taro', target_code: 'TARO5K9', detail: { ms: 3600000 } },
       ], page: 0, more: false },
       locate: { code: 'TARA7Q2', name: 'Tara', room: 'world', x: 100, z: -40, away: false },
-      queue: { players: [], page: 0, more: false },
+      autoban: { actions: [{ id: 29, at: now - 60000, name: 'Tara', code: 'TARA7Q2', action: 'review', ms: 86400e3 }] },
+      queue: { players: arg === 'group' ? [{ name: 'Tara', code: 'TARA7Q2', last: now - 60000, reports: 2, reporters: 2, reasons: [['spam', 2]], lines: ['Anyone trading?', 'Anyone trading?'] }] : [], page: 0, more: false },
       pending: { prints: [
         { id: 'a1b2c3d4e5f60718', poster: 'p1', c: 2500, created_at: now - 26 * 3600e3, code: 'JUNE4K2', name: 'June', role: null, reports: 0, others: {}, rejected: 0 },
         { id: 'b1b2c3d4e5f60718', poster: 'p2', c: 12000, created_at: now - 3 * 3600e3, code: 'RIO7M3Q', name: 'Rio', role: null, reports: 2, others: { open: 1, pending: 1 }, rejected: 1 },
@@ -452,6 +455,7 @@ const UI = {
           reversal: { why: 'scam', note: '', mode: 'full', rule: 'refund', item: 'back', refund: 9000, clawed: 8100, short: 0, at: now - 86400e3, by: 'Moe' }, holds: null },
       ], page: 0, more: false },
     };
+    if (arg === 'listing') answers.approved.images.length = 1;
     window.fetch = async (url) => {
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
       return new Response(JSON.stringify(answers[key] || {}), { status: answers[key] ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
@@ -464,6 +468,12 @@ const UI = {
     phone.addApp(app);
     root.classList.add('held-in');
     phone.showApp('mod', true);
+    if (focus) {
+      await frames(4);
+      if (!root.querySelector('[data-act="all"]') || !root.querySelector('.mp-item')) throw new Error('Missing focused moderation row');
+      if (arg === 'listing') paintArt(document, '.mp-art');
+      return;
+    }
     phone.openApp('mod');
     await frames(2);
     const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : arg.startsWith('market') ? 'market' : 'find') + '"]');

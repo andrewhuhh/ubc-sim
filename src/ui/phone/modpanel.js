@@ -7,7 +7,7 @@
 // Market finds player sales by name, code or listing id (server/marketreverse.js): both sides, the price and floor, whether
 // the buyer still has the item and any reversal; a role that may marketReverse picks a MARKET_REV reason, then confirms
 // on a sheet with what moves and a note (required for Other). An item gone from the buyer offers the premium only.
-import { STAFF, REPORT, PRINTQ, MARKET_REV, API, POSTERS, staffCan } from '../../net/protocol.js';
+import { STAFF, REPORT, PRINTQ, MARKET_REV, API, POSTERS, staffCan, cleanCode } from '../../net/protocol.js';
 import { money } from '../../economy/format.js';
 import { account, call, onAccount } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
@@ -45,20 +45,35 @@ const who = (name, code, role) => '<b>' + esc(name || 'Player') + badge(role) + 
 const btn = (act, code, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + (code ? ' data-code="' + esc(code) + '"' : '') + extra + '>' + text + '</button>';
 
 export function modPanelApp({ toast }) {
+  let focus = '';
   let shelf = 'pending', rejecting = null, el = null, phone = null, tab = 'reports', page = 0, data = null, busy = false, gen = 0, query = '', mquery = '', confirming = null, reversing = null;
   const mod = modActs({ toast });
   staffTrack.listen((why, name) => { if (why) toast(why === 'offline' ? (name || 'Player') + ' went offline' : 'Tracking ended', 2000); });
   const tabs = () => TABS.filter(([, , perm]) => staffCan(account.role, perm));
   const sync = () => {
     phone?.showApp('mod', isStaff());
-    if (phone && isStaff() && new URLSearchParams(location.search).get('mod') === 'reports') {
-      const q = new URLSearchParams(location.search);
+    const q = new URLSearchParams(location.search), dest = q.get('mod');
+    if (phone && isStaff() && ['reports', 'auto', 'prints', 'market', 'log'].includes(dest)) {
+      const target = q.get('focus') || '';
       q.delete('mod');
+      q.delete('focus');
       history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
-      tab = 'reports';
+      if (!tabs().some(([id]) => id === dest) || (dest === 'prints' && target && !staffCan(account.role, 'printsRevoke'))) {
+        toast('Not allowed.', 2000);
+        return;
+      }
+      tab = dest;
+      const listing = /^[0-9a-f]{16}$/.test(target) ? target : '';
+      focus = tab === 'reports' ? cleanCode(target) || '' : tab === 'auto' && /^[1-9]\d{0,15}$/.test(target) ? target : tab === 'prints' ? listing : '';
+      shelf = tab === 'prints' && focus ? 'approved' : 'pending';
+      mquery = tab === 'market' ? listing : '';
       phone.openApp('mod');
     }
-    if (!tabs().some(([id]) => id === tab)) tab = tabs()[0]?.[0] || 'reports';
+    if (!tabs().some(([id]) => id === tab) || (shelf === 'approved' && !staffCan(account.role, 'printsRevoke'))) {
+      focus = '';
+      shelf = 'pending';
+      tab = tabs()[0]?.[0] || 'reports';
+    }
   };
 
   const PATHS = { reports: 'queue', find: 'find', active: 'bans', auto: 'autoban', prints: 'market/prints', market: 'market/trades', log: 'audit' };
@@ -69,7 +84,7 @@ export function modPanelApp({ toast }) {
     draw();
     if (data) return;
     const q = tab === 'find' ? '?q=' + encodeURIComponent(query) : tab === 'active' ? '?active=1&page=' + page : tab === 'prints' ? '?state=' + shelf + '&page=' + page : tab === 'market' ? '?q=' + encodeURIComponent(mquery) + '&page=' + page : '?page=' + page;
-    const r = await call('GET', '/admin/' + PATHS[tab] + q).catch(() => null);
+    const r = await call('GET', '/admin/' + PATHS[tab] + q + (focus ? '&focus=' + encodeURIComponent(focus) : '')).catch(() => null);
     if (n !== gen) return;
     data = r?.ok ? r.data : { error: true };
     draw();
@@ -169,7 +184,9 @@ export function modPanelApp({ toast }) {
     }
     const find = tab === 'market' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Player or listing id" autocomplete="off" spellcheck="false" aria-label="Player or listing id" value="' + esc(mquery) + '"><button class="ui-btn sm" type="submit">Find</button></form>'
       : tab === 'find' ? '<form class="ui-row mp-find"><input class="ui-input" name="q" maxlength="40" placeholder="Name or code" autocomplete="off" spellcheck="false" aria-label="Name or code" value="' + esc(query) + '"><button class="ui-btn sm" type="submit">Find</button></form>' : '';
-    el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + '</div>';
+    const ref = tab === 'auto' ? 'Case #' : tab === 'prints' ? 'Listing ' : '';
+    const all = focus ? '<div class="mp-pager"><span>' + ref + esc(focus) + '</span>' + btn('all', null, 'Show all', ' ghost') + '</div>' : '';
+    el.innerHTML = '<div class="mp">' + head + (tab === 'prints' ? shelves() : '') + find + body + all + '</div>';
     const row = el.querySelector('.mp-tabs');
     if (row) strip(row);
   };
@@ -217,14 +234,16 @@ export function modPanelApp({ toast }) {
   const act0 = (b) => b.dataset.act;
   const click = async (e) => {
     const t = e.target.closest('[data-tab]');
-    if (t) {
-      tab = t.dataset.tab;
+    if (t || e.target.closest('[data-act="all"]')) {
+      focus = '';
+      if (t) tab = t.dataset.tab;
       page = 0;
       mod.reset();
       return load();
     }
     const sh = e.target.closest('[data-shelf]');
     if (sh) {
+      focus = '';
       shelf = sh.dataset.shelf;
       page = 0;
       return load();
