@@ -736,6 +736,10 @@ const UI = {
     c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext ui-count" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
+  async touchhold(arg) {
+    await UI.cinematic('hud');
+    return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
+  },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
    * a two-item order made (or 'dabao'), or a rhythm venue ('dance', 'spin', 'choir') with its lanes mid-routine. No interior stands behind it; shoot it with a small
    * viewport (--viewport 420x300). */

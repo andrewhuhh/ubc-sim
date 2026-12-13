@@ -1759,8 +1759,8 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 body.at-table .cl { padding-top: var(--ui-s3); }
 body.at-table .cl-btns { margin-top: calc(var(--ui-s4) + var(--ui-s1)); }
 
-/* Study mode (activities/study/study.js): the countdown is the only UI. */
-body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tags, body.studying .venue-tags, body.studying #social-tags, body.studying #pins, body.studying #waypoints, body.studying #touch, body.studying #credits { display: none !important; }
+/* Study mode (activities/study/study.js): only the countdown and touch exit. */
+body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tags, body.studying .venue-tags, body.studying #social-tags, body.studying #pins, body.studying #waypoints, body.studying #touch > :not(.t-ctx), body.studying #touch .t-pill:not([data-leave]), body.studying #credits { display: none !important; }
 #study { position: fixed; left: 50%; bottom: 9vh; z-index: var(--ui-z-hud-over); display: flex; flex-direction: column; align-items: center; gap: calc(var(--ui-s1) + var(--ui-s0)); transform: translateX(-50%); color: var(--ui-paper); text-shadow: 0 2px 18px rgba(0, 12, 32, 0.55); pointer-events: none; font-family: var(--ui-font); }
 #study[hidden] { display: none; }
 .study-time { font-size: clamp(72px, 13vw, 150px); font-weight: 750; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
