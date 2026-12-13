@@ -25,7 +25,7 @@ export const SAFE_ASNS = new Map([
  * per account and kind per `flagMs`, and at most one flag of any kind goes out per `flagGapMs`.
  */
 export const ALERTS = {
-  origin: 'https://ubcsim.ca', reportsQuery: 'mod=reports',
+  origin: 'https://ubcsim.ca',
   reportMs: 10 * 60e3, capMs: 60 * 60e3, sendMs: 5000, textMax: 80, detailMax: 300, flagMs: 10 * 60e3, flagGapMs: 5000,
   flags: ['rt_speed', 'rt_teleport', 'rt_jumps', 'far_coast', 'econ', 'owned_put', 'courier', 'name_rejected', 'name_evasion', 'chat_evasion'],
 };
@@ -36,6 +36,6 @@ export const ALERTS = {
  * `queue` lines (older ones are dropped and counted). A refused or failed post is dropped and the next waits
  * `backoffMs`, doubling to `backoffMax`, or as long as Discord's rate limit says. A call gives up after `sendMs`.
  * System lines ride as embeds, at most `embeds` per message and `embedChars` of text; a join line names `names`
- * players and counts the rest. A catch is notable in the top `top` of its species' weight rolls (fishloot.js SIZE_ROLL).
+ * players and counts the rest.
  */
-export const CHATMIRROR = { flushMs: 4000, lines: 20, max: 1900, queue: 200, sendMs: 5000, backoffMs: 5000, backoffMax: 300e3, embeds: 10, embedChars: 5500, names: 8, top: 0.99 };
+export const CHATMIRROR = { flushMs: 4000, lines: 20, max: 1900, queue: 200, sendMs: 5000, backoffMs: 5000, backoffMax: 300e3, embeds: 10, embedChars: 5500, names: 8 };

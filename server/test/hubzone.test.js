@@ -256,14 +256,14 @@ describe('hub zones', () => {
     expect(rows).toEqual([{ room: r + '#nest', text: 'anyone at blue chip' }, { room: r, text: 'outside the doors' }, { room: r + '#nest', text: 'great hall is open' }]);
   });
 
-  it('mirrors a line from inside with the hub named', async () => {
+  it('never mirrors a Nearby line inside the hub', async () => {
     const r = room(), a = await player(r), c = await player(r);
     await enter(a);
     await enter(c);
     await a.conn((o, reg) => { reg.mirrorGot = []; reg.chatMirror.push = (kind, line) => reg.mirrorGot.push([kind, line]); });
     a.say('mirror me');
     await until(() => c.heard().includes('mirror me'));
-    expect(await a.conn((o, reg) => reg.mirrorGot)).toEqual([['chatplayer', { k: 'player', text: expect.stringMatching(/^\*\*.*\*\* \(\w+\) · hub.*nest: mirror me$/) }]]);
+    expect(await a.conn((o, reg) => reg.mirrorGot)).toEqual([]);
   });
 
   it('keeps a party together across the door: roster, chat and pings', async () => {

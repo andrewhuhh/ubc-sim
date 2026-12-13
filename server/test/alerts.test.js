@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { logLine } from './helpers.js';
-import { CLASSES, payload, flagAlert, flushAlerts, printAlert, autobanAlert, staffAlert, capAlert, printQueueAlert, auditAlert } from '../alerts.js';
+import { CLASSES, payload, flagAlert, flushAlerts, printAlert, autobanAlert, staffAlert, capAlert, printQueueAlert, auditAlert, printReportAlert, saleAlert, adminAlert, staffChatAlert } from '../alerts.js';
 import { flagText } from '../flagtext.js';
 import { ALERTS } from '../modconfig.js';
 
@@ -31,6 +31,23 @@ const color = (b) => b.embeds[0].color;
 const mark = (b) => [...b.content][0];
 
 describe('line classes', () => {
+  it('links read-only staff views without account IDs, mentions or unsafe text', async () => {
+    const sent = hooked(), a = await acct('Seller'), b = await acct('Buyer'), id = '0123456789abcdef';
+    await autobanAlert(hooks, a, { action: 'review', id: 29, ms: 86400e3 });
+    await printReportAlert(hooks, a.id, 'spam', id);
+    await saleAlert(hooks, { id, c: 100000, ref: 20000 }, a, b, 'Tyee salmon', 'same IP');
+    await auditAlert(hooks, { label: 'Mod' }, 'market_reverse', a.id, { id, buyer: b, item: 'Tyee salmon', why: 'scam', rule: 'refund', moved: 'back', c: 100000, refund: 100000, clawed: 50000, short: 50000 });
+    await staffChatAlert(hooks, { ...a, role: 'mod' }, '@everyone https://example.org', 'party');
+    await adminAlert(hooks, 'key', 'Feedback marked', { id: 39, items: 1, status: 'fixed' });
+    expect(sent.slice(0, 4).map((p) => p.embeds[0].url)).toEqual(['auto&focus=29', 'prints&focus=' + id, 'market&focus=' + id, 'market&focus=' + id].map((q) => ALERTS.origin + '/?mod=' + q));
+    expect(sent.map(color)).toEqual(['needs', 'needs', 'flag', 'staff', 'automod', 'staff'].map((k) => CLASSES[k].color));
+    expect(sent[2].embeds[0].description).toContain('Shared network alone does not establish abuse');
+    expect(sent[3].embeds[0].description).toContain('short $500.00');
+    expect(sent[5].embeds[0].description).toContain('Feedback #39');
+    for (const p of sent) expect(p.allowed_mentions).toEqual({ parse: [] });
+    for (const secret of [a.id, b.id, '@everyone', 'https://example.org']) expect(JSON.stringify(sent)).not.toContain(secret);
+  });
+
   it('give each class its own colour and mark, in one table', () => {
     expect(Object.keys(CLASSES).sort()).toEqual(['automod', 'flag', 'needs', 'staff']);
     expect(new Set(Object.values(CLASSES).map((c) => c.color)).size).toBe(4);
@@ -150,6 +167,21 @@ describe('flag sentences', () => {
 });
 
 describe('repeats', () => {
+  it('summarizes suppressed first hits once, eight keys per run, without burying an evasion in grey flags', async () => {
+    const sent = hooked(), a = await acct('Burst'), now = Date.now() + 1.5e8;
+    await flagAlert(hooks, a.id, 'name_rejected', { rule: 'hate' }, now);
+    for (let i = 0; i < 3; i++) await flagAlert(hooks, a.id, 'name_evasion', { rule: 'hate', why: 'disguise', text: 'NeverShow' }, now + 100);
+    for (let i = 0; i < 8; i++) await flagAlert(hooks, (await acct('Runner ' + i)).id, 'rt_speed', { h: 40 }, now + 200 + i);
+    expect(sent).toHaveLength(1);
+    expect(await flushAlerts(hooks, now + 60000)).toBe(8);
+    expect(sent.map(color)).toEqual([CLASSES.flag.color, CLASSES.automod.color, CLASSES.flag.color]);
+    expect(sent[1].embeds[0].description).toContain('×3** disguised a blocked name · Burst');
+    expect(await flushAlerts(hooks, now + 120000)).toBe(1);
+    expect(await flushAlerts(hooks, now + 180000)).toBe(0);
+    expect(sent).toHaveLength(4);
+    expect(JSON.stringify(sent)).not.toContain('NeverShow');
+  });
+
   it('send the first at once and one "×N in 10 min" line when the window closes; another err is its own line', async () => {
     const sent = hooked();
     const a = await acct('Repeat Rita'), now = Date.now() + 2e8;

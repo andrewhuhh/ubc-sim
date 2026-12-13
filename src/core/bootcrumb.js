@@ -123,5 +123,5 @@ export async function lastCrash() {
   }
   const sha = typeof prev.sha === 'string' ? prev.sha : null;
   if (prev.play) return { play: Math.max(0, Math.round((prev.t - prev.play) / 1000)), lean: !!prev.lean, sha };
-  return { step: String(prev.step), where: where(prev).slice(0, 56), lean: !!prev.lean, name: prev.name || null, sha };
+  return { step: String(prev.step), where: where(prev).slice(0, 56), lean: !!prev.lean, name: prev.name || null, sha, lost: !!prev.lost };
 }

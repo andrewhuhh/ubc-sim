@@ -15,10 +15,7 @@
 // both sides, refuses a side linked to the actor by device id, counts toward STAFF.caps and MARKET_REV.hour, is written
 // to the audit log (which tells the logs channel) and leaves each player a note their phone fetches (GET /api/market/notes).
 import { MARKET_REV, STAFF, cleanCode } from '../src/net/protocol.js';
-import { nameOf } from '../src/economy/prices.js';
-import { PIECE, pieceName } from '../src/player/cosmeticdata.js';
 import { cleanItem, WALLET_MAX } from '../src/economy/actions.js';
-import { DECOR_PIECE } from '../src/activities/residences/decordata.js';
 import { netWorth } from '../src/economy/worth.js';
 import { money } from '../src/economy/format.js';
 import { HttpError, json, readJson } from './http.js';
@@ -26,7 +23,7 @@ import { requireSession } from './session.js';
 import { requireRole, guard, audit, target } from './staff.js';
 import { linkedOf } from './courier.js';
 import { putEconomy, logAnomaly } from './save.js';
-import { load, room, deliver, payOut, itemOfRow, isConstraint, guard as moved, EDITION_COLS, RESALE, royaltyOf } from './market.js';
+import { load, room, deliver, payOut, itemOfRow, itemName, isConstraint, guard as moved, EDITION_COLS, RESALE, royaltyOf } from './market.js';
 import { presence } from './social.js';
 
 const TRIES = 4, HOUR = 3600e3;
@@ -38,9 +35,6 @@ const canon = (e) => {
   const c = cleanItem(e);
   return c && JSON.stringify(Object.keys(c).sort().map((k) => [k, c[k]]));
 };
-
-/** A listed item's name for notes and the audit line. */
-export const itemName = (item) => (item.print ? 'a poster print' : item.piece ? (PIECE[item.piece] ? pieceName(PIECE[item.piece], item.c) : item.piece) : item.decor ? DECOR_PIECE[item.decor]?.name || item.decor : (item.shiny ? 'Shiny ' : '') + nameOf(item));
 
 /** Where the item sale r delivered is in the buyer's economy s: { decor: i }, { closet: i } or { bag: i }, or null. */
 function held(s, r, item) {

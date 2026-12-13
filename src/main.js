@@ -111,6 +111,7 @@ import { autoTier, DEFAULT_PRESET } from './core/device.js';
 import { TOUCH, QUALITY, IOS_BOOT, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier, floorView, LEAN } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { playSampler } from './core/playsample.js';
+import { progress as bootProgress } from './net/bootbeacon.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
@@ -635,7 +636,7 @@ const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null,
 const net = mp.net;
 const helm = new Helm({ charters, aboard, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact') });
 net.on('hull', (d, from) => { if (!from) helm.heard(d, serverClock.now()); });
-const sonar = new Sonar({ corner: $('corner'), holding: () => helm.on != null, tips });
+const sonar = new Sonar({ corner: $('corner'), holding: () => helm.on != null, tips, touch: TOUCH });
 net.on('sonar', (d, from) => { if (!from) sonar.heard(d); });
 net.on('wall', (at, from) => { if (!from && Array.isArray(at)) teleport(at[0], at[2], true); });
 net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) helm.heard(r, serverClock.now()); });
@@ -960,7 +961,7 @@ addEventListener('keyup', (e) => {
   if (K.is(e, 'horn')) drive.horn(false);
   if (K.is(e, 'bike')) garage.up();
   if (K.is(e, 'voice')) voice.release();
-  if (K.is(e, 'interact')) press.up(target, performance.now())?.();
+  if (K.is(e, 'interact')) press.up(target, performance.now(), e.touchCancelled)?.();
 });
 let windowFocused = document.hasFocus();
 addEventListener('focus', () => { windowFocused = true; });
@@ -1670,7 +1671,7 @@ const bounds = new Bounds({
   park: () => drive.abandon(),
   land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
-const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 parcelNudge.refresh();
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -2360,6 +2361,7 @@ function frame(now) {
   prof.lap('devpanel');
   prof.end(renderer.info.programs);
   playSample?.tick();
+  bootProgress?.frame(now, !booting && state === 'play' && windowFocused);
   frameBench.end();
   requestAnimationFrame(loop);
 }

@@ -46,9 +46,10 @@ const unix = (ms) => Math.floor(ms / 1000);
 export function skyEmbed(w, step, at) {
   const e = SKY.events[w.id];
   const when = clock(at) + ' – ' + clock(w.end) + ' PT' + (e.night ? ', shows during in-game night' : '');
+  const effect = effectOf(w.id);
   return {
     title: step === 'soon' ? e.label + ' soon' : e.label + ' now · ' + e.hint,
-    description: (step === 'soon' ? 'Starts <t:' + unix(at) + ':R>' : 'Ends <t:' + unix(w.end) + ':R>') + ' · ' + when + '\n' + effectOf(w.id),
+    description: (step === 'soon' ? 'Starts <t:' + unix(at) + ':R>' : 'Ends <t:' + unix(w.end) + ':R>') + ' · ' + when + (effect ? '\n**' + effect + '**' : ''),
     color: SKYCAST.color,
   };
 }

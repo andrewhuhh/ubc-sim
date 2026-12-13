@@ -41,7 +41,7 @@ describe('weather posts', () => {
 
   it('says the name and the end only', () => {
     const e = weatherEmbed({ label: 'Thunderstorm', end: 120000 });
-    expect(e).toMatchObject({ title: 'Thunderstorm', description: 'Ends <t:120:R>' });
+    expect(e).toMatchObject({ title: 'Thunderstorm', description: 'Ends <t:120:R> · <t:120:t>' });
   });
 
   it('posts a spell once to the events webhook only, retries a refused post, and no-ops unset or off', async () => {

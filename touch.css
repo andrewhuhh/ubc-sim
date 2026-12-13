@@ -48,6 +48,17 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.fish .t-jump { background: var(--ui-gold); color: var(--ui-on-gold); }
 #touch.fish .t-jump .t-up { display: none; }
 #touch.fish .t-jump .t-fish { display: block; }
+#touch.fish .t-pill:has(.t-tail) { min-height: var(--ui-hit); }
+.rod-picker { padding: calc(var(--ui-edge) + var(--st)) calc(var(--ui-edge) + var(--sr)) calc(var(--ui-edge) + var(--sb)) calc(var(--ui-edge) + var(--sl)); }
+.rod-picker .ui-dialog { max-height: calc(100dvh - var(--st) - var(--sb) - 2 * var(--ui-edge)); padding-bottom: var(--ui-pad); }
+.rod-picker .ui-x.in { top: 0; right: 0; }
+.rod-picker .ui-dialog-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); touch-action: pan-y; }
+.rod-picker .ui-dialog-body button { display: flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); min-height: var(--ui-hit); padding: var(--ui-inset-sm); }
+.rod-picker [aria-pressed="true"] { border-color: var(--ui-gold); color: var(--ui-gold-ink); background: var(--ui-gold-soft); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .rod-picker .ui-dialog { width: var(--ui-guide-w); --ui-pad: var(--ui-inset); }
+  .rod-picker .ui-dialog-body { grid-template-columns: repeat(auto-fit, minmax(calc(3 * var(--ui-hit)), 1fr)); gap: var(--ui-gap-sm); }
+}
 .t-pb, .t-fb { display: none; }
 .t-fun, .t-mv { display: none; }
 #touch.fun .t-fun, #touch.mv .t-mv { display: grid; }
@@ -57,7 +68,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.ball .t-sling { display: none; }
 .t-sling { right: 94px; bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
 .t-sling svg { width: calc(var(--ui-s5) + var(--ui-s0)); height: calc(var(--ui-s5) + var(--ui-s0)); }
-.t-trick { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
+.t-emote { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 .t-voice { left: calc(var(--sl) + var(--ui-s3)); bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s1) + var(--ui-s0)); }
 .t-crouch { right: 98px; bottom: 76px; width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
 #touch.pb .t-pb, #touch.fight .t-fb { display: grid; }
@@ -76,13 +87,16 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-top .t-btn svg { width: 21px; height: 21px; }
 
 .t-top, .t-pad, .t-ctx { z-index: var(--ui-z-hud-over); }
+body.touch:has(#emote-wheel:not([hidden])) :is(.t-ctx, #tip-stack) { visibility: hidden; }
+body.touch #emote-wheel .qs-row { background: var(--ui-surface-hud); }
 .t-ctx { --t-ctx-w: calc(100vw - var(--sl) - var(--sr) - var(--ui-s4) * 2); position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: var(--t-ctx-w); }
 .t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
 .t-pill, .t-pill .tap { display: flex; gap: 0; min-width: 0; }
 .t-pill .t-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .t-pill .t-tail { flex: none; white-space: pre; }
 .t-pill .ui-prompt-stack { min-width: 0; max-width: 100%; }
-.t-pill:active { background: var(--ui-gold); color: var(--ui-on-gold); }
+.t-pill:not([data-leave]):active { background: var(--ui-gold); color: var(--ui-on-gold); }
+.t-pill[data-leave] { min-height: var(--ui-hit); }
 .t-pill[data-hold] { background-image: linear-gradient(90deg, var(--ui-gold) calc(var(--hold, 0) * 100%), transparent 0); background-position: left bottom; background-size: 100% var(--ui-s1); background-repeat: no-repeat; }
 
 .t-guide .ui-group { margin-bottom: var(--ui-s2); }
@@ -138,6 +152,8 @@ body.touch.held-open #touch :is(.t-top, .t-voice), body.touch.phone-up #touch :i
 /* Cinematic mode (ui/cinematic.js): the buttons hide while the move stick, look drag and action pad keep working unseen; the corner chip brings the UI back and fades until the next tap. */
 body.touch.ui-off #touch :is(.t-top, .t-voice, .t-ctx) { display: none; }
 body.touch.ui-off #touch :is(.t-pad, .t-stick) { opacity: 0; }
+body.touch.studying #touch .t-ctx { display: flex; bottom: calc(var(--sb) + var(--ui-edge)); max-width: calc(100vw - var(--sl) - var(--sr)); }
+body.touch.studying #study { bottom: calc(var(--sb) + var(--ui-edge) + var(--ui-hit) + var(--ui-s3)); }
 #cine-chip { position: fixed; top: calc(var(--st) + var(--ui-s2)); right: calc(var(--sr) + var(--ui-s2)); z-index: var(--ui-z-hud-over); min-height: var(--ui-hit); padding: 0 var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); color: var(--ui-hud-ink); opacity: 0.6; transition: opacity var(--ui-dur-5) var(--ui-ease-out); }
 #cine-chip.dim { opacity: 0; pointer-events: none; }
 body.touch #tip-stack .cine-go { pointer-events: auto; }

@@ -21,6 +21,37 @@ Baseline measured 2026-12-03 on main at e51e367 (the streamed world's before and
   - **GPU frame**: `EXT_disjoint_timer_query_webgl2` around the same span, where the browser has it (desktop Chromium does, Safari doesn't).
   - **Draws by category**: `onBeforeRender` / `onBeforeShadow` counters on every object for one frame. World objects are bucketed by the builder that added them; everything else by its top-level scene object's name (`scene: Mesh` is unnamed top-level meshes: avatars, drone, held items, activity props).
 
+## iPhone reliability
+
+Keep three denominators separate:
+
+- **Arrivals**: `inbound` accounts with `server/funnel.js`'s `ARRIVED` filter (exclude suspected automation and the source of a matched hand-off). Check `milestones` before attributing exits: a name or app-gate hide can be followed by a successful load. `loaded` means unlocked, `play` comes from a visible tick, `m5` accumulates over visits. A null `app` does not establish Safari.
+- **Attempts**: one anonymous `boot_reports` row per reported page, not a player. `ret` means a prior saved clean load estimate, not a warm HTTP or shader cache. `cache` describes reported transfer sizes only. A reload is not necessarily a retry, and repeat pages are not deduplicated across accounts or devices.
+- **Failure signals**: `load_fails` is account-limited. `crash` is an unhidden orphaned storage marker found on a later visit, not proof of a memory kill; hidden tabs and people who never return are missed. A GL loss can also leave a marker. Its load step is **last completed**; a `link d…` marker is in the warm draw. A `play 0s` marker starts at unlock, not the first gameplay frame. Don't add failure counts to attempts.
+
+Migration `0065_boot_progress.sql` extends the same `/api/boot` row, no account join or new identifier. For iPhone UAs, the browser family is an allowlisted hint (`safari-like` includes embedded Safari views). A recovered marker takes precedence over navigation type in `retry`. The first active checkpoint is after name resolution; earlier hides still report. `quit` on a checkpoint means the **next unfinished** stage; visible partials are excluded from the historical admin quit report. Checkpoints precede game import, data, link, warm and final settle. A higher `pulse` supersedes earlier deliveries. `vis` describes the last received observation, including hides and resumes, not visibility at an inferred death. `at` is the server receipt time. Allow at least ten minutes for right-censoring and keep the same build and window when comparing.
+
+`play_s` is null before a gameplay frame, 0 on the first, then 30 and 300 after that many seconds of visible, focused gameplay frames on this page. Menu/hidden time and gaps over a second earn no credit. A context loss stops credit; a later fault does not erase milestones already earned. These are survival proxies, not a frame-rate target or proof of interaction. Missing beats, an unfinished stage or a hide without `fault` are **unknown**, never confirmed crashes. Only the observed load error, no-WebGL or context-loss signal populates `fault`. The existing 30 requests/IP/minute limit applies, including shared networks.
+
+```sql
+SELECT ios_browser, ret, retry, coalesce(quit, 'unlocked') stage, vis, fault,
+       count(*) attempts, count(play_s) first_frame,
+       sum(coalesce(play_s >= 30, 0)) reached30,
+       sum(coalesce(play_s = 300, 0)) reached300
+FROM boot_reports
+WHERE pulse IS NOT NULL AND at >= :from_ms AND at < :to_ms
+GROUP BY 1,2,3,4,5,6;
+```
+
+### Private first-minute benchmark
+
+Use a clean checkout with dependencies installed. Run `node tools/bake-world.mjs && node tools/bake-terrain.mjs && node tools/bake-map.mjs && node tools/bake-chunks.mjs`. Then:
+
+- `node tools/ios-bench.mjs` builds a temporary pinned release, serves it on loopback only and runs Chromium with an iPhone viewport, touch and SwiftShader. Set `BOOT_CHROMIUM` to a full Chromium executable if needed. It prints cold (new context) and warm (same origin and profile) JSON, fails on an unexpected HTTP request, page error or new in-play program and removes the bundle. Software rendering measures harness correctness, not iPhone frame rate, Metal or memory pressure.
+- `node tools/ios-bench.mjs --build /path/to/new-dir` writes a **static-only** test site. Never serve the checkout or point a tester at a Workers PR preview. Review the output first. Require an isolated, access-controlled HTTPS origin with authentication on **every** file, no production cookies, bindings, secrets, API, analytics or request logging. Honor `_headers` and cache `/h/*` and `/r/*` immutably. Do not publish until approved. Remove access and delete the site after testing.
+- On the private root page, tap Start test. The lab bypasses name entry and onboarding, uses local networking, a seeded random stream, clear noon and an idle spawn. Keep foregrounded. A result stays on that origin until overwritten or deleted. Copy manually **before** starting again. On a tab disappearance reopen the root; an interrupted checkpoint does not identify the cause. No USB, Web Inspector, sign-in to the game, player identity or automatic upload. Check the consent surface without loading the world via `node tools/capture.mjs ui=iosbench --viewport 390x844 --touch`.
+- Use a fresh isolated profile or origin per cold pair, warm immediately on the same build. Record browser, hardware vs emulator and cold/warm separately. Use the same orientation, power and thermal conditions. Keep the reported canvas arm fixed across comparisons; don't change the live trial. Alternate baseline/candidate order across pairs and change one variable only. Report sample counts, interruptions, timings in ms, frame gaps, draw counts and late links; upload bytes are estimates, not resident memory. The idle lab minute is not the five-minute field outcome.
+
 ## Devices
 
 | Run | Device | GPU | Preset | Viewport |

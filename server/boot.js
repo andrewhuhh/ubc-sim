@@ -13,7 +13,7 @@ const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v * 100) / 100)) : null);
 /** A load hidden this long or more is left out of the stage times (a background tab's timers are throttled). */
 const HIDDEN_MS = 1000;
-const COLS = ['id', 'at', 'sha', 'dev', 'tier', 'cores', 'mem', 'ect', 'dl', 'ret', 'named', 'cache', 'kb', 'gpu', 'sw', 'fill', ...STAGES, 'hid', 'est', 'quit'];
+const COLS = ['id', 'at', 'sha', 'dev', 'tier', 'cores', 'mem', 'ect', 'dl', 'ret', 'named', 'cache', 'kb', 'gpu', 'sw', 'fill', ...STAGES, 'hid', 'est', 'quit', 'ios_browser', 'retry', 'pulse', 'vis', 'play_s', 'fault'];
 
 /** The row a POST /api/boot body makes, or null when it is malformed. */
 export function cleanBoot(b, now = Date.now()) {
@@ -27,6 +27,12 @@ export function cleanBoot(b, now = Date.now()) {
     dl: num(b.dl, 0, 10000), ret: b.ret ? 1 : 0, named: b.named ? 1 : 0, cache: int(b.cache, 0, 100), kb: int(b.kb, 0, 1e7),
     gpu: typeof b.gpu === 'string' && GPU.test(b.gpu) ? b.gpu : null, sw: b.sw ? 1 : 0, fill: num(b.fill, 0, 10000), hid: int(b.hid, 0, 864e5) ?? 0, est: int(b.est, 0, BOOT.maxMs), quit,
   };
+  if (b.pulse != null) {
+    if (!Number.isSafeInteger(b.pulse) || b.pulse < 1 || !BOOT.iosBrowsers.includes(b.ios_browser) || !BOOT.retries.includes(b.retry) || !['visible', 'hidden'].includes(b.vis)) return null;
+    if (b.play_s != null && (quit || !BOOT.beats.includes(b.play_s))) return null;
+    if (b.fault != null && !['nogl', 'gl-lost', 'error'].includes(b.fault)) return null;
+    Object.assign(row, { pulse: b.pulse, ios_browser: b.ios_browser, retry: b.retry, vis: b.vis, play_s: b.play_s ?? null, fault: b.fault ?? null });
+  }
   for (const s of STAGES) row[s] = int(st[s], 0, BOOT.maxMs);
   return row;
 }
@@ -38,7 +44,11 @@ export async function postBoot(request, env) {
   const row = cleanBoot(await readJson(request));
   if (!row) throw new HttpError(400, 'bad_boot');
   const marks = COLS.map(() => '?').join(', '), set = COLS.filter((c) => c !== 'id').map((c) => c + ' = excluded.' + c).join(', ');
-  const batch = [env.DB.prepare('INSERT INTO boot_reports (' + COLS.join(', ') + ') VALUES (' + marks + ') ON CONFLICT(id) DO UPDATE SET ' + set + ' WHERE boot_reports.quit IS NOT NULL').bind(...COLS.map((c) => row[c]))];
+  const newer = `(boot_reports.pulse IS NULL AND excluded.pulse IS NULL AND boot_reports.quit IS NOT NULL)
+    OR (excluded.pulse > boot_reports.pulse AND (boot_reports.quit IS NOT NULL OR excluded.quit IS NULL)
+      AND coalesce(excluded.play_s, -1) >= coalesce(boot_reports.play_s, -1)
+      AND (boot_reports.fault IS NULL OR excluded.fault = boot_reports.fault))`;
+  const batch = [env.DB.prepare('INSERT INTO boot_reports (' + COLS.join(', ') + ') VALUES (' + marks + ') ON CONFLICT(id) DO UPDATE SET ' + set + ' WHERE ' + newer).bind(...COLS.map((c) => row[c] ?? null))];
   if (Math.random() < 0.02) batch.push(env.DB.prepare('DELETE FROM boot_reports WHERE at < ?').bind(row.at - BOOT.keepDays * DAY));
   await env.DB.batch(batch);
   return json({ ok: true }, 201);
@@ -93,7 +103,7 @@ export async function adminBoot(request, env, now = Date.now()) {
   if (!GROUPS[by]) throw new HttpError(400, 'bad_by');
   const sha = q.get('sha'), args = [now - days * DAY];
   if (sha) args.push(sha);
-  const { results } = await env.DB.prepare('SELECT * FROM boot_reports WHERE at >= ?' + (sha ? ' AND sha = ?' : '') + ' ORDER BY at DESC LIMIT 20000').bind(...args).all();
+  const { results } = await env.DB.prepare("SELECT * FROM boot_reports WHERE at >= ? AND (quit IS NULL OR vis IS NULL OR vis = 'hidden')" + (sha ? ' AND sha = ?' : '') + ' ORDER BY at DESC LIMIT 20000').bind(...args).all();
   const groups = new Map();
   for (const r of results) {
     const k = GROUPS[by](r);

@@ -9,6 +9,7 @@ import { ensureCode } from './social.js';
 import { generatedName } from '../src/net/autoname.js';
 import { escapeDiscord, hookFor, postDiscord } from './discord.js';
 import { adminAlert } from './alerts.js';
+import { ALERTS } from './modconfig.js';
 
 export { escapeDiscord };
 
@@ -47,34 +48,37 @@ export function cleanCtx(c) {
   };
 }
 
+const plain = (s) => escapeDiscord(s).replace(/:\/\//g, ':\u200b//');
+
 /**
  * The webhook body for one feedback row, with allowed_mentions that parse nothing: one embed, or for kudos one short
  * line ("👍 Kudos from <name> (<code>)") and the text, if any, under it.
  */
 export function discordPayload(row, player) {
   if (row.kind === 'kudos') {
-    const who = escapeDiscord(player?.name || generatedName(player?.code)) + (player?.code ? ' (' + player.code + ')' : '');
-    return { username: 'UBC Sim feedback', allowed_mentions: { parse: [] }, content: ('👍 Kudos from ' + who + (row.text ? '\n' + escapeDiscord(row.text) : '')).slice(0, 2000) };
+    const who = plain(player?.name || generatedName(player?.code)) + (player?.code ? ' (' + player.code + ')' : '');
+    return { username: 'UBC Sim feedback', allowed_mentions: { parse: [] }, flags: 4, content: ('👍 Kudos from ' + who + (row.text ? '\n' + plain(row.text) : '')).slice(0, 2000) };
   }
   const ctx = typeof row.ctx === 'string' ? JSON.parse(row.ctx) : row.ctx;
-  const field = (name, value, after = '') => ({ name, value: (escapeDiscord(value || '-') + after).slice(0, 1024), inline: true });
+  const field = (name, value, after = '') => ({ name, value: (plain(value || '-') + after).slice(0, 1024), inline: true });
   const where = [ctx.spot, ctx.place, ctx.room, ctx.pos ? ctx.pos.join(', ') : ''].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
   return {
     username: 'UBC Sim feedback',
     allowed_mentions: { parse: [] },
     embeds: [{
       title: KIND_LABEL[row.kind] || 'Feedback',
-      description: escapeDiscord(row.text).slice(0, 4096),
+      url: ALERTS.origin + '/api/admin/feedback?id=' + row.id,
+      description: plain(row.text).slice(0, 4096),
       color: KIND_COLOR[row.kind] ?? KIND_COLOR.other,
       fields: [
         field('Player', player?.name || generatedName(player?.code), player?.code ? ' (' + player.code + ')' : ''),
         field('Build', ctx.sha),
+        ctx.state && field('State', ctx.state),
+        where && { ...field('Where', where), inline: false },
         field('Device', [ctx.dev, ctx.tier, ctx.view].filter(Boolean).join(' / ')),
-        field('GPU', ctx.gpu),
-        field('State', ctx.state),
-        field('Where', where),
-      ],
-      footer: { text: 'Feedback #' + row.id },
+        ctx.gpu && field('GPU', ctx.gpu),
+      ].filter(Boolean),
+      footer: { text: 'Feedback #' + row.id + ' · Open title for admin record' },
       timestamp: new Date(row.at).toISOString(),
     }],
   };
@@ -203,7 +207,7 @@ async function apply(env, list, now = Date.now()) {
 }
 
 /**
- * GET /api/admin/feedback?days=30[&status=new|open|all|<status>][&kind=bug][&issue=AGA-1][&limit=100][&group=issue]:
+ * GET /api/admin/feedback?days=30[&id=123][&status=new|open|all|<status>][&kind=bug][&issue=AGA-1][&limit=100][&group=issue]:
  * feedback newest first with the sender's name and code and its triage fields (open: new, triaged or duplicate). With
  * group=issue, the items that hold an issue counted per issue instead: { issue, n, players, open, fixed, first, last, ids }.
  */
@@ -222,6 +226,11 @@ export async function adminFeedback(request, env) {
     where.push(sql);
     args.push(...v);
   };
+  if (q.has('id')) {
+    const id = q.get('id');
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw bad('id');
+    and('f.id = ?', Number(id));
+  }
   if (kind) and('f.kind = ?', kind);
   if (statuses.length) and('f.status IN (' + statuses.map(() => '?').join(',') + ')', ...statuses);
   if (issue) and('f.issue = ?', issue);

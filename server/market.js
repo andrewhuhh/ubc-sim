@@ -18,18 +18,17 @@
 // seller on a return) gets it under a freshly minted instance id, in the same colourway.
 import { LISTINGS, XFER, PRINTQ } from '../src/net/protocol.js';
 import { MARKET_OPEN, shopOpen } from '../src/core/flags.js';
-import { marketBand, marketFee, marketRoyalty, bagCap } from '../src/economy/prices.js';
+import { marketBand, marketFee, marketRoyalty, bagCap, nameOf } from '../src/economy/prices.js';
 import { cleanItem, keyLive, receiveItem, posterId } from '../src/economy/actions.js';
 import { DECOR_PIECE, DECOR_OWN, PRINT } from '../src/activities/residences/decordata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave, logAnomaly } from './save.js';
 import { tableMove, lookOf } from './econ.js';
-import { PIECE } from '../src/player/cosmeticdata.js';
+import { PIECE, pieceName } from '../src/player/cosmeticdata.js';
 import { mintId, roomFor, fitFromCloset } from '../src/economy/closet.js';
 import { pieceBound } from '../src/economy/prices.js';
-import { postDiscord, escapeDiscord } from './discord.js';
-import { printAlert } from './alerts.js';
+import { printAlert, saleAlert } from './alerts.js';
 import { presence } from './social.js';
 
 const GAME = 'market';
@@ -299,6 +298,9 @@ async function caps(env, buyer, seller, premium, now) {
 
 const count = (env, sql, ...a) => env.DB.prepare(sql).bind(...a).first('n');
 
+/** A listed item's name for notes and the audit line. */
+export const itemName = (item) => (item.print ? 'a poster print' : item.piece ? (PIECE[item.piece] ? pieceName(PIECE[item.piece], item.c) : item.piece) : item.decor ? DECOR_PIECE[item.decor]?.name || item.decor : (item.shiny ? 'Shiny ' : '') + nameOf(item));
+
 /** Posts a sale to the staff log when it is big, far over its floor, or between a pair that shares an IP or are friends well over the floor. */
 async function watch(env, r, now) {
   const x = r.ref > 0 ? r.c / r.ref : 0;
@@ -307,12 +309,10 @@ async function watch(env, r, now) {
   const big = r.c >= LISTINGS.big || x >= LISTINGS.bigX;
   if (!ip && !friends && !big) return;
   const who = await env.DB.prepare('SELECT id, code, name FROM accounts WHERE id IN (?, ?)').bind(r.seller_id, r.buyer_id).all();
-  const tag = (id) => { const a = who.results.find((w) => w.id === id); return escapeDiscord((a?.name || '?') + ' (' + (a?.code || id.slice(0, 8)) + ')'); };
-  const item = itemOfRow(r), what = escapeDiscord(item.print ? 'print' : item.piece ? 'piece:' + item.piece + (item.c != null ? ' c' + item.c : '') : item.decor || item.k + ':' + item.id + (item.shiny ? ' shiny' : ''));
+  const party = (id) => who.results.find((w) => w.id === id) || { name: 'Unknown' };
   const why = ip ? 'same IP' : friends ? 'friends, ' + x.toFixed(1) + '× floor' : x >= LISTINGS.bigX ? x.toFixed(1) + '× floor' : 'big sale';
   if (ip || friends) await logAnomaly(env, r.buyer_id, { kind: 'market_pair', detail: { id: r.id, seller: r.seller_id, c: r.c, ref: r.ref, why } }, now);
-  const usd = (c) => '$' + (c / 100).toFixed(2);
-  await postDiscord(env, 'market', { content: 'Market sale ' + r.id + ': ' + tag(r.seller_id) + ' → ' + tag(r.buyer_id) + ', ' + what + ' for ' + usd(r.c) + ' (floor ' + usd(r.ref) + '), ' + why });
+  await saleAlert(env, r, party(r.seller_id), party(r.buyer_id), itemName(itemOfRow(r)), why);
 }
 
 async function hashOf(bytes) {

@@ -424,8 +424,14 @@ const UI = {
   /** The Mod app as a mod: the Players tab after a search (no arg; the first row tracked), the Log tab (log), or the print queue: prints (in review), printsreject (a reason picked next), printsok (approved images), printsrevoke (its confirm sheet), printsview (the first print enlarged), printsviewreject (its reasons), the Market tab: market (sales), marketdone (scrolled to a reversed sale), marketwhy (a reason picked next), marketsheet (the reversal confirm), from stand-in answers. */
   async mod(arg = 'find') {
     localStorage.clear();
+    const failed = arg === 'failedban' || arg === 'failedrevoke';
+    if (failed) arg = arg === 'failedban' ? 'case' : 'listing';
+    let plays = 0;
+    const writes = [];
     const [{ Phone }, { modPanelApp }, { account }, { staffTrack }] = await Promise.all([import('../src/ui/phone/phone.js'), import('../src/ui/phone/modpanel.js'), import('../src/net/account.js'), import('../src/net/locate.js')]);
     const now = Date.now();
+    const focus = { case: 'auto&focus=29', group: 'reports&focus=TARA7Q2', listing: 'prints&focus=b1b2c3d4e5f60718' }[arg];
+    if (focus) history.replaceState(null, '', location.pathname + '?mod=' + focus);
     const answers = {
       find: { players: [{ code: 'TARA7Q2', name: 'Tara', role: null, online: true }, { code: 'TARO5K9', name: 'Taro', role: null, online: true }, { code: 'TAR3M8B', name: 'Tarquin', role: null, online: false }] },
       audit: { actions: [
@@ -434,7 +440,8 @@ const UI = {
         { id: 1, at: now - 3600000, actor: 'h', role: 'helper', action: 'mute', actor_name: 'Hal', actor_code: 'HAL8P3W', target_name: 'Taro', target_code: 'TARO5K9', detail: { ms: 3600000 } },
       ], page: 0, more: false },
       locate: { code: 'TARA7Q2', name: 'Tara', room: 'world', x: 100, z: -40, away: false },
-      queue: { players: [], page: 0, more: false },
+      autoban: { actions: [{ id: 29, at: now - 60000, name: 'Tara', code: 'TARA7Q2', action: 'review', ms: 86400e3 }] },
+      queue: { players: arg === 'group' ? [{ name: 'Tara', code: 'TARA7Q2', last: now - 60000, reports: 2, reporters: 2, reasons: [['spam', 2]], lines: ['Anyone trading?', 'Anyone trading?'] }] : [], page: 0, more: false },
       pending: { prints: [
         { id: 'a1b2c3d4e5f60718', poster: 'p1', c: 2500, created_at: now - 26 * 3600e3, code: 'JUNE4K2', name: 'June', role: null, reports: 0, others: {}, rejected: 0 },
         { id: 'b1b2c3d4e5f60718', poster: 'p2', c: 12000, created_at: now - 3 * 3600e3, code: 'RIO7M3Q', name: 'Rio', role: null, reports: 2, others: { open: 1, pending: 1 }, rejected: 1 },
@@ -452,18 +459,40 @@ const UI = {
           reversal: { why: 'scam', note: '', mode: 'full', rule: 'refund', item: 'back', refund: 9000, clawed: 8100, short: 0, at: now - 86400e3, by: 'Moe' }, holds: null },
       ], page: 0, more: false },
     };
-    window.fetch = async (url) => {
+    if (arg === 'listing') answers.approved.images.length = 1;
+    window.fetch = async (url, init) => {
+      if (init?.method === 'POST') {
+        writes.push(JSON.parse(init.body).action);
+        return Response.json({ error: 'forbidden' }, { status: 403 });
+      }
       const key = /prints\?state=(\w+)/.exec(String(url))?.[1] || /\/api\/admin\/(\w+)/.exec(String(url))?.[1];
       return new Response(JSON.stringify(answers[key] || {}), { status: answers[key] ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
     };
-    Object.assign(account, { online: true, role: 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
+    Object.assign(account, { online: true, role: failed ? 'admin' : 'mod', roles: new Map([['MOE2K4Q', 'mod']]) });
     const root = Object.assign(document.createElement('div'), { id: 'phone' });
     document.body.append(root);
-    const phone = new Phone({ root, place: 'UBC', name: () => 'Moe', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Moe', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() { plays++; } });
+    if (focus) phone.setStatus('', true);
     const app = modPanelApp({ toast() {} });
     phone.addApp(app);
     root.classList.add('held-in');
     phone.showApp('mod', true);
+    if (focus) {
+      await frames(4);
+      await Promise.allSettled(root.getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished));
+      const all = root.querySelector('[data-act="all"]');
+      if (!all || !root.querySelector('.mp-item') || writes.length) throw new Error('Expected read-only moderation row');
+      const hit = all.getBoundingClientRect().height;
+      if (hit < parseFloat(getComputedStyle(all).getPropertyValue('--ui-hit'))) throw new Error('Short Show all hit area: ' + hit);
+      if (failed) {
+        root.querySelector(arg === 'case' ? '[data-act="confirm"]' : '[data-act="prevoke"]').click();
+        root.querySelector('.ui-confirm .danger').click();
+        await frames(4);
+        if (plays || writes.length !== 1 || writes[0] !== (arg === 'case' ? 'confirm' : 'revoke')) throw new Error('Unexpected Play or moderation writes: ' + JSON.stringify({ plays, writes }));
+      }
+      if (arg === 'listing') paintArt(document, '.mp-art');
+      return { hit, plays, writes };
+    }
     phone.openApp('mod');
     await frames(2);
     const tab = root.querySelector('[data-tab="' + (arg === 'log' ? 'log' : arg.startsWith('prints') ? 'prints' : arg.startsWith('market') ? 'market' : 'find') + '"]');
@@ -707,6 +736,10 @@ const UI = {
     c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext ui-count" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
+  async touchhold(arg) {
+    await UI.cinematic('hud');
+    return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
+  },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
    * a two-item order made (or 'dabao'), or a rhythm venue ('dance', 'spin', 'choir') with its lanes mid-routine. No interior stands behind it; shoot it with a small
    * viewport (--viewport 420x300). */
@@ -780,9 +813,12 @@ const UI = {
     document.body.append(hud);
     document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
     const gear = arg === 'gear', fight = arg === 'fight', none = () => false;
+    const { Emotes } = await import('../src/player/emotes.js');
+    const emotes = new Emotes({ hud, playing: () => true, busy: () => gear || fight, avatar: { emote() {} }, net: { send() {} }, tips: { show() {} } });
     const t = new TouchControls({
-      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
-      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+      emotes, sound: { start() {} },
+      state: () => 'play', fight: { active: fight }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+      clubGear: { active: gear, ads: false, list: gear ? [{}, {}] : [], weapon: { name: 'Paint' }, releaseFire() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {},
     });
     t.update();
     if (arg === 'bounds') {
@@ -839,8 +875,8 @@ const UI = {
   },
   /**
    * The helm fishfinder tile (activities/fishing/sonar.js) in the corner stack of the real HUD markup over open water:
-   * arg 'off' (no return, nothing shows), 'cold' (a faint return off the port bow), 'warm' (to starboard), 'hot' (over
-   * the school, dead ahead), 'bearing' (a warm return astern), 'lost' (the signal just dropped, before the fade) or 'tip'
+   * arg 'off' (no return, nothing shows), 'cold' (a faint return off the port bow), 'warm' (to starboard), 'hot' (strong,
+   * dead ahead), 'full' (maximum signal), 'bearing' (a warm return astern), 'lost' (the signal just dropped, before the fade) or 'tip'
    * (warm with its first-time tip). Under --touch the touch layout (ui/touch.js) shows, and the result names any touch
    * button the tile overlaps.
    */
@@ -858,8 +894,8 @@ const UI = {
       const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
       new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
     }
-    const tips = new Tips(() => {}), sonar = new Sonar({ corner: document.getElementById('corner'), holding: () => true, tips: arg === 'tip' ? tips : null });
-    const read = { off: [0, 0], cold: [0.2, 7], warm: [0.55, 2], hot: [0.94, 0], bearing: [0.5, 4], lost: [0.6, 1], tip: [0.55, 2] }[arg];
+    const tips = new Tips(() => {}), sonar = new Sonar({ corner: document.getElementById('corner'), holding: () => true, tips: arg === 'tip' ? tips : null, touch: TOUCH });
+    const read = { off: [0, 0], cold: [0.2, 7], warm: [0.55, 2], hot: [0.94, 0], full: [1, 0], bearing: [0.5, 4], lost: [0.6, 1], tip: [0.55, 2] }[arg];
     sonar.heard(read);
     if (arg === 'lost') sonar.heard([0, 0]);
     sonar.frame();
@@ -1356,6 +1392,15 @@ const UI = {
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
+  iosbench: async () => {
+    const panel = document.createElement('iframe');
+    panel.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
+    panel.src = '/tools/ios-bench/index.html';
+    const ready = new Promise((resolve) => { panel.onload = resolve; });
+    document.body.append(panel);
+    await ready;
+    return { start: !!panel.contentDocument.querySelector('#start') };
+  },
   /** The staff newsletter photo gallery #ops links (tools/capture-newsphotos.js): ui=modphotos&arg=<week|focus|reject|picked|helper|signedout>. */
   modphotos: async (arg) => (await import('./capture-newsphotos.js')).modPhotos(arg || 'week', frames),
   /** The Photos app's Submit to newsletter panel (tools/capture-newsphotos.js): ui=newsphoto&arg=<submit|form|sent|picked|asked|closed>. */

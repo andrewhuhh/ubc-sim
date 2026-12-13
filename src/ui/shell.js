@@ -21,7 +21,7 @@ import { inAppGate, lowMemory, signInGate, nameSignIn } from './loadgate.js';
 import { allowLeave } from '../core/keyguard.js';
 import { stageEnd } from '../core/bootclock.js';
 import { startLoader, stopLoader, firstEstimate, deviceNow } from './loader.js';
-import { trackBoot, bootNamed, bootSkip } from '../net/bootbeacon.js';
+import { trackBoot, bootNamed, bootSkip, progress } from '../net/bootbeacon.js';
 import { replacedRelease, pageSha } from '../core/version.js';
 
 const root = document.documentElement;
@@ -102,6 +102,7 @@ const screenTag = () => ' ' + screen.width + 'x' + screen.height + '@' + (Math.r
  */
 const GL_RETRIES = 2;
 document.getElementById('scene').addEventListener('webglcontextlost', () => {
+  progress?.fail('gl-lost', document.hidden);
   if (!locked) return reportFail('gl-lost', 'play' + screenTag(), failFacts('play'));
   reportFail('gl-lost', crumbWhere() + screenTag(), failFacts('load'));
   let n = 0;
@@ -129,6 +130,7 @@ function appStep() {
 async function crashStep() {
   const crash = await lastCrash();
   if (!crash) return null;
+  progress?.retry(crash);
   if (crash.play != null) {
     session.then(() => reportFail('crash', (crash.lean ? 'lean ' : '') + 'play ' + crash.play + 's' + screenTag(), failFacts('play', crash.sha)));
     return null;
@@ -228,6 +230,7 @@ inApp.then(() => fresh).then(crashStep).then(nameStep).then((name) => {
 }).catch((err) => {
   console.error(err);
   const kind = noGL || /webgl/i.test(String(err?.message)) ? 'nogl' : 'error';
+  progress?.fail(kind, document.hidden);
   reportFail(kind, kind === 'nogl' ? crumbAt() : errorLine(err), failFacts('load'));
   stopLoader();
   if (kind === 'nogl') {

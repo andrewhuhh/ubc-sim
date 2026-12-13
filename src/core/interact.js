@@ -101,8 +101,8 @@ export class PressHold {
     this.intent = false;
   }
 
-  up(target, now) {
-    const live = this.live(target), fired = this.fired, at = this.at;
+  up(target, now, cancelled = false) {
+    const live = !cancelled && this.live(target), fired = this.fired, at = this.at;
     this.cancel();
     return live && !fired && now - at < this.intentMs ? target.act : null;
   }
