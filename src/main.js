@@ -951,7 +951,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'unstuck') && !engaged.realm() && !engaged.hub()) trav.unstuck();
   if (K.is(e, 'lights') && flashlight.lights()) return;
   if (K.is(e, 'hold') && !P.driving && !P.riding) carry.toggle();
-  if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
+  if (K.is(e, 'ready') && toggleReady()) return;
   if (K.is(e, 'flashlight') && !clubGear.active) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1671,7 +1671,8 @@ const bounds = new Bounds({
   park: () => drive.abandon(),
   land: () => { const at = spawnPoint([{ x: RETURN.x, z: RETURN.z, label: 'Martha Piper Fountain' }]); teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 });
-const touch = TOUCH ? new TouchControls({ leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const toggleReady = () => meets.toggleReady() || lines.toggleReady();
+const touch = TOUCH ? new TouchControls({ ready: toggleReady, leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable: () => (garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy(), chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
 parcelNudge.refresh();
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });

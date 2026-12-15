@@ -12,7 +12,9 @@ body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-s
   banner, the graphics nudge and the tips) with the toast under it. The wallet's offset has a fallback (one chip plus its gap) so the lane clears it before the first measure and in a harness without ui/touch.js.
 */
 body.touch {
+  --t-action-bottom: calc(var(--sb) + var(--ui-s4));
   --t-side: calc(var(--sr) + var(--ui-s7) + var(--ui-s2));
+  --t-left-w: calc(100vw - var(--sl) - var(--t-side) - var(--ui-minimap-touch) - var(--ui-s2));
   --t-a0: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2));
   --t-a: calc(var(--t-a0) + var(--t-cash-h, var(--ui-s6)));
   --t-b: calc(var(--t-a) + var(--t-chips-h, 0px) + var(--t-party-h, 0px));
@@ -89,7 +91,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-top, .t-pad, .t-ctx { z-index: var(--ui-z-hud-over); }
 body.touch:has(#emote-wheel:not([hidden])) :is(.t-ctx, #tip-stack) { visibility: hidden; }
 body.touch #emote-wheel .qs-row { background: var(--ui-surface-hud); }
-.t-ctx { --t-ctx-w: calc(100vw - var(--sl) - var(--sr) - var(--ui-s4) * 2); position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: var(--t-ctx-w); }
+.t-ctx { --t-ctx-w: calc(100vw - var(--sl) - var(--sr) - var(--ui-s4) * 2); position: absolute; left: 50%; bottom: var(--t-action-bottom); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: var(--t-ctx-w); }
 .t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
 .t-pill, .t-pill .tap { display: flex; gap: 0; min-width: 0; }
 .t-pill .t-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -114,10 +116,10 @@ body.touch #hud-btns { top: var(--st); right: var(--sr); }
 body.touch :is(#tips-btn, #parcels-btn, #feedback-btn, #home-btn, #decor-btn, .ph-feedback kbd) { display: none; }
 body.touch .hud-btn { width: calc(var(--ui-s6) + var(--ui-s3)); height: calc(var(--ui-s6) + var(--ui-s3)); }
 body.touch #credits { right: var(--sr); bottom: var(--ui-s1); }
-body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: calc(100vw - var(--t-side) - var(--ui-minimap-touch) - var(--sl) - var(--ui-s2)); }
+body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: var(--t-left-w); }
 body.touch #location b { font-size: var(--ui-t-ml); }
 body.touch #location span { font-size: var(--ui-t-xs); }
-body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, calc(100vw - var(--t-side) - var(--ui-minimap-touch) - var(--sl) - var(--ui-s2))); flex-direction: column-reverse; }
+body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, var(--t-left-w)); flex-direction: column-reverse; }
 body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3)); }
 body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(var(--chat-room, 40vh) - var(--ui-s3))); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
@@ -139,11 +141,18 @@ body.touch :is(#update, #gfx-nudge) { max-width: 100%; }
 body.touch #tip-stack:not([data-at]) { top: calc(var(--t-lane) + var(--t-ban-h, 0px)); left: var(--t-side); right: var(--t-side); bottom: auto; align-items: center; }
 body.touch #tip-stack .ui-nudge { max-width: 100%; text-align: center; pointer-events: none; }
 body.touch #toast { top: calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)); max-width: calc(100vw - var(--t-side) * 2); font-size: var(--ui-t-sm); }
+body.touch #toast:has(.note-acts) { top: clamp(var(--t-a), calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)), calc(100dvh - var(--t-action-bottom) - var(--t-ctx-h, 0px) - var(--t-toast-h, 0px))); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
 body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-b); bottom: auto; transform: none; }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
 body.touch .race-quit { display: none; }
 body.touch #club-hud { width: min(260px, 60vw); }
+body.touch #club-hud .dz-lane { grid-template-columns: calc(var(--ui-s7) * 2) 1fr; height: var(--ui-hit); pointer-events: auto; touch-action: none; }
+body.touch #club-hud .dz-lane .vk-key { width: auto; height: 100%; }
+body.touch:has(#club-hud:not([hidden]) .dz) #toast .note-acts { margin-inline-start: 0; }
+body.touch #club-hud .dz-lane kbd, body.touch #race-card[data-lobby] #rc-foot:has(kbd), body.touch #race-card[data-lobby]:not([hidden]) ~ #tracker[data-by="track"] { display: none; }
+body.touch:has(#race-card[data-lobby]:not([hidden])) .t-ctx:has(> :nth-child(2):last-child) { flex-direction: row-reverse; }
+body.touch:has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz, #toast:not([hidden]) .note-acts) #touch:not(.fish, .pb, .fight) .t-ctx .t-pill { min-height: var(--ui-hit); }
 body.touch #players { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); }
 body.touch #fps { top: auto; bottom: var(--ui-s1); left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: var(--ui-t-xs); }
@@ -164,12 +173,21 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 
 @media (orientation: portrait) {
-  .t-ctx { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
+  body.touch { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
+  body.touch:has(#touch:not(.fish, .pb, .fight)):has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz, #toast:not([hidden]) .note-acts) { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s4)); }
+  body.touch:has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz) #tip-stack:not([data-at]) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); left: var(--sl); right: calc(var(--t-side) + var(--ui-minimap-touch) + var(--ui-s2)); }
+  body.touch #race-card[data-lobby], body.touch #hud:has(#party-hud:not([hidden])) #club-hud:has(.dz) { top: var(--t-a); max-width: var(--t-left-w); }
+  body.touch:has(#club-hud:not([hidden]) .dz) #toast:has(.note-acts) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--tip-h, 0px)); left: var(--sl); max-width: var(--t-left-w); transform: none; }
+  body.touch:has(#club-hud:not([hidden]) .dz) .t-ctx { flex-direction: row-reverse; right: var(--sr); left: auto; transform: none; }
   body.touch :is(.find-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
   #touch.pb .t-ctx, #touch.fight .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
 @media (orientation: landscape) {
   .t-ctx { --t-ctx-w: calc(100vw - 2 * (max(var(--sl), var(--sr)) + var(--ui-s7) * 5)); }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  body.touch:has(#touch.fish) #tip-stack:not([data-at]) { top: calc(var(--st) + var(--ui-s7) * 2 + var(--ui-s2)); left: var(--sl); right: auto; width: var(--t-left-w); }
+  body.touch:has(#touch.fish) #toast { top: min(calc(var(--t-lane) + var(--t-ban-h, 0px)), calc(100dvh - var(--sb) - var(--ui-s7) * 3 - var(--t-toast-h, 0px) + min(var(--t-ctx-h, 0px), var(--ui-s7)))); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch {
@@ -186,6 +204,11 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #chat { width: 28vw; }
   body.touch #t-chips { max-width: calc(33vw - var(--t-side) - var(--ui-s2)); }
   body.touch :is(#race-card, #club-hud) { width: min(calc(var(--ui-s7) * 5), 30vw); }
+  body.touch #club-hud:has(.dz) { top: var(--t-a); left: calc(50% - var(--ui-s7) * 4); width: calc(var(--ui-s7) * 4); }
+  body.touch:has(#club-hud:not([hidden]) .dz) .t-ctx { left: calc(50% + var(--ui-s4)); transform: none; }
+  body.touch:has(#club-hud:not([hidden]) .dz) :is(#tip-stack:not([data-at]), #toast:has(.note-acts)) { left: calc(50% + var(--ui-s4)); right: calc(var(--t-side) + var(--ui-s7) + var(--ui-s6)); }
+  body.touch:has(#club-hud:not([hidden]) .dz) #toast:has(.note-acts) { margin: 0; width: auto; padding-inline: var(--ui-s2); }
+  body.touch:has(#race-card[data-lobby]:not([hidden])) .t-pill { padding-inline: var(--ui-s2); }
   body.touch :is(#banners, #tip-stack:not([data-at])) { left: 33vw; right: 33vw; }
   body.touch #toast { left: 33vw; right: 33vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
