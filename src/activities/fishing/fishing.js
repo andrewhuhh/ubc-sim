@@ -21,7 +21,7 @@ import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, CAST_LEAD, castHeld, sitOf, snagAt, biteAt, rhythmOf, fullHand, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { BirdPiles } from './birdpile.js';
-import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf, dropRetry } from './depth.js';
+import { DEPTH, SPOOL, DROP_END, spoolOf, overrunAt, seaOf, bandLabel, dropAnswer, deepChip } from './depth.js';
 import { SignBoard } from './signboard.js';
 import { FAB, VEILED, FABLED_PHASES, newFabledFight, stepFabled, phaseOf, sweepTo, fabledHint, fabledNotice } from './fabled.js';
 import { BOAT_FISH, boatOf, offshoreZone, coastDist, seaAt, rodWhy, deepSea, DEEP_SEA } from './offshore.js';
@@ -635,6 +635,7 @@ export class Fishing {
     this.holds = this.castRod?.deep && this.reeling ? [[0, null]] : [];
     this.castAt = serverNow();
     this.dropSet = null;
+    this.dropBand = null;
     this.dropStop = 0;
     this.hop = 0;
     this.setState('wait');
@@ -672,10 +673,11 @@ export class Fishing {
     const last = this.holds.at(-1);
     if (last && last[1] == null) last[1] = Math.max(Math.round(since), Math.ceil(sp.stop) + 1);
     this.dropSet = sp;
+    this.dropBand = sp.band;
     this.dropStop = sp.stop;
     this.ctx.tips.hide('drop');
     if (sp.tangle) {
-      this.ctx.toast('Tangled · Drop set shallower', 1600);
+      this.ctx.toast('Overrun · still fishing', 1600);
       this.tone('square', 220, 140, 0.2, 0.05);
     } else if (sp.band >= SPOOL.perfect) {
       this.ring(this.land, 1.4);
@@ -689,15 +691,17 @@ export class Fishing {
   sendDrop(line, tries) {
     const h = this.holds.filter(([, u]) => u != null).map((p) => p.slice());
     request({ t: 'drop', h }).then((r) => {
-      if (this.bait?.line !== line) return;
+      const a = dropAnswer(r, tries, line, this.bait?.line, this.dropBand);
+      if (a.stale) return;
       if (r.ok) {
         this.bait.line = r.line ?? line;
+        this.dropBand = a.band;
         if (r.line?.tags?.includes('perfect')) this.ctx.tips.show('perfect'), this.noCommons(r.line);
-      } else if (dropRetry(r.err, tries) != null) {
+      } else if (a.retry != null) {
         if (!tries) serverClock.renew();
-        setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), dropRetry(r.err, tries));
+        setTimeout(() => this.bait?.line === line && this.sendDrop(line, tries + 1), a.retry);
       } else {
-        if (r.err !== 'no_line') this.reelIn(this.out());
+        if (a.cut) this.reelIn(this.out());
         this.lineOut();
       }
     });
@@ -713,7 +717,10 @@ export class Fishing {
     const sp = this.dropSet ?? spoolOf(h, since), scale = (m) => Math.min(1, m / SPOOL.max);
     const mark = { at: (DEPTH.m[SPOOL.perfect] + SPOOL.max) / 2 / SPOOL.max, tol: (SPOOL.max - DEPTH.m[SPOOL.perfect]) / 2 / SPOOL.max };
     const label = sp.depth < 1 && !this.dropSet ? 'Drop' : Math.round(sp.depth) + ' m';
-    if (this.dropSet) return { v: scale(sp.depth), mark, label, state: sp.tangle ? 'bad' : sp.band >= SPOOL.perfect ? 'set' : '' };
+    if (this.dropSet) {
+      const band = this.dropBand ?? sp.band;
+      return { v: scale(DEPTH.m[band]), mark, label: bandLabel(band), state: sp.tangle ? 'bad' : band >= SPOOL.perfect ? 'set' : '' };
+    }
     const from = sp.on != null ? spoolOf(h.slice(0, -1), since).depth : sp.depth, lim = overrunAt(from), start = sp.on ?? Math.max(since, DEPTH.splash);
     const left = Math.max(0, DROP_END - start), tick = from + SPOOL.gain * lim * lim, reach = from + SPOOL.gain * Math.min(lim, left) ** 2;
     const hot = sp.on != null && start + lim - since < 120;
@@ -1322,9 +1329,11 @@ export class Fishing {
     return { k: 'slack' + (v > 0.7 ? ' warn' : ''), name: 'Slack', v };
   }
 
-  /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''. */
+  /** What a line out with nothing on it shows (the bait taken or the fish gone): the dead-line chip's text, or ''; a Deep-Sea line's is depth.js deepChip. */
   deadLine() {
-    if (!this.equipped || this.state !== 'wait' || this.bait || !this.wet) return '';
+    if (!this.equipped || this.state !== 'wait' || !this.wet) return '';
+    if (this.castRod?.deep) return deepChip(!!this.bait, this.gear);
+    if (this.bait) return '';
     return this.gear === 'gone' ? 'Line gone' : 'No bait';
   }
 

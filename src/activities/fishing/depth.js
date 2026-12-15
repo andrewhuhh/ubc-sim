@@ -42,6 +42,30 @@ export const DROP_RETRY = { ms: 400, tries: 8 };
 /** ms until a drop refused with `err` after `tries` retries goes again, or null when it shouldn't. */
 export const dropRetry = (err, tries) => (err === 'early' && tries < DROP_RETRY.tries ? DROP_RETRY.ms : null);
 
+/** What the drop meter reads once the drop sets: the depth (m) of the band the line fishes. */
+export const bandLabel = (band) => DEPTH.m[band] + ' m';
+
+/**
+ * What the server's answer `r` to a drop sent `tries` retries ago for line `sent` does, with `live` the line out now
+ * and `band` the band shown: { stale } when the line it was for is gone, { band } (the server's `dd` once it confirms,
+ * band 0 too), { retry } (ms, depth.js dropRetry), or { dead, cut } when the server holds no drop for it (`cut`: the
+ * line is reeled in too, unless the server had no line).
+ */
+export function dropAnswer(r, tries, sent, live, band) {
+  if (live !== sent) return { stale: true };
+  if (r.ok) return { band: Number.isInteger(r.line?.dd) ? r.line.dd : band };
+  const retry = dropRetry(r.err, tries);
+  if (retry != null) return { retry };
+  return { dead: true, cut: r.err !== 'no_line' };
+}
+
+/**
+ * The chip over a Deep-Sea line with nothing live on it: '' while a line is out or still waiting on the server
+ * (`live`), 'Line gone' (snapped or cut), 'Bait lost' (a fish took it, `gear` 'bare'), else 'Reel in' (the bait is
+ * still on, but the server refused the cast or holds no drop for it).
+ */
+export const deepChip = (live, gear) => (live ? '' : gear === 'gone' ? 'Line gone' : gear === 'bare' ? 'Bait lost' : 'Reel in');
+
 /** How long (ms) a hold can run with `depth` m of line out before it overruns. */
 export const overrunAt = (depth) => Math.max(0, SPOOL.limit - SPOOL.slope * depth);
 
