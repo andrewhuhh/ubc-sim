@@ -2,8 +2,9 @@
 // id, pattern seed and chromatic variant, so copies of one catalog item sit side by side. Clothes don't wear: a `w`
 // saved before wear was retired is dropped on read, and a fit entry's wear slot is always 0. Only the server
 // rolls and mints ids (actions.js passes its crypto random source); the browser never predicts these. Pure: it
-// imports only the cosmetics registry.
-import { BANDS, CHROMA_WEIGHTS, INTRO, PIECE, POOLS, SLOTS, TIERS } from '../player/cosmeticdata.js';
+// imports only the cosmetics and headwear registries.
+import { BANDS, CAST, CHROMA_WEIGHTS, INTRO, PIECE, POOLS, SLOTS, TIERS } from '../player/cosmeticdata.js';
+import { HEADWEAR } from '../player/hairdata.js';
 
 export const PIECES_MAX = 1200;
 /** Quest-granted pieces (q set, server/econ.js grantPiece) a closet holds beyond PIECES_MAX, so a reward never meets a full closet. */
@@ -136,44 +137,100 @@ export function cleanCloset(src) {
   return cl;
 }
 
-/** The look's fit: one resolved [id, c, w, s, u] per slot (w always 0), and a worn legendary in 'outfit'. */
-export const FIT_SLOTS = [...SLOTS, 'outfit'];
+/**
+ * Where a piece is worn, its fit key: its slot, except that accessories sit at their attachment point, a watch on
+ * the wrist ('wrist'), gloves on the hands ('hands') and the rest at the neck ('acc'), so one of each can be worn.
+ */
+const POINT = { watch: 'wrist', gloves: 'hands' };
+export const fitKey = (p) => (!p ? null : p.slot === 'acc' ? POINT[p.base] || 'acc' : p.slot);
+
+/** The look's fit: one resolved [id, c, w, s, u] per fit key (w always 0), and a worn legendary in 'outfit'. */
+export const FIT_SLOTS = [...SLOTS, 'wrist', 'hands', 'outfit'];
+
+/** The fit keys a full outfit always takes: everything worn on the body. */
+const BODY = ['top', 'bottom', 'shoes', 'bag', 'acc', 'wrist', 'hands'];
+
+/**
+ * Whether a hat or glasses can go with a full outfit: a hat only when the outfit has no head part, nothing over the
+ * head (a hood, helmet or hat among its extras, player/hairdata.js HEADWEAR) and no fills: ['head']; glasses only when
+ * it has no eyes part and no sealed helmet.
+ */
+export function outfitAllows(o) {
+  const extra = (o?.parts?.extra || []).map((e) => HEADWEAR['extra:' + e]).filter(Boolean);
+  return {
+    head: !!o?.parts && !o.parts.head && !(o.fills || []).includes('head') && !extra.length,
+    eyes: !!o?.parts && !o.parts.eyes && !extra.some((h) => h.hide),
+  };
+}
+
+/**
+ * The fit keys a piece takes: a full outfit every body key, and the head and eyes unless it allows a hat or
+ * glasses (outfitAllows); any other piece its own key and any slot it fills (a dress, fills: ['bottom']).
+ */
+export function coversOf(p) {
+  if (!p) return [];
+  if (p.slot !== 'outfit') return [fitKey(p), ...(p.fills || [])];
+  const ok = outfitAllows(p);
+  return [...BODY, ...(ok.head ? [] : ['head']), ...(ok.eyes ? [] : ['eyes'])];
+}
+
+/**
+ * A fit with nothing in conflict, outfit first: a full outfit keeps only the hat and glasses it allows, then each
+ * other key in FIT_SLOTS order keeps its piece unless an earlier one takes its key. Entries stay as they are; one
+ * under the wrong key moves to its piece's key (a watch saved under 'acc' before the wrist had its own).
+ */
+const worn = (k, e) => (Array.isArray(e) ? PIECE[e[0]] || (k === 'outfit' ? CAST[e[0]] : null) : null);
+
+export function normalizeFit(fit) {
+  const at = {};
+  for (const [k, e] of Object.entries(fit || {})) {
+    const p = worn(k, e), key = fitKey(p);
+    if (!p || !FIT_SLOTS.includes(k) || (k !== key && !(k === 'acc' && p.slot === 'acc'))) continue;
+    if (!at[key] || k === key) at[key] = e;
+  }
+  const out = {}, taken = new Set();
+  for (const key of ['outfit', ...FIT_SLOTS.filter((k) => k !== 'outfit')]) {
+    const e = at[key], covers = e ? coversOf(worn(key, e)) : [];
+    if (!e || covers.some((k) => taken.has(k))) continue;
+    out[key] = e;
+    for (const k of covers) taken.add(k);
+  }
+  return out;
+}
 
 /**
  * Rewrites a fit from the closet's own copies: an entry naming an instance (u) keeps it only while the closet holds
  * it; an entry from before ids takes the oldest copy of its item and variant. Each takes that copy's seed and id,
- * with wear 0. A piece in a slot another worn piece fills (a bottom under a dress) is dropped. The server runs it on
- * every profile write and region hello; the browser runs it when its closet changes.
+ * with wear 0. Then normalizeFit drops what conflicts, outfit first, so a full outfit takes off everything on the
+ * body but the hat and glasses it allows, and a piece in a slot another worn piece fills (a bottom under a dress)
+ * comes off. The server runs it on every profile write and region hello; the browser runs it when its closet changes.
  */
 export function fitFromCloset(fit, cl) {
   const out = {};
-  for (const slot of FIT_SLOTS) {
-    const e = fit?.[slot], p = Array.isArray(e) && PIECE[e[0]];
-    if (!p || p.slot !== slot) continue;
+  for (const [slot, e] of Object.entries(normalizeFit(fit))) {
+    const p = PIECE[e[0]];
+    if (!p) continue;
     const mine = cl?.pieces || [];
     const own = typeof e[4] === 'string'
       ? mine.find((x) => x.u === e[4] && x.id === p.id)
       : grouped(mine).get(p.id + '|' + (p.chroma ? (Number.isInteger(e[1]) ? e[1] : 0) : p.ways?.length && Number.isInteger(e[1]) ? e[1] : ''))?.[0];
     if (own) out[slot] = [own.id, own.c ?? null, 0, own.s, own.u];
   }
-  for (const e of Object.values(out)) for (const s of PIECE[e[0]].fills || []) delete out[s];
   return out;
 }
 
-/** The body slots a piece covers: a legendary's parts, else its own slot and any it fills (a dress, fills: ['bottom']). */
-export const coversOf = (p) => (!p ? [] : p.slot === 'outfit' ? Object.keys(p.parts).filter((s) => s !== 'extra') : [p.slot, ...(p.fills || [])]);
-
 /**
- * The fit with one more piece on: every worn piece that covers a slot the new one covers comes off. A legendary takes
- * off the pieces in its slots, a piece takes off a legendary over its slot, a dress takes off the bottom and a bottom
- * the dress. Taking the new piece off later leaves its slots empty, so the base look shows there again.
+ * The fit with one more piece on: every worn piece that takes a key the new one takes comes off (coversOf). A full
+ * outfit takes off everything on the body and any hat or glasses it doesn't allow; a piece on the body takes off a
+ * full outfit; a dress takes off the bottom and a bottom the dress; a watch, gloves and a necklace sit side by side.
+ * Taking the new piece off later leaves its keys empty, so the base look shows there again.
  */
 export function wearPiece(fit, entry) {
-  const p = PIECE[entry?.[0]], out = { ...fit };
+  const p = PIECE[entry?.[0]], out = { ...normalizeFit(fit) };
   if (!p) return out;
   const mine = coversOf(p);
-  for (const [slot, e] of Object.entries(out)) if (coversOf(PIECE[e?.[0]]).some((s) => mine.includes(s))) delete out[slot];
-  out[p.slot] = entry;
+  for (const [slot, e] of Object.entries(out)) if (coversOf(worn(slot, e)).some((s) => mine.includes(s))) delete out[slot];
+  out[fitKey(p)] = entry;
   return out;
 }
 

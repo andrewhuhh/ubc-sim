@@ -13,8 +13,8 @@ export const SIGNIN_PARAM = 'signin';
 
 export const NAME_MAX = 18;
 export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor', 'outfit'];
-/** Look fit slots: player/cosmeticdata.js SLOTS plus 'outfit' for a legendary (kept here because this file imports nothing). */
-export const FIT_KEYS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc', 'outfit'];
+/** Look fit keys: economy/closet.js FIT_SLOTS, the slots plus a watch's 'wrist' and gloves' 'hands' and 'outfit' for a legendary (kept here because this file imports nothing). */
+export const FIT_KEYS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc', 'wrist', 'hands', 'outfit'];
 
 /** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
 export const SAVE_SHAPE = 2;
