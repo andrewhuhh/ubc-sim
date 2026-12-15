@@ -13,9 +13,11 @@ export function phoneShortcutReserved(action) {
 }
 
 export function phoneShortcutAttr(action) {
-  return shortcutAttr(action, phoneShortcutReserved(action));
+  const attrs = shortcutAttr(action, phoneShortcutReserved(action));
+  return attrs && attrs + ' data-phone-key';
 }
 
 export function setPhoneShortcut(button, action) {
-  return setShortcut(button, action, phoneShortcutReserved(action));
+  setShortcut(button, action, phoneShortcutReserved(action));
+  button.toggleAttribute('data-phone-key', button.hasAttribute('data-shortcut'));
 }

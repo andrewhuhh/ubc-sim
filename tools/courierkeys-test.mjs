@@ -54,6 +54,10 @@ async function check(touch) {
     phone.syncShortcuts(held.esc);
     return !phone.upEsc.hidden;
   });
+  const caps = () => page.evaluate(() => {
+    phone.syncShortcuts(held.esc);
+    return Array.from(document.querySelectorAll('[data-phone-key]')).filter((b) => b.dataset.keycap && getComputedStyle(b, '::before').display !== 'none').map((b) => b.dataset.keycap);
+  });
   const first = (await ids())[0];
   assert.equal(await escHint(), !touch);
   if (touch) {
@@ -122,6 +126,24 @@ async function check(touch) {
   await page.keyboard.down('BracketLeft');
   await page.keyboard.up('BracketLeft');
   assert.deepEqual(await actions(), [first]);
+  await page.evaluate(async () => {
+    const { setPhoneShortcut } = await import('/src/ui/phone/shortcuts.js');
+    const app = phone.apps.get('courier');
+    const extra = document.body.appendChild(document.createElement('button'));
+    extra.style.cssText = 'position:fixed;top:0;left:0';
+    extra.textContent = 'External';
+    setPhoneShortcut(extra, '5');
+    app.shortcutRoot = () => [app.el, extra];
+    app.shortcutSelection = () => extra;
+    extra.focus();
+  });
+  assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
+  await page.locator('.ph-up').focus();
+  assert.deepEqual(await caps(), []);
+  await page.locator('.cx [data-track]').focus();
+  assert.deepEqual(await caps(), ['G']);
+  await page.evaluate(() => document.activeElement.blur());
+  assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
   await page.evaluate(() => rail.show({ b: { id: 'test' }, view: () => ({ rows: [[{ a: 'raise', label: 'Raise' }]] }) }));
   await page.evaluate(() => phone.syncShortcuts(held.esc));
   const track = page.locator('.cx [data-track]');
@@ -131,22 +153,34 @@ async function check(touch) {
   assert.deepEqual(await actions(), ['raise']);
   await page.evaluate(() => courier.emit());
   assert.equal(await track.getAttribute('data-keycap'), null);
-  await page.evaluate(() => { rail.hide(); phone.syncShortcuts(held.esc); modal(true); });
+  await page.evaluate(() => rail.hide());
+  assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
   assert.equal(await track.getAttribute('data-keycap'), 'G');
+  await page.evaluate(() => modal(true));
+  assert.deepEqual(await caps(), []);
   await press('g');
   await press('9');
   assert.deepEqual(await actions(), []);
   await page.evaluate(() => modal(false));
+  assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
   await page.evaluate(async () => {
     const { armButton } = await import('/src/ui/kit/arm.js');
     armButton(document.querySelector('.cx [data-track]'), 'Track?');
   });
   await press('g');
   assert.equal(await escHint(), false);
+  assert.deepEqual(await caps(), ['G']);
+  await page.evaluate(() => modal(true));
+  assert.deepEqual(await caps(), []);
+  await page.evaluate(() => modal(false));
+  assert.deepEqual(await caps(), ['G']);
   await press('Escape');
   assert.equal(await escHint(), true);
   assert.deepEqual(await actions(), []);
-  await page.evaluate(() => document.querySelector('.cx [data-track]').removeAttribute('data-arm'));
+  await page.evaluate(() => {
+    document.querySelector('.cx [data-track]').removeAttribute('data-arm');
+    phone.apps.get('courier').shortcutSelection().remove();
+  });
   await press('g');
   await page.keyboard.down('9');
   await page.keyboard.down('9');

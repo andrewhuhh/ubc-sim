@@ -7,6 +7,7 @@ import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { placeholderName } from '../../net/protocol.js';
 import { icon } from '../kit/icons.js';
+import { armedButton, armEsc } from '../kit/arm.js';
 import { pressShortcut, refreshShortcuts } from '../kit/shortcut.js';
 import { autoclose } from '../ui.js';
 import { hand, dressHand } from '../kit/hand.js';
@@ -436,8 +437,8 @@ export class Phone {
     const app = this.apps.get(this.app);
     this.app = null;
     this.direct = false;
-    this.shortcutLive = null;
-    this.device.classList.remove('keys-busy');
+    this.shortcutMode = null;
+    delete document.body.dataset.phoneKeys;
     delete this.device.dataset.app;
     if (!app) return;
     app.el.hidden = true;
@@ -517,15 +518,22 @@ export class Phone {
 
   syncShortcuts(escOwner) {
     if (TOUCH || this.screen !== 'app') return;
-    const up = this.escGoesUp && !this.trayOn && !this.drag.moved && ownsEsc(escOwner) && document.hasFocus() && !document.activeElement?.matches('input, textarea, select, [contenteditable]');
+    const focus = document.activeElement;
+    const foreground = document.hasFocus() && !focus?.isContentEditable && !focus?.matches('input, textarea, select');
+    const up = foreground && this.escGoesUp && !this.trayOn && !this.drag.moved && ownsEsc(escOwner);
     if (this.upEsc.hidden === up) this.upEsc.hidden = !up;
     const app = this.apps.get(this.app);
     if (!app?.shortcutRoot) return;
-    const live = this.shortcutsAvailable();
-    if (live === this.shortcutLive) return;
-    this.shortcutLive = live;
-    this.device.classList.toggle('keys-busy', !live);
-    if (live) refreshShortcuts(app.shortcutRoot());
+    const armed = armedButton();
+    let mode = 'off';
+    if (foreground && this.shortcutsAvailable() && ownsEsc(escOwner, armed && armEsc)) {
+      const free = focus === document.body || focus === app.shortcutSelection?.();
+      if (!armed) mode = free ? 'app' : 'focus';
+      else if (free || focus === armed) mode = 'armed';
+    }
+    if (this.shortcutMode === mode) return;
+    this.shortcutMode = document.body.dataset.phoneKeys = mode;
+    if (mode !== 'off') refreshShortcuts(app.shortcutRoot());
   }
 
   preventButtonRepeat(e) {
