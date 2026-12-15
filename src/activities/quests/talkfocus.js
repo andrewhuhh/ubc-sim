@@ -231,7 +231,8 @@ export class TalkFocus {
  * top-left quest tracker. Next and Skip have no fill: HUD ink with the HUD shadow, as text over the world. Three panel
  * treatments for comparison (data-style): fill (navy), none (no backing, HUD text shadows) and subtle (the heavy scrim, blurred).
  * Two layouts (data-layout): inline (face beside the line) and portrait (Andrew's sketch: a round portrait straddling
- * the panel's top-left edge, the name above the edge to its right, the line across the full width below both).
+ * the panel's top-left edge, mostly above it, the name above the edge to its right in the inline name style, the line
+ * across the full width below both).
  */
 export const TALK_CSS = `
 .talk-focus { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
@@ -246,10 +247,10 @@ export const TALK_CSS = `
 .talk-focus[data-style="none"] .talk-panel .face { filter: var(--ui-hud-drop); }
 .talk-focus[data-style="subtle"] .talk-panel { background: var(--ui-scrim-3); box-shadow: inset 0 0 0 1px var(--ui-glass-line); -webkit-backdrop-filter: blur(var(--ui-blur)); backdrop-filter: blur(var(--ui-blur)); }
 .talk-focus[data-style="subtle"] .talk-who, .talk-focus[data-style="subtle"] .talk-line { text-shadow: var(--ui-hud-shadow); }
-.talk-focus[data-layout="portrait"] .talk-panel { display: block; margin-top: calc(var(--ui-s7) / 2); padding-top: calc(var(--ui-s7) / 2 + var(--ui-s1)); }
+.talk-focus[data-layout="portrait"] .talk-panel { display: block; margin-top: calc(var(--ui-s7) * 0.7); padding-top: calc(var(--ui-s7) * 0.3 + var(--ui-s2)); }
 .talk-focus[data-layout="portrait"] .talk-panel > div { display: contents; }
-.talk-focus[data-layout="portrait"] .talk-panel .face { position: absolute; left: var(--ui-s3); top: 0; transform: translateY(-50%); border-radius: 50%; box-shadow: 0 0 0 2px var(--ui-hud-ink), var(--ui-shadow-sm); }
-.talk-focus[data-layout="portrait"] .talk-who { position: absolute; left: calc(var(--ui-s3) + var(--ui-s7) + var(--ui-s2)); bottom: 100%; margin-bottom: var(--ui-s1); color: var(--ui-hud-ink); font-size: var(--ui-t-md); letter-spacing: 0.02em; text-transform: none; text-shadow: var(--ui-hud-cap-shadow); }
+.talk-focus[data-layout="portrait"] .talk-panel .face { position: absolute; left: var(--ui-s3); top: 0; transform: translateY(-70%); border-radius: 50%; box-shadow: 0 0 0 2px var(--ui-hud-ink), var(--ui-shadow-sm); }
+.talk-focus[data-layout="portrait"] .talk-who { position: absolute; left: calc(var(--ui-s3) + var(--ui-s7) + var(--ui-s2)); bottom: 100%; margin-bottom: var(--ui-s1); text-shadow: var(--ui-hud-cap-shadow); }
 .talk-ctl { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; flex-direction: row-reverse; gap: var(--ui-gap); align-items: center; }
 .talk-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-xs); min-height: var(--ui-hit); min-width: var(--ui-hit); padding: 0 var(--ui-inset); border: 0; background: none; box-shadow: none; color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-md) / 1 var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; text-shadow: var(--ui-hud-cap-shadow); cursor: pointer; pointer-events: auto; }
 .talk-btn:hover { color: var(--ui-gold-hi); }
