@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
+import { face, paintFaces } from '../../ui/face.js';
 
 // PROTOTYPE (AGA-581), not wired into the game. A short conversation with a quest giver. While it runs, the camera
-// frames the speaker over the player's shoulder, and the conversation owns input: the interact key (E) or Next goes to
+// frames the giver over the player's shoulder, each line shows in one compact panel anchored to the screen (the
+// speaker's face and name beside the line, switching with the speaker; the cast's floating bubble is cleared and never
+// shown with it), and the conversation owns input: the interact key (E) or Next goes to
 // the next line, Esc or ✕ skips, and every other key, tap and click is held back from play. Any end (the last line, a
 // skip, or an interruption the game reports: move input, the phone, a knock, leaving play, a vanished giver; a hidden
 // tab is caught here) is synchronous: the camera, HUD, locks and held inputs are back before end() returns. For
@@ -42,7 +45,8 @@ export function frameOf(s, p, portrait = false) {
 export class TalkFocus {
   /**
    * ctx: { camera, host (the HUD element the controls go in), touch: boolean, portrait: () => boolean,
-   * say(speaker, text) and hush(speaker) (the cast's speech bubble), release() (lets go of every held key and touch) }
+   * hush(speaker) (clears the cast's speech bubble), release() (lets go of every held key and touch),
+   * speakers: { [who]: { name, look } } (who 'giver' is the giver) }
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -59,7 +63,7 @@ export class TalkFocus {
     document.addEventListener('visibilitychange', this.onHidden);
   }
 
-  /** Starts a conversation: `speaker` is the giver's cast entry ({ x, y, z, name }), `lines` 1 to 4 short lines. Answers whether it started. */
+  /** Starts a conversation: `speaker` is the giver's cast entry ({ x, y, z, name }), `lines` 1 to 4 short lines, each text (the giver's) or [who, text]. Answers whether it started. */
   start(speaker, player, lines, onEnd = () => {}) {
     if (this.active || !lines?.length || document.hidden) return false;
     const cam = this.ctx.camera;
@@ -73,9 +77,9 @@ export class TalkFocus {
     this.guard = 0;
     this.frame = frameOf(speaker, player, this.ctx.portrait());
     this.ctx.release?.();
+    this.ctx.hush?.(speaker);
     pushEsc(this.onEsc);
     this.show();
-    this.ctx.say(speaker, lines[0]);
     return true;
   }
 
@@ -87,7 +91,6 @@ export class TalkFocus {
   next() {
     if (!this.active) return;
     if (++this.i >= this.lines.length) return this.end('done');
-    this.ctx.say(this.speaker, this.lines[this.i]);
     this.draw();
   }
 
@@ -164,7 +167,8 @@ export class TalkFocus {
   show() {
     const el = (this.el ||= document.createElement('div'));
     el.className = 'talk-focus';
-    el.innerHTML = '<button type="button" class="ui-btn icon talk-skip" data-skip aria-label="Skip">✕</button><button type="button" class="ui-btn talk-next" data-next></button>';
+    el.innerHTML = '<div class="talk-panel" role="dialog" aria-live="polite"><span class="talk-face"></span><div><b class="talk-who"></b><p class="talk-line"></p></div></div>'
+      + '<div class="talk-ctl"><button type="button" class="ui-btn icon talk-skip" data-skip aria-label="Skip">✕</button><button type="button" class="ui-btn talk-next" data-next></button></div>';
     el.onclick = (e) => {
       const b = e.target.closest('button');
       if (!b || !this.active) return;
@@ -173,13 +177,29 @@ export class TalkFocus {
     };
     this.ctx.host.append(el);
     el.hidden = false;
+    delete el.querySelector('.talk-panel').dataset.who;
     document.body.classList.add('talk-on');
     this.draw();
+  }
+
+  /** The current line as { who, name, look, text }. */
+  get line() {
+    const l = this.lines[this.i], [who, text] = Array.isArray(l) ? l : ['giver', l];
+    const sp = this.ctx.speakers?.[who] || { name: this.speaker?.name };
+    return { who, name: sp.name, look: sp.look, text };
   }
 
   draw() {
     const b = this.el?.querySelector('[data-next]');
     if (!b) return;
+    const l = this.line, panel = this.el.querySelector('.talk-panel');
+    if (panel.dataset.who !== l.who) {
+      panel.dataset.who = l.who;
+      panel.querySelector('.talk-face').innerHTML = face(l.look, l.name);
+      panel.querySelector('.talk-who').textContent = l.name;
+      paintFaces(panel);
+    }
+    panel.querySelector('.talk-line').textContent = l.text;
     const last = this.i >= this.lines.length - 1;
     b.innerHTML = (this.ctx.touch ? '' : K.hint('interact') + ' ') + (last ? 'OK' : 'Next') + ' <small>' + (this.i + 1) + '/' + this.lines.length + '</small>';
     const s = this.el.querySelector('[data-skip]');
@@ -193,13 +213,24 @@ export class TalkFocus {
 }
 
 /** The prototype's styles, from the UI kit tokens. Desktop: Next and Esc centred low. Touch: a thumb stack in the lower right, clear of the stick. */
+/**
+ * The prototype's styles, from the UI kit tokens. The panel is anchored low and centred on desktop, over Next and Esc;
+ * on touch it spans the bottom above the lower-right thumb stack (Next, ✕), clear of the scene's middle and the
+ * top-left quest tracker.
+ */
 export const TALK_CSS = `
-.talk-focus { position: fixed; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; flex-direction: row-reverse; gap: var(--ui-gap-sm); align-items: center; z-index: 5; pointer-events: auto; }
+.talk-focus { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 .talk-focus[hidden] { display: none; }
+.talk-panel { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6) + var(--ui-hit) + var(--ui-gap)); transform: translateX(-50%); width: min(34rem, calc(100vw - 2 * var(--ui-s4))); display: flex; align-items: center; gap: var(--ui-s3); padding: var(--ui-s3) var(--ui-s4); border-radius: var(--ui-r-lg); background: var(--ui-navy); box-shadow: var(--ui-shadow); color: var(--ui-hud-ink); pointer-events: auto; }
+.talk-panel .face { width: var(--ui-s7); height: var(--ui-s7); }
+.talk-who { display: block; color: var(--ui-gold-hi); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-body) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
+.talk-line { margin: 0; font-size: var(--ui-t-md); line-height: var(--ui-lh-body); }
+.talk-ctl { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; flex-direction: row-reverse; gap: var(--ui-gap-sm); align-items: center; pointer-events: auto; }
 .talk-focus .talk-next { min-height: var(--ui-hit); gap: var(--ui-gap-xs); }
 .talk-focus .talk-next small { opacity: 0.7; font-size: var(--ui-t-sm); }
 .talk-on #touch, .talk-on #hud-btns, .talk-on #minimap, .talk-on #map-key, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt, .talk-on #tip-stack { visibility: hidden; }
-.touch .talk-focus { left: auto; transform: none; right: calc(var(--ui-safe-r, 0px) + var(--ui-s4)); bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); flex-direction: column; align-items: flex-end; gap: var(--ui-gap); }
+.touch .talk-ctl { left: auto; transform: none; right: calc(var(--ui-safe-r, 0px) + var(--ui-s4)); bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); flex-direction: column; align-items: flex-end; gap: var(--ui-gap); }
+.touch .talk-panel { left: calc(var(--ui-safe-l, 0px) + var(--ui-s3)); right: calc(var(--ui-safe-r, 0px) + var(--ui-s3)); width: auto; transform: none; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6) + var(--ui-hit-touch) * 2.3 + var(--ui-gap) * 2); }
 .touch .talk-focus .talk-next { min-height: calc(var(--ui-hit-touch) * 1.3); min-width: calc(var(--ui-hit-touch) * 2.6); padding: 0 var(--ui-inset-lg); font-size: var(--ui-t-lg); }
 .touch .talk-focus .talk-skip { width: var(--ui-hit-touch); height: var(--ui-hit-touch); }
 `;

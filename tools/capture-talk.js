@@ -1,14 +1,14 @@
 // PROTOTYPE captures (AGA-581): the Thunderbird's conversation today and with the speaker-framed camera
-// (activities/quests/talkfocus.js). talk=<now-meet|now-deliver|meet|deliver|skip|move>[&touch=1].
+// (activities/quests/talkfocus.js). talk=<now-meet|now-deliver|meet|me|deliver|skip|move|live>[&touch=1].
 // now-*: today's talk, the game's follow camera behind the player and the step's one line in the giver's bubble.
-// meet, deliver: the prototype mid-conversation (line 2 of meet, line 2 of deliver, the Courier instructions), the camera
-// framed on the speaker and the Next and Skip controls. skip: Skip pressed, eased back. move: a move input mid-line,
+// meet: the prototype's first line (the Thunderbird speaking); me: its second (the player speaking: the panel's face and
+// name switch); deliver: the Courier instructions (the deliver step's last line). The panel replaces the bubble. skip: Skip pressed, eased back. move: a move input mid-line,
 // snapped back. live: the conversation started and left to real input (tools/talk-input.mjs drives it through
 // window.talk), with live touch controls and the tips surface. Both end shots must show the follow camera exactly as before the talk (stats: restored, reason).
 import * as THREE from 'three';
 
 const DT = 1 / 60;
-const MODES = ['now-meet', 'now-deliver', 'meet', 'deliver', 'skip', 'move', 'live'];
+const MODES = ['now-meet', 'now-deliver', 'meet', 'me', 'deliver', 'skip', 'move', 'live'];
 
 export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (!MODES.includes(arg)) throw new Error('talk=<' + MODES.join('|') + '>');
@@ -54,7 +54,8 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   scene.add(me.root);
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
   const cam = new THREE.PerspectiveCamera(portrait ? 60 : 50, w / h, 0.05, 300);
-  const quests = new Quests({ scene, camera: cam, player, toast() {}, tips: { show() {} }, inside: () => false, state: () => 'play' }, { riders: [] });
+  const { QuestTracker } = await import('../src/ui/tracker.js');
+  const quests = new Quests({ scene, camera: cam, player, toast() {}, tips: { show() {} }, tracker: new QuestTracker(), job: () => null, inside: () => false, state: () => 'play' }, { riders: [] });
   quests.set(step);
 
   const ahead = 1.9, face = spot.face;
@@ -104,11 +105,12 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (arg.startsWith('now-')) {
     cast.talk(giver);
   } else {
-    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, say: (n, text) => cast.say(n, text, 60000), hush: (n) => cast.say(n, '', 0), release: () => tc?.reset() });
+    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, hush: (n) => cast.say(n, '', 0), release: () => tc?.reset(), speakers: { giver: { name: Q.giver.name, look: Q.giver.look }, me: { name: 'You', look: { ...DEFAULT_LOOK, topColor: '#c8102e' } } } });
     const lines = TALKS[Q.steps[step].id];
     focus.start(giver, player.pos, lines, (reason) => (ended = reason));
     tick(40, focus);
-    if (arg !== 'live') focus.next();
+    const ahead = { me: 1, deliver: 2, skip: 1, move: 1 }[arg] || 0;
+    for (let i = 0; i < ahead; i++) focus.next();
     tick(10, focus);
     prompt = null;
     if (arg === 'live') {
@@ -137,5 +139,6 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   tc?.update();
   await frames(3);
   const restored = cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4;
-  return { said: giver.bubble || null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
+  const panel = document.querySelector('.talk-panel');
+  return { bubble: giver.bubble || null, panel: focus?.active ? panel.querySelector('.talk-who').textContent + ': ' + panel.querySelector('.talk-line').textContent : null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
 }
