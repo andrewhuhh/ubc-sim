@@ -2,6 +2,7 @@
 // what you sent or asked for (Cancel) and the latest finished ones; Send and Request open the form, which a profile's
 // Send money opens on that friend. A send takes a second tap to confirm.
 import { ICONS } from './icons.js';
+import { CONFIRM } from '../kit/confirm.js';
 import { face, paintFaces } from '../face.js';
 import { XFER } from '../../net/protocol.js';
 import { shownBalance, onBalance, money } from '../../economy/wallet.js';
@@ -77,17 +78,21 @@ export function bankApp({ transfers, social, mask, open }) {
   const compose = () => {
     const friends = [...social.friends.values()].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     if (!friends.length) return '<p class="ui-empty">Add a friend to send money.</p>';
-    if (!form.code || !social.friends.has(form.code)) form.code = friends[0].code;
+    if (!form.code || !social.friends.has(form.code)) {
+      form.code = friends[0].code;
+      form.confirm = false;
+      note = '';
+    }
     const send = form.kind === 'send';
     const gated = send && !transfers.verified;
-    const label = !send ? 'Request' : form.confirm ? 'Confirm ' + money(form.c) : 'Send';
+    const label = !send ? 'Request' : form.confirm ? CONFIRM : 'Send';
     return '<form class="bk-form ui-group" autocomplete="off">' +
       '<div class="ui-tabs bk-kind"><button type="button" data-kind="send"' + (send ? ' class="on"' : '') + '>Send</button><button type="button" data-kind="request"' + (!send ? ' class="on"' : '') + '>Request</button></div>' +
       '<label class="bk-field"><span>' + (send ? 'To' : 'From') + '</span><select class="ui-select" name="to">' + friends.map((f) => '<option value="' + esc(f.code) + '"' + (f.code === form.code ? ' selected' : '') + '>' + esc(f.name || 'Player') + '</option>').join('') + '</select></label>' +
       '<label class="bk-field"><span>$</span><input class="ui-input" name="c" type="number" min="' + XFER.min / 100 + '" max="' + XFER.max / 100 + '" step="0.01" inputmode="decimal" placeholder="0.00" value="' + (form.c ? form.c / 100 : '') + '" aria-label="Amount"></label>' +
       '<input class="ui-input" name="memo" maxlength="' + XFER.memo + '" placeholder="Memo (optional)" value="' + esc(form.memo) + '">' +
       (gated ? '<button type="button" class="ui-btn primary" data-act="email">Add email to send</button>'
-        : '<button type="submit" class="ui-btn primary' + (form.confirm ? ' on' : '') + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>') +
+        : '<button type="submit" class="ui-btn primary' + (form.confirm ? ' on armed' : '') + '"' + (form.confirm ? ' aria-description="' + esc(note) + '"' : '') + (busy ? ' disabled' : '') + '>' + label + '</button>') +
       '<small class="bk-note">' + esc(note || (send ? 'Returns in 24 h unless accepted.' : '')) + '</small></form>';
   };
 
@@ -114,7 +119,7 @@ export function bankApp({ transfers, social, mask, open }) {
     }
     if (f.kind === 'send' && !f.confirm) {
       f.confirm = true;
-      note = 'To ' + (social.name(f.code) || 'Player') + (f.c > transfers.left ? ' · over today\'s limit' : '');
+      note = 'Send ' + money(f.c) + ' to ' + (social.name(f.code) || 'Player') + (f.c > transfers.left ? ' · over today\'s limit' : '');
       return redraw();
     }
     busy = true;
@@ -159,7 +164,7 @@ export function bankApp({ transfers, social, mask, open }) {
           form.confirm = false;
           note = '';
           const b = el.querySelector('button[type="submit"]');
-          if (b) { b.textContent = 'Send'; b.classList.remove('on'); }
+          if (b) { b.textContent = 'Send'; b.classList.remove('on', 'armed'); b.removeAttribute('aria-description'); }
           el.querySelector('.bk-note').textContent = 'Returns in 24 h unless accepted.';
         }
         html = '';
@@ -169,7 +174,7 @@ export function bankApp({ transfers, social, mask, open }) {
           form.code = e.target.value;
           form.confirm = false;
           note = '';
-          html = '';
+          redraw();
         }
       });
       el.addEventListener('submit', (e) => {

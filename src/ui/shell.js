@@ -5,6 +5,7 @@
 // (ui/loadgate.js), and a previous load killed mid-boot (core/bootcrumb.js) is reported, and on touch the retry boots
 // on the memory floor (store key 'lean') under a low-memory note. Leaving early and failing to load are reported to
 // the funnel (net/loadfail.js).
+import './kit/press.js';
 import { store } from '../core/store.js';
 import { placeholderName } from '../net/protocol.js';
 import { connect, rename, account, onSessionLost, requestLink } from '../net/account.js';

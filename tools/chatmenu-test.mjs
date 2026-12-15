@@ -19,9 +19,10 @@ const args = process.argv.slice(2);
 const only = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : null;
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
 
-const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/style.css"></head>
+const PAGE = `<!doctype html><html><head><link rel="stylesheet" href="/src/ui/kit/tokens.css"><link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/src/ui/kit/kit.css"><link rel="stylesheet" href="/style.css"></head>
 <body><div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off"></div>
 <script type="module">
+import '/src/ui/kit/press.js';
 import { account } from '/src/net/account.js';
 import { Chat } from '/src/net/chat.js';
 import { chatMenu } from '/src/ui/chatmenu.js';
@@ -121,7 +122,7 @@ async function run(type, launcher, touch) {
     check((await menuOpen()) && (await button('smute', '1h').count()) === 1, where + 'staff Mute opens its lengths and stays open');
     await press(button('smute', '1h'));
     await page.waitForTimeout(await page.evaluate(async () => (await import('/src/ui/kit/arm.js')).ARM_GUARD));
-    check(!(await calls()).some((c) => c[0] === 'fetch') && (await menuOpen()) && (await page.locator('.chat-menu button.armed').textContent()) === 'Mute Lucas Chan 1h?', where + 'staff Mute 1h asks to confirm');
+    check(!(await calls()).some((c) => c[0] === 'fetch') && (await menuOpen()) && (await page.locator('.chat-menu button.armed').innerText()) === 'Click to confirm' && (await page.locator('.ui-arm-context').innerText()) === 'Mute Lucas Chan 1h?', where + 'staff Mute 1h asks to confirm');
     await press(page.locator('.chat-menu button[data-act="smute"][data-ms="3600000"]'));
     await page.waitForTimeout(50);
     check((await calls()).some((c) => c[0] === 'fetch' && c[2]?.action === 'mute' && c[2].ms === 3600000), where + 'staff Mute 1h mutes');
