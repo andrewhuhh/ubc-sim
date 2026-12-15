@@ -109,7 +109,7 @@ export function masteryPage(root, send, back) {
     const wait = resetAt - now();
     page.innerHTML = `<div class="mt-header">
       <div class="mt-top"><button type="button" data-back>${key('Esc')}${glyph('back')} Predator Rig</button>${rank ? (wait > 0 ? `<span>Reset in ${formatDuration(wait, Math.ceil)}</span>` : `<button type="button" data-review ${pending ? 'disabled' : ''}>${glyph('reset')}Reset${key('R')}</button>`) : ''}</div>
-      <div class="mt-main"><strong>Rod mastery</strong><span>${xp} ${next ? `/ ${next}` : '· Max'} XP</span></div>
+      <div class="mt-main"><strong>Rod mastery</strong><span>${xp}${next ? ` / ${next}` : ''} XP</span></div>
       <div class="mt-track"><div style="width:${next ? (100 * xp) / next : 100}%"></div></div>
       <div class="mt-stats"><span>${glyph('rod')}Rod points <b>${rodPoints}</b></span><span>${glyph('account')}Account points <b>${stack.count}</b></span></div>
     </div>${tree()}<div class="mt-detail" role="status">${detail()}</div>`;

@@ -198,6 +198,8 @@ const UI = {
         const { masteryAction } = await import('../src/activities/fishing/mastery.js');
         const rods = { predator: { xp: 1460, path: q.get('path') || 'momentum', rank: state === 'reset' ? 3 : 2 } };
         if (state === 'new') rods.predator = { xp: 1460, rank: 0 };
+        if (state === 'progress') rods.predator = { xp: 600, rank: 0 };
+        if (state === 'reset') rods.predator.xp = 10820;
         mastery = async (op, view) => masteryAction(rods, state === 'low' ? 1 : 2, Date.now(), { op, ...view });
       }
       const inv = new Inventory({ model: () => null, close() {}, tools: () => gear, mastery });

@@ -92,6 +92,34 @@ it('never pays for a keystone with rod points, or a second time across devices',
   expect((await send({ op: 'reset', rank: 1, resetAt, now: resetAt })).err).toBe('cooldown');
 });
 
+it('earns exactly two Predator points while XP keeps growing past the retired thresholds', () => {
+  const rods = {};
+  for (let xp = 0; xp <= 10820; xp += 20) {
+    if (xp) creditLand(rods, { rod: 'predator' });
+    const view = masteryView(rods, 2, 0);
+    expect(view.xp).toBe(xp);
+    expect(view.rodPoints).toBe(xp < 300 ? 0 : xp < 1200 ? 1 : 2);
+    expect(view.next).toBe(xp < 300 ? 300 : xp < 1200 ? 1200 : undefined);
+  }
+});
+
+it('survives a post-cap landing and duplicate refunds without minting either currency', async () => {
+  const send = await fixture({ rank: 3, xp: 10800, hooked: true });
+  expect((await send({ t: 'land', won: true })).ok).toBe(true);
+  expect((await send({})).mastery).toMatchObject({ xp: 10820, rank: 3, rodPoints: 0, stack: { count: 0 } });
+  const reset = { op: 'reset', rank: 3 };
+  const refunds = await Promise.all(['first', 'second'].map((id) => send(reset, id, 1)));
+  expect(refunds.filter((r) => r.ok)).toHaveLength(1);
+  expect((await send(reset, 'first', 1)).dup).toBe(true);
+  const { mastery } = await send({});
+  expect(mastery).toMatchObject({ rank: 0, xp: 10820, rodPoints: 2, stack: { count: 2 } });
+  expect(mastery).not.toHaveProperty('next');
+  for (const rank of [0, 1, 2]) {
+    expect((await send({ op: 'learn', path: 'comfort', rank, resetAt: mastery.resetAt })).ok).toBe(true);
+  }
+  expect((await send({})).mastery).toMatchObject({ xp: 10820, rank: 3, rodPoints: 0, stack: { count: 0 } });
+});
+
 it('opens the rolling reset exactly at seven days without touching another rod', () => {
   const rods = { predator: { rank: 3, xp: 1200, path: 'risk' }, glass: { rank: 3, xp: 3000 } };
   const action = (op, now) => masteryAction(rods, 3, now, { op, ...masteryView(rods, 3, now), path: 'risk' });
