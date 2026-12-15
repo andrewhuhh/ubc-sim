@@ -1009,6 +1009,8 @@ body.touch .sn-tile.lost::after { content: ''; width: var(--ui-s4); height: var(
 #chat-log li.fabled { font-style: normal; font-weight: var(--ui-w-bold); color: var(--ui-fabled-hi); }
 .nb-dex.t5 { --tier: var(--ui-fabled-ink); }
 .fr-alert:empty { display: none; }
+.fr-burst.ui-btn { position: absolute; top: var(--ui-s6); left: 0; transform: translateX(-50%); white-space: nowrap; min-height: var(--ui-hit-touch); pointer-events: auto; }
+.fr-burst.ui-btn:disabled { pointer-events: none; opacity: 1; background: var(--ui-ink); color: var(--ui-paper); }
 .fr-alert small { display: block; margin-top: var(--ui-s0); font-family: var(--ui-font); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); letter-spacing: 0; text-transform: none; color: var(--ui-hud-ink); }
 .fr-alert.run { color: var(--ui-red); }
 .fr-alert.warn { color: var(--ui-gold-hi); }
@@ -1950,6 +1952,9 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .rod-bank { display: grid; grid-template-columns: 1fr auto; gap: var(--ui-s2); padding: var(--ui-s3); background: var(--ui-paper-3); border-radius: var(--ui-r); }
 .rod-bank span, .rod-steps span { font-size: var(--ui-t-sm); text-align: right; }
 .rod-steps { display: grid; gap: var(--ui-s1); }
+.rod-paths { display: flex; gap: var(--ui-s1); }
+.rod-paths button { flex: 1; background: none; border: none; border-radius: var(--ui-r); color: var(--ui-ink); font: inherit; font-weight: bold; cursor: pointer; }
+.rod-paths button[aria-pressed="true"] { background: var(--ui-paper-3); box-shadow: inset 0 calc(-1 * var(--ui-bw-strong)) var(--ui-ink); }
 .rod-steps button { display: flex; align-items: center; justify-content: space-between; background: var(--ui-paper); border-radius: var(--ui-r); padding: var(--ui-s2) var(--ui-s3); }
 .rod-steps button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-paper); }
 .rod-mastery small { border-top: thin solid var(--ui-paper-edge); padding-top: var(--ui-s3); font-size: var(--ui-t-sm); }

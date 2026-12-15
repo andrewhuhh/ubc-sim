@@ -32,6 +32,10 @@ export function fishHud(hud, corner = hud) {
     streak: el('div', 'fish-streak', '<b></b><span class="ui-hudcap">Streak</span>', corner),
   };
   const r = out.reel, t = out.tackle, k = out.streak;
+  out.burst = document.createElement('button');
+  out.burst.className = 'fr-burst ui-btn';
+  out.burst.hidden = true;
+  r.append(out.burst);
   k.className = 'ui-hudtext';
   k.setAttribute('role', 'status');
   return Object.assign(out, { skN: k.querySelector('b'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), tkName: t.querySelector('.ft-name'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), dirs: [...r.querySelectorAll('.fr-dir')] });
@@ -74,8 +78,14 @@ export function paintStreak(el, c) {
  * Paints the fight's reel from the fight `m` (fishloot.js newFight, fabled.js newFabledFight), its stage named `phase`;
  * on a Fabled, `dir` (fabled.js sweepTo) lights the arrow on the side to sweep, green once the rod is there.
  */
-export function paintReel(el, m, phase = '', dir = { to: 0, ok: false }) {
+export function paintReel(el, m, phase = '', dir = { to: 0, ok: false }, burstKey = '') {
   const r = el.reel;
+  el.burst.hidden = !m.R?.charge || (m.spent && !m.burst);
+  if (!el.burst.hidden) {
+    el.burst.disabled = !m.ready || m.run > 0;
+    const label = m.spent ? 'Burst active' : m.ready ? m.run > 0 ? 'Wait for calm' : 'Burst' + burstKey : `Charge ${Math.floor(100 * (m.chain || 0) / m.R.charge)}%`;
+    if (label !== el.burst.textContent) el.burst.textContent = label;
+  }
   r.classList.toggle('run', m.run > 0);
   r.classList.toggle('warn', !!m.warn);
   r.classList.toggle('red', !!m.red);

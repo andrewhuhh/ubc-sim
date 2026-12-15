@@ -4,22 +4,23 @@ import { client } from './helpers.js';
 import { putEconomy } from '../save.js';
 import { cleanItem, fresh } from '../../src/economy/actions.js';
 import { BOUND, listable, price, sellable } from '../../src/economy/prices.js';
-import { creditLand, drawWindow, masteryAction, masteryView, RESET_MS } from '../../src/activities/fishing/mastery.js';
-import { RODS } from '../../src/activities/fishing/roddata.js';
+import { creditLand, masteryRig, spendBurst, masteryAction, masteryView, RESET_MS } from '../../src/activities/fishing/mastery.js';
+import { RODS, ROD } from '../../src/activities/fishing/roddata.js';
+import { catchOf, newFight, stepFight } from '../../src/activities/fishing/fishloot.js';
 import { LAND_XP } from '../../src/activities/fishing/masterydata.js';
 
-async function fixture({ enabled = true, owned = true, rank = 0, xp = 1200, level = 2 } = {}) {
+async function fixture({ enabled = true, owned = true, rank = 0, xp = 1200, level = 2, hooked = false } = {}) {
   const c = client(undefined, enabled ? { MASTERY_OPEN: '1' } : {});
   const id = (await c.call('POST', '/api/session')).data.account.id;
-  const s = fresh(), data = { v: 2, sections: {}, econ: { meter: {}, seen: {}, mastery: { predator: { xp, rank } } } };
+  const s = fresh(), data = { v: 2, sections: {}, econ: { meter: {}, seen: {}, mastery: { predator: { xp, rank, path: rank ? 'risk' : null } } } };
   if (owned) s.wallet.owned.push('predator');
   putEconomy(data, s);
-  data.econ.meter.line = { id: 'coho', kg: 3, zone: 'tower', rod: 'predator', at: Date.now() - 60000 };
+  if (hooked) data.econ.meter.line = { id: 'coho', kg: 3, zone: 'tower', rod: 'predator', at: Date.now() - 60000 };
   await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, 1)').bind(id, JSON.stringify(data)).run();
   await env.DB.prepare('INSERT INTO activity_totals (account_id, xp) VALUES (?, ?)').bind(id, 120 * (level - 1)).run();
   let seq = 0;
   return async (act, cid = 'rod', n = ++seq) => {
-    const r = await c.call('POST', '/api/econ', { body: { cid, acts: [{ t: 'mastery', op: 'read', rod: 'predator', resetAt: 0, ...act, n }] } });
+    const r = await c.call('POST', '/api/econ', { body: { cid, acts: [{ t: 'mastery', op: 'read', rod: 'predator', path: 'risk', resetAt: 0, ...act, n }] } });
     expect(r.status).toBe(200);
     return r.data.results[0];
   };
@@ -44,12 +45,13 @@ it('refuses disabled, unowned, unearned and forged actions', async () => {
   const buy = { op: 'learn', rank: 0, xp: 9999, level: 9 };
   expect((await (await fixture({ enabled: false }))(buy)).err).toBe('closed');
   expect((await (await fixture({ owned: false }))(buy)).err).toBe('closed');
-  const send = await fixture({ xp: 280 });
+  const send = await fixture({ xp: 280, hooked: true });
   expect((await send(buy)).err).toBe('points');
-  expect((await send({ t: 'cast', redirect: 'flight' })).err).toBe('locked');
+  expect((await send({ ...buy, path: 'forged' })).err).toBe('path');
   expect((await send({ t: 'land', won: true, rod: 'glass' })).ok).toBe(true);
   expect((await send({ t: 'land', won: true })).ok).toBe(false);
   expect((await send(buy)).mastery).toMatchObject({ xp: 300, rank: 1, rodPoints: 0, stack: { count: 2 } });
+  expect((await send({ ...buy, rank: 1, path: 'comfort' })).err).toBe('path');
   expect((await send({ ...buy, rank: 1 })).err).toBe('points');
 });
 
@@ -70,8 +72,8 @@ it('never pays for a keystone with rod points, or a second time across devices',
 });
 
 it('opens the rolling reset exactly at seven days without touching another rod', () => {
-  const rods = { predator: { rank: 3, xp: 1200 }, glass: { rank: 3, xp: 3000 } };
-  const action = (op, now) => masteryAction(rods, 3, now, { op, ...masteryView(rods, 3, now) });
+  const rods = { predator: { rank: 3, xp: 1200, path: 'risk' }, glass: { rank: 3, xp: 3000 } };
+  const action = (op, now) => masteryAction(rods, 3, now, { op, ...masteryView(rods, 3, now), path: 'risk' });
   expect(action('reset', 5).mastery.stack.count).toBe(2);
   expect(action('learn', 6).ok).toBe(true);
   expect(action('reset', RESET_MS + 4).ok).toBe(false);
@@ -79,8 +81,55 @@ it('opens the rolling reset exactly at seven days without touching another rod',
   expect(rods.glass).toEqual({ rank: 3, xp: 3000 });
 });
 
-it('only the keystone can redirect an already wet-bound throw', () => {
-  expect([0, 1, 2, 3].map((r) => drawWindow(r, false, false))).toEqual([0, 0.75, 2, 2]);
-  expect([0, 1, 2, 3].map((r) => drawWindow(r, true, true))).toEqual([0, 0, 0, 2]);
-  expect(drawWindow(3, true, false)).toBe(0);
+const build = (path) => masteryRig(ROD.predator, { path, rank: 3 });
+const fight = (path) => newFight(catchOf('tyee', 30), () => 0.5, { rod: build(path) });
+
+it('locks the server build at cast and ignores a forged loadout', async () => {
+  const send = await fixture({ rank: 2 });
+  const cast = await send({ t: 'cast', zone: 'tower', d: 16, rig: { path: 'comfort', rank: 3 } });
+  expect(cast.line?.rig).toEqual({ path: 'risk', rank: 2 });
+  expect(build('risk').fabled).toBeUndefined();
+  expect(fight('risk').pace).toBe(fight(null).pace);
+  expect(fight('risk').zoneH).toBeCloseTo(fight(null).zoneH * 0.95);
+  const coho = catchOf('coho', 3);
+  expect(newFight(coho, Math.random, { rod: build('risk') }).zoneH).toBe(newFight(coho).zoneH);
+  expect(build('risk').ambush.epic).toBe(0.5);
+  expect(ROD.predator.ambush.epic).toBe(0.6);
+  expect(build('comfort').ambush.epic).toBe(0.6);
+});
+
+it('Comfort starts ahead and credits only one clean non-breach run', () => {
+  const m = fight('comfort'), base = fight(null);
+  expect(m.zoneH).toBeGreaterThan(base.zoneH);
+  expect(m.prog - base.prog).toBeCloseTo(0.04);
+  const end = (phase, pulled) => {
+    const before = m.prog;
+    Object.assign(m, { run: 0.001, phase, pulled });
+    stepFight(m, 0.001, false, () => 0.5);
+    return m.prog - before;
+  };
+  expect(end(1, true)).toBeCloseTo(0);
+  expect(end(2, false)).toBeCloseTo(0.14);
+  expect(end(1, false)).toBeCloseTo(0.04);
+  expect(end(1, false)).toBeCloseTo(0);
+});
+
+it('Momentum breaks an unfinished chain on miss, banks one burst and cannot stack', () => {
+  const m = fight('momentum');
+  Object.assign(m, { chain: 1.49, fish: 0.9 });
+  stepFight(m, 0.02, false, () => 0.5);
+  expect(m.chain).toBe(0);
+  expect(spendBurst(m)).toBe(false);
+  Object.assign(m, { chain: 1.49, fish: 0.1 });
+  stepFight(m, 0.02, false, () => 0.5);
+  expect(m.ready).toBe(true);
+  m.run = 0.5;
+  expect(spendBurst(m)).toBe(false);
+  m.run = 0;
+  const early = structuredClone(m);
+  expect(spendBurst(early)).toBe(true);
+  for (const f of [m, early]) stepFight(f, 0.02, false, () => 0.5);
+  expect(early.prog).toBeGreaterThan(m.prog);
+  expect(spendBurst(early)).toBe(false);
+  expect(spendBurst(m)).toBe(true);
 });

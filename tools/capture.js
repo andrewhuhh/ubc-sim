@@ -10,6 +10,48 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  async rodpractice(arg) {
+    const [{ fishHud, paintReel, RAIL_FISH }, { catchOf, newFight, stepFight, seeded, TIER_COLORS }, { masteryRig, spendBurst }, { ROD }] = await Promise.all([
+      import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fishloot.js'),
+      import('../src/activities/fishing/mastery.js'), import('../src/activities/fishing/roddata.js'),
+    ]);
+    const hud = Object.assign(document.createElement('div'), { id: 'hud' });
+    document.body.append(hud);
+    document.body.style.background = '#3f6f86';
+    const el = fishHud(hud), rand = seeded(41), rod = masteryRig(ROD.predator, { path: q.get('path') || 'momentum', rank: 3 });
+    const m = newFight(catchOf('tyee', 30), rand, { rod });
+    el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    el.fishEl.innerHTML = RAIL_FISH[m.tier];
+    el.reel.className = 'tier4 legend';
+    el.reel.hidden = false;
+    el.reel.style.transform = `translate(${innerWidth / 2}px,${innerHeight * 0.55}px)`;
+    let hold = false, last = 0;
+    const paint = () => {
+      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' · Space');
+      el.alert.textContent = m.result || (m.run ? 'Ease off!' : '');
+    };
+    const step = (t) => {
+      if (last) stepFight(m, Math.min(0.04, (t - last) / 1000), hold, rand);
+      last = t;
+      paint();
+      if (!m.result) requestAnimationFrame(step);
+    };
+    const start = () => { if (!last) step(performance.now()); };
+    const burst = () => { if (spendBurst(m)) start(); };
+    el.burst.onclick = burst;
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); burst(); }
+      if (e.code === 'KeyV') { hold = true; start(); }
+    });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyV') hold = false; });
+    addEventListener('pointerdown', (e) => { if (e.target !== el.burst) { hold = true; start(); } });
+    addEventListener('pointerup', () => { hold = false; });
+    if (arg === 'early' || arg === 'saved') {
+      Object.assign(m, { ready: true, inside: true, fish: 0.52, zone: 0.4, prog: arg === 'early' ? 0.45 : 0.75 });
+      if (arg === 'early') spendBurst(m);
+    }
+    paint();
+  },
   /** A hub realm's loading scene (activities/hubs/hubs.js loadingScene) over the realm's black fade, arg the meter's fill (0 to 1, default 0.6). */
   async hubload(arg) {
     const [{ loadingScene }, { HUBS }] = await Promise.all([import('../src/activities/hubs/hubs.js'), import('../src/interiors/hubdata.js')]);
@@ -148,7 +190,7 @@ const UI = {
           tool.shot = () => shot;
         }
         const { masteryAction } = await import('../src/activities/fishing/mastery.js');
-        const rods = { predator: { xp: 1460, rank: state === 'reset' ? 3 : 2 } };
+        const rods = { predator: { xp: 1460, path: q.get('path') || 'momentum', rank: state === 'reset' ? 3 : 2 } };
         mastery = async (op, view) => masteryAction(rods, state === 'low' ? 1 : 2, Date.now(), { op, ...view });
       }
       const inv = new Inventory({ model: () => null, close() {}, tools: () => gear, mastery });

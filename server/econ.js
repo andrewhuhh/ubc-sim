@@ -211,11 +211,7 @@ export async function econ(request, env, now = Date.now()) {
         results.push({ n: a.n, ...result });
         continue;
       }
-      if (a.t === 'cast' && a.redirect && (!mastery || a.rod !== 'predator' || !s.wallet.owned.includes(a.rod) ||
-          !(book.mastery?.predator?.rank >= (a.redirect === 'shore' ? 1 : 3)))) {
-        results.push({ n: a.n, ok: false, err: 'locked' });
-        continue;
-      }
+      if (mastery && a.t === 'cast') ctx.rig = book.mastery?.predator;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear, tel: (t) => tels.push(t) });
       const fb = fabledEvent(accountId, a, before, r, s.fishbook);
       if (fb) news.push(fb);
