@@ -1,17 +1,19 @@
-// Courier handoffs (activities/courier/courierfolk.js, courierbag.js): courier=<sender|recipient|bag>[&touch=1].
+// Courier handoffs (activities/courier/courierfolk.js, courierbag.js): courier=<sender|recipient|arrive|bag>[&touch=1].
 // The real Courier on a stand-in lawn at the stop's handoff spot, with a stand-in job from Blue Chip Cafe to Totem Park:
 // sender: the job taken, the sender waiting with the bag and the player beside them, the handoff prompt and the name tag;
 // recipient: the order picked up, the player carrying the bag to the recipient, the prompt, tag and the line said on a
-// press; bag: the player and another player (through the 'cbag' message) walking with the bag, from the front and side.
+// press; arrive: the same end of the leg reached the way a player reaches it, the job taken far from the sender and
+// picked up there, then walked to the recipient (no target: the shot shows what is there, and stats say so); bag: the player and another player (through the 'cbag' message) walking with the bag, from the front and side.
 // The page carries the real prompt line (the touch action pill under touch). Materials are warmed first (Courier
 // .materials, the avatars'), and the shot fails if a frame afterwards compiles a program. stats: the prompt, the handoff
-// target's name, the line said and compiled (0).
+// target's name, the line said and compiled (0). &quest=1 adds the quest tracker on Homecoming's Courier step (the real
+// Quests and QuestTracker following this job), with the tracker's text in stats.
 import * as THREE from 'three';
 
 const DT = 1 / 60;
 
 export async function courierShot(arg = 'sender', SIZE, stage, frames) {
-  if (!['sender', 'recipient', 'bag'].includes(arg)) throw new Error('courier=<sender|recipient|bag>');
+  if (!['sender', 'recipient', 'arrive', 'bag'].includes(arg)) throw new Error('courier=<sender|recipient|arrive|bag>');
   const [{ Courier }, { handOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }] = await Promise.all([
     import('../src/activities/courier/courier.js'), import('../src/activities/courier/courierdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
     import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'),
@@ -41,6 +43,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   }
   const handlers = {}, net = { on: (k, fn) => (handlers[k] = fn), send() {} };
   const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
+  if (me.tag) me.tag.visible = false;
   const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Peer', topColor: '#1f8a8a', hair: 'long' });
   for (const av of [me, peer]) {
     av.setVisible(true);
@@ -53,8 +56,15 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     player, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
     scene, camera: cam, avatar: me, net, players: { entries: new Map([['peer', { avatar: peer }]]) }, stowed: () => false, play: () => true,
   });
+  let quests = null;
+  if (new URLSearchParams(location.search).has('quest')) {
+    const [{ Quests }, { QuestTracker }] = await Promise.all([import('../src/activities/quests/quests.js'), import('../src/ui/tracker.js')]);
+    window.fetch = ((real) => (url, o) => (new URL(url, location.href).pathname.startsWith('/api/quests') ? Promise.resolve(new Response('{"quests":[]}', { headers: { 'Content-Type': 'application/json' } })) : real(url, o)))(window.fetch);
+    quests = new Quests({ scene, camera: cam, player, toast: noop, tips: { show: noop }, tracker: new QuestTracker(), job: () => courier.job, inside: () => false, state: () => 'play' }, { riders: [] });
+    quests.set(2);
+  }
   const took = Date.now();
-  courier.job = { id: '1996304.near.0', tier: 'near', from: 'bluechip', to: 'totem', dist: 900, pay: 640, par: 240e3, state: arg === 'sender' ? 'taken' : 'picked', took, picked: arg === 'sender' ? null : took };
+  courier.job = { id: '1996304.near.0', tier: 'near', from: 'bluechip', to: 'totem', dist: 900, pay: 640, par: 240e3, state: arg === 'recipient' || arg === 'bag' ? 'picked' : 'taken', took, picked: arg === 'recipient' || arg === 'bag' ? took : null };
 
   let heading = 0, walking = false;
   if (arg === 'bag') {
@@ -85,19 +95,29 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     for (let i = 0; i < n; i++) {
       for (const av of [me, peer]) av.animate(DT, walking ? 'walk' : 'idle', walking ? 1.4 : 0, { vel: new THREE.Vector3(0, 0, walking ? 1.4 : 0), vy: 0 });
       courier.update(DT);
+      quests?.update(DT);
     }
     scene.updateMatrixWorld(true);
   };
+  let threw = null;
+  if (arg === 'arrive') {
+    const at = player.pos.clone(), s = handOf('bluechip');
+    player.pos.set(s.x + 1.2, 0, s.z);
+    step(4);
+    courier.job = { ...courier.job, state: 'picked', picked: Date.now() };
+    try { step(2); } catch (e) { threw = e.message; }
+    player.pos.copy(at);
+  }
   step(2);
   courier.folk.cast.bodies.people.frustumCulled = false;
-  await warmUp(renderer, scene, cam, { shadows: false, materials: courier.materials });
+  await warmUp(renderer, scene, cam, { shadows: false, materials: [...courier.materials, ...(quests?.materials || [])] });
   renderer.render(scene, cam);
   const warmed = renderer.info.programs.length;
   step(arg === 'bag' ? 38 : 30);
   const t = courier.target('<kbd>E</kbd>');
-  if (arg !== 'bag' && !t) throw new Error('no handoff target beside the ' + arg);
+  if (arg !== 'bag' && arg !== 'arrive' && !t) throw new Error('no handoff target beside the ' + arg);
   let said = null;
-  if (arg === 'recipient') {
+  if (t && (arg === 'recipient' || arg === 'arrive')) {
     courier.folk.say(t.key, 'Is that my order?');
     said = t.key.bubble;
   }
@@ -124,5 +144,6 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     tc.update();
   }
   await frames(3);
-  return { prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
+  const tk = document.getElementById('tracker');
+  return { tracker: quests && !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
 }

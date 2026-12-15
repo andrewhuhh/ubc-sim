@@ -133,6 +133,7 @@ export class Rhythm {
   stop(text) {
     if (!this.run) return;
     this.run = null;
+    this.ctx.tips?.hide('rhythm');
     if (this.ctx.avatar) this.ctx.avatar.groove = null;
     if (text) this.ctx.toast(text, 2200);
   }

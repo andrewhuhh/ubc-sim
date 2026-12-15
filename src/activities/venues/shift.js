@@ -128,6 +128,7 @@ export class Shift {
     const sh = this.shift, V = this.V;
     if (!sh) return;
     this.shift = null;
+    this.ctx.tips?.hide('shift');
     const total = sh.tips + sh.pay;
     if (total > 0) earn(total / 100, V.id);
     const prev = this.best.tips || 0, record = sh.tips > prev;

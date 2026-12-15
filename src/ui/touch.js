@@ -236,6 +236,12 @@ export class TouchControls {
         });
       }
     }
+    $('hud').addEventListener('pointerdown', (e) => {
+      const lane = e.target.closest('#club-hud:not([hidden]) .dz-lane');
+      if (!lane || !this.playing()) return;
+      e.preventDefault();
+      this.key(lane.querySelector('[data-touch]').dataset.touch);
+    });
     this.ctxEl.addEventListener('pointerdown', (e) => {
       const pill = e.target.closest('button');
       e.preventDefault();
@@ -246,7 +252,8 @@ export class TouchControls {
         this.ctxEl.setPointerCapture(e.pointerId);
         this.held = { id: e.pointerId, key: pill.dataset.key };
         this.key(this.held.key, 'keydown');
-      } else this.key(pill.dataset.key);
+      } else if (pill.dataset.key === K.code('ready') && K.live('ready')) ctx.ready();
+      else this.key(pill.dataset.key);
     });
     const release = (e) => {
       if (this.held?.id === e.pointerId) this.releasePill(e.type !== 'pointerup');
@@ -274,7 +281,7 @@ export class TouchControls {
    */
   measure() {
     if (!this.sizes) {
-      this.sizes = { cash: [$('cash')], chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl] };
+      this.sizes = { cash: [$('cash')], chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl], toast: [$('toast')] };
       this.heights = new Map();
       this.watch = new ResizeObserver(() => this.relayout());
       for (const els of Object.values(this.sizes)) for (const el of els) if (el) this.watch.observe(el);
@@ -399,14 +406,18 @@ export class TouchControls {
       }
     };
     if (!prompt.hidden) add(prompt.innerHTML, prompt.classList.contains('hold'));
+    if (this.ctx.fishing?.equipped && this.ctx.fishing.state === 'idle') {
+      const swap = out.find((item) => item.key === K.code('rod'));
+      if (swap) swap.icon = 'swap';
+    }
     const stack = !prompt.hidden && out.length && prompt.querySelector('.ui-prompt-stack');
     if (stack) Object.assign(out[0], { text: stack.querySelector('.tap').textContent, sub: stack.querySelector('.hold').textContent });
-    for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
+    for (const k of document.querySelectorAll('#club-hud:not([hidden]) .vk-row [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
-    if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
+    if ((lobby === 'wait' || lobby === 'ready') && !out.some((i) => i.key === K.code('ready'))) out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
     if ([card, $('tracker')].some((el) => !el.hidden && 'quit' in el.dataset)) out.push({ key: K.code('leave'), text: 'Hold to quit', hold: true, prog: $('rc-quit') });
     const lv = this.ctx.leaving?.();
-    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Hold to leave', hold: true, leave: true, prog: $('leave') });
+    if (lv && !lv.button && !lv.quiet) out.push({ key: K.code('leave'), text: 'Hold to leave', hold: true, leave: true, prog: $('leave'), icon: lv.name === 'fishing' ? 'leave' : null });
     return out;
   }
 
@@ -452,13 +463,20 @@ export class TouchControls {
     this.btns.swap.hidden = pb.list.length < 2;
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
-    const sig = items.map((i) => i.key + i.text + (i.sub ?? '') + !!i.hold).join('|');
+    const sig = items.map((i) => i.key + i.text + (i.sub ?? '') + !!i.hold + (i.icon ?? '')).join('|');
     if (sig !== this.ctxKey) {
       this.ctxKey = sig;
       this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
       [...this.ctxEl.children].forEach((b, n) => {
-        const { text, sub, leave } = items[n];
+        const { text, sub, leave, icon } = items[n];
         if (leave) b.dataset.leave = '';
+        if (icon) {
+          b.className = 't-pill t-btn t-rod';
+          b.setAttribute('aria-label', leave ? 'Hold to leave fishing' : 'Switch rod');
+          if (!leave) b.setAttribute('aria-haspopup', 'dialog');
+          b.innerHTML = ICONS[icon];
+          return;
+        }
         if (!sub) return label(b, text);
         b.innerHTML = '<span class="ui-prompt-stack"><span class="tap"></span><span class="hold"></span></span>';
         label(b.querySelector('.tap'), text);
