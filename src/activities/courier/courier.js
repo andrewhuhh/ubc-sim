@@ -18,7 +18,8 @@ const ERRORS = { busy: 'Finish your current job first', gone: 'That job is gone'
 export class Courier {
   /**
    * ctx: { player, marks, toast, tips, sync: () => void (refetch the wallet), mark: (key) => void (funnel); in the world
-   * also scene, camera, avatar, net, players, stowed: () => boolean (the player's hands are taken), play: () => boolean }
+   * also scene, camera, avatar, net, players, stowed: () => boolean (the player's hands are taken), play: () => boolean,
+   * delivered: () => void (the server confirmed a drop) }
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -177,6 +178,7 @@ export class Courier {
       this.clear(STOPS[j.to]);
       this.ctx.toast(deliveredLine(r.data), 2600);
       this.ctx.sync();
+      this.ctx.delivered?.();
       this.refresh();
     }
     this.emit();
