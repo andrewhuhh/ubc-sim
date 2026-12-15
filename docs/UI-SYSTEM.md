@@ -162,6 +162,7 @@ Safe area: HUD corners sit at `--ui-edge` (16 px, 12 px on phones) plus `--ui-sa
 An armed button says **Click to confirm** on every device. `ui/kit/arm.js` owns `button[data-arm]` page-wide. Use `armAttr` or `armButton` with a readable description, never a local action key or a second click guard. The kit shows the description next to the button and links it with `aria-describedby`. Give each target and variant distinct data attributes: only the same action in the same view should survive a redraw. Held Enter is not a second press.
 
 - Kit: Marketplace Buy and Delist, Shop pieces, outfits and boxes (one or ten), invite link reset, staff kick, short mutes/timeouts and role changes. Night Tide Learn and Reset already display the cost or refund inline, so the kit does not repeat the confirmation in a popover.
+- Inventory's direct Sell buttons arm on keyboard use only. An ordinary click or tap stays single-press; a click on an already armed sale goes through the same guard as a second key. `node tools/inventory-keys-test.mjs` exercises these paths with in-memory action spies.
 - Local state, same `ui/kit/confirm.js` wording: Bank Send (editing cancels), inventory Drop one, photo and poster draft deletion, poster Take down, Nearby Ask to leave and touch cancellation of outgoing friend requests. Mouse cancellation of a friend request is still one click.
 - Separate review steps (including bulk Sell, Sign out and staff reason sheets), single actions, gameplay holds and notification key hints are not armed buttons.
 

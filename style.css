@@ -2073,7 +2073,44 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin-bottom: var(--ui-s3); }
 .inv-acts button, .inv-copy button { padding: calc(var(--ui-s1) + var(--ui-s0)) var(--ui-s3); border: 1px dashed var(--inv-stitch); border-radius: var(--ui-r); background: var(--inv-canvas); color: var(--ui-paper-2); font: 700 var(--ui-t-sm)/var(--ui-t-lg) inherit; cursor: pointer; }
 .inv-acts button.main { background: var(--inv-blue); }
-#inventory:is(.picking, :has(.inv-panel:not([hidden]), [data-bar="cancel"], .inv-acts .armed)) .inv-acts button[data-keycap]::before { content: none; }
+.inv-keys .inv-head { flex-wrap: wrap; align-items: center; gap: var(--ui-s1); }
+.inv-keys .inv-sum { flex-basis: 100%; order: 1; }
+.inv-keys .inv-head > :not(.inv-sum) { flex-shrink: 0; white-space: nowrap; }
+.inv-keys .inv-head h1 { margin-right: var(--ui-s1); }
+.inv-keys .inv-ib, .inv-keys .inv-x { display: inline-flex; align-items: center; padding-inline: var(--ui-s1); }
+.inv-keys .inv-tabs button { padding-inline: var(--ui-s1); }
+.inv-keys .inv-left button:not(.main, .on, .cursor)[data-keycap]::before, .inv-keys .ui-key.sm { background: var(--inv-card); color: var(--inv-blue); border-color: var(--inv-stitch); }
+.inv-keys .inv-left button[data-keycap]::before, .inv-keys .inv-copy button[data-keycap]::before { min-width: var(--ui-s4); height: var(--ui-s4); padding-inline: var(--ui-s0); }
+.inv-keys .inv-tools { gap: var(--ui-s1); }
+.inv-keys .inv-ib.on { background: var(--inv-canvas); color: var(--ui-paper-2); }
+.inv-keys .inv-acts button:not([data-act="mastery"]) { padding-inline: var(--ui-s2); }
+.inv-field { display: flex; position: relative; }
+.inv-field:has(.inv-q) { flex: 1; min-width: 0; }
+.inv-field .inv-q { padding-right: var(--ui-s6); }
+.inv-field .inv-sort { padding-left: var(--ui-s6); }
+.inv-field button { position: absolute; inset: 0 0 0 auto; min-width: var(--ui-hit); padding: 0; border: 0; background: none; }
+.inv-field .inv-sort + button { left: 0; right: auto; }
+.inv-keys .inv-panel { max-height: 42%; overflow: auto; }
+.inv-keys .inv-card { transition-property: background, border-color; }
+.inv-keys .inv-card.cursor { outline: var(--ui-bw-strong) dashed var(--inv-blue); outline-offset: var(--ui-s0); }
+.inv-keys .inv-card[data-keycap]::before { inset: var(--ui-s2) auto auto 50%; translate: -50% 0; z-index: 1; }
+.inv-keys .inv-chip[data-keycap] { border-color: var(--inv-blue); }
+.inv-keys .inv-bar-t { flex-basis: var(--ui-s7); }
+.inv-keys .inv-bar button { padding-inline: var(--ui-s2); gap: var(--ui-s0); }
+.inv-keys .inv-sale { letter-spacing: normal; text-transform: none; }
+.inv-keys .inv-sale:not(.armed):hover { background: var(--inv-blue); }
+.inv-keys .inv-sale.armed { background: var(--ui-red-fill); color: var(--ui-white); }
+.inv-keys:has(.inv-sale.armed) button[data-keycap]:not(.armed)::before, .inv-keys:has(.inv-sale.armed) .inv-arrows { visibility: hidden; }
+.inv-keys .inv-copy { gap: var(--ui-s1); padding-inline: var(--ui-s1); }
+.inv-keys .inv-copy button { padding-inline: var(--ui-s1); white-space: nowrap; }
+.inv-keys .inv-copy:has(.armed) button:not(.armed) { display: none; }
+.inv-keys .inv-copy.cursor { background: var(--ui-sunken); justify-content: flex-end; box-shadow: inset var(--ui-bw-strong) 0 var(--inv-blue); }
+.inv-keys .inv-copy.cursor .inv-cw { display: none; }
+.inv-keys .inv-copy .inv-cw { font-size: var(--ui-t-xs); line-height: var(--ui-lh-1); }
+.inv-copy-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ui-s1); }
+.inv-copy-nav button { padding: 0 var(--ui-s2); border: var(--ui-border); color: var(--inv-blue); background: var(--inv-card); }
+.inv-keys:has(.mt) .inv-left button[data-keycap]::before { content: none; }
+.inv-keys:has(.mt) .inv-arrows { display: none; }
 .inv-acts button.ghost { border-color: #b9a982; background: none; color: var(--inv-soft); }
 .inv-acts button.ghost.armed { border-style: solid; border-color: var(--ui-ink-red); color: var(--ui-ink-red); }
 .inv-acts button:disabled, .inv-copy button:disabled { opacity: 0.45; cursor: default; }
