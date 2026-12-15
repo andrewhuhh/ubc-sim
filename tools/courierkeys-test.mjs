@@ -70,6 +70,19 @@ async function check(touch) {
   }
   assert.equal(await rows.count(), 6);
   assert.equal(await rows.last().isDisabled(), true);
+  for (const key of ['Enter', 'NumpadEnter']) {
+    await page.keyboard.down(key);
+    await rows.first().focus();
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    assert.deepEqual(await actions(), []);
+    await rows.first().evaluate((b) => b.blur());
+  }
+  await page.locator('.cx-tabs [data-tab="active"]').focus();
+  await press('Enter');
+  assert.equal(await tabs.getAttribute('data-tab'), 'active');
+  await press('7');
+  await page.evaluate(() => world.splice(0));
   assert.deepEqual(await rows.evaluateAll((list) => list.map((row) => row.dataset.keycap || null)), ['1', '2', '3', '4', '5', null]);
   for (const key of ['Enter', 'Tab', 'e', 'w', 'm', 'F2', '6']) await press(key);
   assert.deepEqual(await page.evaluate(() => world.splice(0)), ['Enter', 'Tab', 'KeyE', 'KeyW', 'KeyM', 'F2', 'Digit6']);

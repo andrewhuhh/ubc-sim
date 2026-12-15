@@ -1,4 +1,4 @@
-import { bindings as K, refresh as refreshKeys } from '../../core/bindings.js';
+import { bindings as K, norm, refresh as refreshKeys } from '../../core/bindings.js';
 import { ownsEsc } from '../../core/escape.js';
 import { dateLabel, gameAt, tideState, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
@@ -528,7 +528,14 @@ export class Phone {
     if (live) refreshShortcuts(app.shortcutRoot());
   }
 
+  preventButtonRepeat(e) {
+    if (!e.repeat || norm(e.code) !== 'Enter' || !this.root.contains(e.target.closest?.('button'))) return false;
+    e.preventDefault();
+    return true;
+  }
+
   onKey(e, escOwner) {
+    if (this.preventButtonRepeat(e)) return true;
     if (this.screen === 'home' && !this.trayOn && ['ArrowLeft', 'ArrowRight'].includes(e.code) && this.pager.children.length > 1) {
       this.turn(this.page + (e.code === 'ArrowRight' ? 1 : -1));
       return true;
@@ -774,6 +781,7 @@ export class Phone {
 
   /** Enter goes forward and Esc goes back through the onboarding, once the phone is up. */
   onboardKey(e) {
+    if (this.preventButtonRepeat(e)) return;
     if (this.screen !== 'onboard' || !this.root.classList.contains('risen') || e.key !== 'Enter' || e.repeat) return;
     if (e.target.closest?.('button, select, [role="combobox"], .ph-look-slot')) return;
     e.preventDefault();

@@ -874,6 +874,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => {
   if (isTyping(e) || !held.active || state !== 'play') return;
   if (phone.app === 'tips' && held.active === 'phone' && (e.code === 'Tab' || (e.target.closest?.('#phone button, #phone summary') && ['Space', 'Enter'].includes(e.code)))) {
+    phone.preventButtonRepeat(e);
     e.stopImmediatePropagation();
     return;
   }
