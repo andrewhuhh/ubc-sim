@@ -134,7 +134,7 @@ body.knocked #leave, body.held-open:not(.intro) #leave, body.focus-view #leave {
 #toast { top: calc(var(--ui-safe-t) + var(--ui-s7) + var(--ui-s4)); left: 50%; transform: translateX(-50%); max-width: 80vw; z-index: 1; }
 .track-chip { margin-inline-start: var(--ui-s2); vertical-align: middle; pointer-events: auto; cursor: pointer; }
 .note-acts { display: inline-flex; flex: none; gap: var(--ui-gap-sm); margin-inline-start: var(--ui-s2); vertical-align: middle; pointer-events: auto; }
-.note-acts:not([data-armed]) kbd { display: none; }
+#toast .note-open { display: inline; padding: 0; border: none; background: none; box-shadow: none; font: inherit; color: inherit; }
 .note-act { gap: var(--ui-gap-xs); cursor: pointer; }
 html.touch .note-act { min-height: var(--ui-hit-touch); }
 .note-acts.ask { display: flex; flex-wrap: wrap; justify-content: center; margin: var(--ui-s2) 0 0; }
