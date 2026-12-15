@@ -22,10 +22,13 @@ export class Aboard {
   }
 
   /** Carries the player with the deck they stood on last frame to its pose this frame (after charters.update), unless something moved them since (a teleport). */
-  carry() {
+  carry(body, view) {
     const P = this.player, on = this.on;
     if (!on || P.driving || P.swimming || P.riding || P.pos.distanceToSquared(this.left) > 1e-6) return;
     const [x, y, z] = this.charters.world(on.i, on.lx, on.ly, on.lz, this._w), d = wrap(this.charters.poses[on.i].a - this.a);
+    const dx = x - P.pos.x, dy = y - P.pos.y, dz = z - P.pos.z;
+    body?.carry(dx, dy, dz, d);
+    view?.carry(dx, dy, dz, d, false);
     P.pos.set(x, y, z);
     if (!d) return;
     const c = Math.cos(d), s = Math.sin(d), vx = P.vel.x, vz = P.vel.z;
