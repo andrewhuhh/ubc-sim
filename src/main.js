@@ -2145,7 +2145,7 @@ function frame(now) {
   helm.frame(serverClock.now());
   charters.update(serverClock.now(), P.pos, realm.inside);
   restore.frame(state === 'play', dt);
-  aboard.carry();
+  aboard.carry(shown[0], view);
   aboard.sync(mp.net);
   prof.lap('charters');
   const n = clock.advance(elapsed), posed = avatar.queued;

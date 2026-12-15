@@ -1,4 +1,4 @@
-import { economy, confirmed, act, sync, onEconomy, onConfirmed } from '../net/ledger.js';
+import { economy, confirmed, act, actWithReceipt, sync, onEconomy, onConfirmed } from '../net/ledger.js';
 
 const listeners = new Set();
 const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1, lease: -1, homebuy: -1, homesell: 1, homepaint: -1, decorbuy: -1, decorbuyplace: -1, mktbuy: -1 };
@@ -9,7 +9,7 @@ onEconomy((s, a, r) => {
   const cents = s.wallet.cents, gain = a ? sign * (r.c || 0) : 0;
   if (!a && cents === shown) return;
   shown = cents;
-  if (a && !gain) return;
+  if (a && (!gain || r.pending)) return;
   const source = !a ? 'sync' : a.t === 'sell' ? 'shop' : a.src || '';
   for (const fn of listeners) fn(cents, gain, source);
 });
@@ -23,6 +23,14 @@ export function earn(dollars, source = '') {
   const c = Math.round(Number(dollars) * 100);
   if (c > 0) act({ t: 'earn', src: source, c });
   return balance();
+}
+
+export async function shiftPay(cents, source) {
+  const result = await actWithReceipt({ t: 'earn', src: source, c: cents });
+  if (result?.ok && result.c > 0) {
+    for (const fn of listeners) fn(balance(), result.c, source);
+  }
+  return result;
 }
 
 /** Spends cents at `source`. Returns false when the balance is short. */

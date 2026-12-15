@@ -31,12 +31,14 @@ export const SWING = { rode: 9, amp: 0.12, period: 74, heave: 0.07, bob: 5.3, pi
 /**
  * The anchorages: the hull's mean centre (x, z) and heading `a` in degrees, bow out to sea so the swim platform faces
  * the beach. Each lies 255 m+ from the coast over its whole deck and swing (tools/charter-check.mjs), past the
- * Deep-Sea Rod's line (roddata.js deep.off).
+ * Deep-Sea Rod's line (roddata.js deep.off). Append only: the index is the stored and networked hull ID.
  */
 export const ANCHORAGES = [
   { id: 'spanish', name: 'Spanish Banks charter', x: 1524.6, z: -2210.8, a: -172 },
   { id: 'fraser', name: 'Fraser charter', x: 281.6, z: 1906, a: -37 },
   { id: 'wreck', name: 'Wreck Beach charter', x: -1579.6, z: -120.3, a: -102 },
+  { id: 'acadia', name: 'Acadia Beach charter', x: -694, z: -2010, a: -130 },
+  { id: 'southwest', name: 'Southwest beaches charter', x: -923, z: 900, a: -80 },
 ];
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
@@ -94,7 +96,7 @@ export function charterPose(i, t, out = {}) {
  * within `pad` m of the deck, an update standing within `reach` m of it. Anchored away from home with nobody within
  * `pad` m of its deck for `home` ms, a charter is back at its anchorage.
  */
-export const HELM = { top: 10, turn: 0.6, slack: 1.2, coast: 6, stale: 3000, home: 600000, pad: 3, reach: 8 };
+export const HELM = { top: 14, turn: 0.6, slack: 1.2, coast: 6, stale: 3000, home: 600000, pad: 3, reach: 8 };
 export const ANCHORED = 0, HELMED = 1, COASTING = 2;
 
 /** Charter i's record at home. */

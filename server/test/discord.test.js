@@ -160,7 +160,7 @@ describe('audit log', () => {
     await logAnomaly(hooks, p.id, { kind: 'econ', detail: [{ t: 'slots', big: 9e6 }] }, now + 3000 + ALERTS.flagGapMs);
     expect(sent).toHaveLength(2);
     await logAnomaly(hooks, p.id, { kind: 'rt_speed', detail: { h: 44, n: 1 } }, now + ALERTS.flagMs + 1);
-    expect(sent.of('logs').slice(2).map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · ×2 in 10 min', '**Flag · moving too fast** Fast Feet (' + p.code + ') · 44 m in one update']);
+    expect(sent.of('logs').slice(2).map(logLine)).toEqual(['**Flag · moving too fast** Fast Feet (' + p.code + ') · 2 total in 10 min (including the first)', '**Flag · moving too fast** Fast Feet (' + p.code + ') · 44 m in one update']);
     expect(JSON.stringify(sent)).not.toContain('203.0.113.9');
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'rt_speed'").bind(p.id).first('n')).toBe(3);
   });
