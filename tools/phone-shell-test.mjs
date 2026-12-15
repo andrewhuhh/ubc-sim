@@ -45,6 +45,10 @@ async function run(width, height, touch) {
     assert.equal(await app(), 'courier');
     await page.tap('.ph-homebar');
     assert.equal(await app(), null);
+    await page.evaluate(() => { phone.rise(); phone.lockscreen(); phone.setStatus('', true); });
+    assert.equal(await page.locator('.ph-lock kbd:visible').count(), 0);
+    await press('Enter');
+    assert.deepEqual(await log(), []);
     await page.evaluate(() => { phone.onboard(true); phone.rise(); phone.setStatus('', true); });
     assert.equal(await liveCaps(), 0);
     await press('Enter');

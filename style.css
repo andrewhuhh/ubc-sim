@@ -592,6 +592,7 @@ body[data-phone-keys="armed"] button[data-phone-key]:not(.armed)::before { displ
 .ph-note-card b { font-size: var(--ui-t-sm); opacity: 0.75; }
 .ph-note-card span { font-size: var(--ui-t-ml); font-weight: 600; }
 .ph-keys { margin: calc(var(--ui-s3) + var(--ui-s0)) 0 0; font-size: var(--ui-t-sm); line-height: 2; opacity: 0.85; }
+body.touch .ph-keys { display: none; }
 
 .ph-device[data-screen="onboard"] .ph-screen { background: var(--shot-img, none) center / cover no-repeat, var(--shot-lqip-phone, none) center / cover no-repeat, var(--ui-deep); }
 .ph-onboard[data-step="1"] { background: var(--ph-bg); }
