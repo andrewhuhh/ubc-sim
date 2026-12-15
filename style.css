@@ -1694,6 +1694,8 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .cl-state { font-size: var(--ui-t-ml); color: var(--ph-ink-2); font-variant-numeric: tabular-nums; }
 .cl-btns { display: flex; gap: 28px; margin-top: 56px; }
 .cl-btn { width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--ph-card); box-shadow: 0 3px 10px rgba(0, 20, 50, 0.16); color: var(--ph-ink); font-size: var(--ui-t-sm); font-weight: 700; }
+.cl-btn[data-keycap] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ui-s1); }
+.cl-btns .cl-btn[data-keycap]::before { margin: 0; }
 .cl-btn.go { background: var(--ui-green-ink); color: var(--ui-on-green); }
 .cl-btn.end { background: var(--ui-red-fill); color: var(--ui-white); }
 .cl-btn.on { background: var(--ph-ink); color: var(--ph-bg); }
