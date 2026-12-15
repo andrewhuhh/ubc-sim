@@ -273,4 +273,4 @@ export const ACTIVITIES = [
   },
 ];
 
-export const SECTIONS = [['todo', 'Things to do', '#f2c94c'], ['feats', 'Feats', '#f29c9c'], ['specimens', 'Specimens', '#9fd3a8'], ['photos', 'Photos', '#9fc3ec']];
+export const SECTIONS = [['todo', 'Things to do', '#f2c94c'], ['feats', 'Feats', '#f29c9c'], ['specimens', 'Specimens', '#9fd3a8'], ['photos', 'Photos', '#9fc3ec'], ['quests', 'Quests', 'var(--ui-paper-2)']];
