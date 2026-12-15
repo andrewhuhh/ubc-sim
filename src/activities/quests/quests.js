@@ -6,6 +6,7 @@ import { store } from '../../core/store.js';
 import { fetchQuests, questAct } from '../../net/quests.js';
 import { QUEST, giverAt, placeOf } from './questdata.js';
 import { SPOTS } from './spots.js';
+import { STOPS } from '../courier/courierdata.js';
 
 // The Thunderbird Homecoming quest in the world (questdata.js, server/quests.js). Two hosts are built at boot and
 // stay hidden until the server says the quest is open to this account: one outside (nest-door), one in the Nest's realm
@@ -13,8 +14,10 @@ import { SPOTS } from './spots.js';
 // entry for its name tag, speech and talk pick. The giver shows at the spot its current step names. Talking says the
 // step's line and asks the server
 // to settle it; while a fact or place step is current the server is asked again now and then. The server alone
-// decides. A step passed in conversation is said in the host's bubble; one passed away from the host is one toast, with a
-// Track chip where the next step has a place.
+// decides. A step passed in conversation is said in the host's bubble; one passed away from the host shows in the quest
+// tracker, and is a toast too only when the next step has a place (its Track chip). Once the player has met the giver,
+// the current step stays in the quest tracker (ui/tracker.js, its `quest` view) until the quest is done; on the Courier
+// step it follows the open job.
 
 const Q = QUEST.homecoming;
 /** Seconds between checks while a fact step is current, and while near a place step's point. */
@@ -27,7 +30,10 @@ const OFFERED = 'quests';
 const STILL = { vel: new THREE.Vector3(), vy: 0 };
 
 export class Quests {
-  /** ctx: { scene, camera, player, toast(text, ms, intent, track), tips, inside: () => boolean, state: () => string }, interiors: the Interiors system. */
+  /**
+   * ctx: { scene, camera, player, toast(text, ms, intent, track), tips, inside: () => boolean, state: () => string,
+   * tracker: the quest tracker, job: () => the open Courier job or null }, interiors: the Interiors system.
+   */
   constructor(ctx, interiors) {
     this.ctx = ctx;
     this.out = new Cast(ctx, 1);
@@ -99,7 +105,7 @@ export class Quests {
     const next = r.step < Q.steps.length ? Q.steps[r.step].say : Q.done;
     if (by) by[0].say(by[1], next);
     if (r.done) this.ctx.toast('Homecoming complete · Scarf added to your Closet', 5000, 'good');
-    else if (r.passed != null && !by) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
+    else if (r.passed != null && !by && this.trackOf(r.step)) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
   }
 
   /** The [cast, npc] showing now, if any. */
@@ -118,7 +124,33 @@ export class Quests {
     return { key: n, x: b.x, z: b.z, prompt: hint + ' Talk to ' + n.name, act: () => (cast.talk(n), this.ask('talk', [cast, n]), true), hl: { person: n } };
   }
 
+  /** The quest tracker's view of the current step: from the first step after meeting the giver until the quest is done. */
+  view() {
+    const s = this.step >= 1 && Q.steps[this.step];
+    if (!s) return null;
+    const v = { name: Q.name, step: s.name };
+    if (s.id === 'deliver') {
+      const j = this.ctx.job?.();
+      if (!j) v.detail = 'Take a job in Courier on your phone';
+      else if (j.state === 'taken') Object.assign(v, { detail: 'Collect the order', at: STOPS[j.from]?.name });
+      else Object.assign(v, { detail: 'Hand over the order', at: STOPS[j.to]?.name });
+    } else if (s.kind === 'crew') v.detail = 'Then talk to the Thunderbird';
+    return v;
+  }
+
+  /** Shows the current step in the quest tracker when it changes, and clears it once the quest is done. */
+  track() {
+    const t = this.ctx.tracker;
+    if (!t) return;
+    const v = this.view(), key = v && JSON.stringify(v);
+    if (key === this.tracked) return;
+    this.tracked = key;
+    if (v) t.show('quest', v);
+    else t.clear('quest');
+  }
+
   update(dt) {
+    this.track();
     const inside = !!this.ctx.inside(), play = this.ctx.state() === 'play';
     for (const [, n, host] of Object.values(this.npcs)) {
       host.root.visible = n.shown && (n === this.npcs['nest-in'][1]) === inside;
