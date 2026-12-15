@@ -2710,10 +2710,12 @@ const UI = {
     }
     const { Held } = await import('../src/player/held.js');
     const { bindings } = await import('../src/core/bindings.js');
-    bindings.context(() => ({}));
+    bindings.context(() => { throw new Error('Binding context read before notebook startup finished'); });
     const held = new Held({ player: {}, blocked: () => false, release() {}, lock() {} });
     const close = () => held.close();
     const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close, name: () => 'Sam', look: () => null, photo: () => null });
+    bindings.context(() => ({}));
+    nb.update(0, true);
     held.register({ id: 'notebook', root: nb.root, onKey: (e) => nb.onKey(e), onOpen: () => { nb.show(true, held.esc); nb.root.classList.add('held-in'); }, onClose: () => nb.show(false) });
     nb.onCue = () => held.toggle('notebook');
     document.body.append(nb.root);

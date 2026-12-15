@@ -143,8 +143,9 @@ export class Notebook {
   }
 
   update(dt, playing) {
+    this.playing = playing;
     if (this.open) this.keys.sync();
-    else if (!TOUCH && this.cueCode !== this.openCode(playing)) this.cueSync(playing);
+    else if (!TOUCH && this.cueCode !== this.openCode()) this.cueSync();
     if (this.open && this.develop.length) this.developPhotos();
     if (!playing) return;
     const { P, bike } = this, D = P.driving, pos = P.pos;
@@ -230,19 +231,19 @@ export class Notebook {
     K.on(rebind);
   }
 
-  openCode(playing, code) {
-    if (!playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
+  openCode(code) {
+    if (!this.playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
       || (document.activeElement !== document.body && document.activeElement !== this.cue)) return;
     return this.cueCodes.find((c) => (!code || c.code === code) && !c.conflicts.some(K.live))?.code;
   }
 
   openKey(e) {
-    return !!this.openCode(true, norm(e.code)) && canUseBookKey(e, this.cue, this.cueOwner());
+    return !!this.openCode(norm(e.code)) && canUseBookKey(e, this.cue, this.cueOwner());
   }
 
-  cueSync(playing = true) {
+  cueSync() {
     this.cue.classList.toggle('on', this.data.unread.length > 0);
-    const code = this.cueCode = !TOUCH && this.openCode(playing), cap = this.cue.querySelector('kbd');
+    const code = this.cueCode = !TOUCH && this.openCode(), cap = this.cue.querySelector('kbd');
     cap.hidden = !code;
     cap.innerHTML = code ? keyHtml(code) : '';
     this.cue.title = 'Notebook' + (code ? ' (' + keyName(code) + ')' : '') + (this.data.unread.length ? ' · something new' : '');
