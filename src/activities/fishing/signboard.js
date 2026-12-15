@@ -1,5 +1,6 @@
 import { LOOT, BY_ID, TIERS, TIER_COLORS, conditions, fmtKg } from './fishloot.js';
 import { SKETCH, fishSketch } from '../../ui/notebook/sketches.js';
+import { BookKeys } from '../../ui/notebook/bookkeys.js';
 import { fishRecords } from '../../net/fishrecords.js';
 import { serverNow } from '../../net/account.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -56,6 +57,7 @@ export class SignBoard {
     this.book = root.querySelector('.nb-book');
     this.left = root.querySelector('.nb-page.l');
     this.right = root.querySelector('.nb-page.r');
+    this.keys = new BookKeys(this, 'interact');
     root.querySelector('.prev').addEventListener('click', () => this.flip(-1));
     root.querySelector('.next').addEventListener('click', () => this.flip(1));
     closeOnOutside(root, () => this.close());
@@ -64,14 +66,13 @@ export class SignBoard {
     root.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
     root.addEventListener('touchend', (e) => { if (sx != null) { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) this.flip(dx < 0 ? 1 : -1); } sx = null; });
     addEventListener('keydown', (e) => {
-      if (!this.open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
-      const dir = e.code === 'ArrowRight' || K.is(e, 'right') ? 1 : e.code === 'ArrowLeft' || K.is(e, 'left') ? -1 : 0;
-      if (!dir && !K.is(e, 'interact')) return;
+      if (!this.open) return;
+      if (!this.keys.onKey(e)) {
+        if (!this.keys.active || K.is(e, 'chat') || K.is(e, 'command')) return;
+        if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight' && !K.is(e, 'left') && !K.is(e, 'right') && !K.is(e, 'interact')) return;
+      }
       e.stopImmediatePropagation();
       e.preventDefault();
-      if (e.repeat) return;
-      if (dir) this.flip(dir);
-      else this.close();
     }, true);
   }
 
@@ -104,6 +105,7 @@ export class SignBoard {
 
   update() {
     if (!this.open) return;
+    this.keys.sync();
     const P = this.ctx.player.pos;
     if (Math.hypot(P.x - this.sign.x, P.z - this.sign.z) > LEAVE) this.close(true);
   }
@@ -173,7 +175,7 @@ export class SignBoard {
     this.right.dataset.no = this.page + 2;
     this.root.querySelector('.prev').disabled = this.page === 0;
     this.root.querySelector('.next').disabled = this.page + step >= pages.length;
-    this.root.querySelector('.nb-hint').innerHTML = '<span><kbd>' + K.text('left') + '</kbd><kbd>' + K.text('right') + '</kbd> flip</span><span><kbd>' + K.text('interact') + '</kbd> close</span>';
+    this.keys.refresh();
   }
 
   flip(dir) {
@@ -185,6 +187,7 @@ export class SignBoard {
     const turn = one ? leaf(dir, dir > 0 ? this.left.innerHTML : pages[to]) : leaf(dir, (dir > 0 ? this.right : this.left).innerHTML, pages[to + (dir > 0 ? 0 : 1)] || '');
     this.book.append(turn);
     this.turning = true;
+    this.keys.refresh();
     this.page = to;
     if (!one) (dir > 0 ? this.right : this.left).innerHTML = pages[to + (dir > 0 ? 1 : 0)] || '';
     else if (dir > 0) this.left.innerHTML = pages[to];
