@@ -1970,6 +1970,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin-bottom: var(--ui-s3); }
 .inv-acts button, .inv-copy button { padding: calc(var(--ui-s1) + var(--ui-s0)) var(--ui-s3); border: 1px dashed var(--inv-stitch); border-radius: var(--ui-r); background: var(--inv-canvas); color: var(--ui-paper-2); font: 700 var(--ui-t-sm)/var(--ui-t-lg) inherit; cursor: pointer; }
 .inv-acts button.main { background: var(--inv-blue); }
+#inventory:is(.picking, :has(.inv-panel:not([hidden]), [data-bar="cancel"], .inv-acts .armed)) .inv-acts button[data-keycap]::before { content: none; }
 .inv-acts button.ghost { border-color: #b9a982; background: none; color: var(--inv-soft); }
 .inv-acts button.ghost.armed { border-style: solid; border-color: var(--ui-ink-red); color: var(--ui-ink-red); }
 .inv-acts button:disabled, .inv-copy button:disabled { opacity: 0.45; cursor: default; }

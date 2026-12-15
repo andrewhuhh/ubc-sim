@@ -27,6 +27,7 @@ export function armButton(el, ask) {
 
 /** The armed button, or null. */
 export const armedButton = () => (armed?.el.isConnected ? armed.el : null);
+export { onEsc as armEsc };
 
 function show(el) {
   armed.el = el;

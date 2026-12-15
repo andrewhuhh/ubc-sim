@@ -19,6 +19,7 @@ import { SETS } from '../../player/statdata.js';
 import { gearOf, statText } from '../../economy/gear.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { pressShortcut, setShortcut } from '../kit/shortcut.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
@@ -40,6 +41,7 @@ const TABS = [
   ['locker', 'Closet', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
+const NAV_KEYS = ['book', 'left', 'right', 'forward', 'back', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', ...TABS.flatMap((_, i) => ['Digit' + (i + 1), 'Numpad' + (i + 1)])];
 const SORTS = [['value', 'Value'], ['rarity', 'Rarity'], ['new', 'Newest'], ['name', 'Name'], ['count', 'Count']];
 const RANK = Object.fromEntries(RARITIES.map((r, i) => [r, i + 1]));
 const RARITY_NAME = Object.fromEntries(RARITIES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)]));
@@ -610,6 +612,8 @@ export class Inventory {
       + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
     const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : g.kind === 'key' ? this.keyBody(g) : g.kind === 'award' ? this.awardBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
+    const primary = this.detail.querySelector('.inv-acts button.main:enabled:is([data-act="hold"], [data-act="open"], [data-act="use"])');
+    if (primary) setShortcut(primary, 'interact', this.detail.querySelector('[data-act="mastery"]') ? [...NAV_KEYS, 'KeyM'] : NAV_KEYS);
     this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
@@ -793,6 +797,8 @@ export class Inventory {
       if (!this.tabs.children[n - 1].disabled) this.setTab(TABS[n - 1][0]);
       return true;
     }
+    const active = this.sel && !this.panel && !this.picking && !this.confirm && !this.armed;
+    if (this.open && (active || e.repeat) && pressShortcut(e, this.detail, this.ctx.escOwner, this.root.querySelector('.inv-card.on'))) return true;
     const cols = this.grid.cols;
     const step = e.code === 'ArrowRight' || K.is(e, 'right') ? 1 : e.code === 'ArrowLeft' || K.is(e, 'left') ? -1
       : e.code === 'ArrowDown' || K.is(e, 'back') ? cols : e.code === 'ArrowUp' || K.is(e, 'forward') ? -cols : 0;
