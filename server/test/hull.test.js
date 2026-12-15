@@ -99,12 +99,22 @@ describe('hull records', () => {
     await until(() => b.text.some((m) => m[0] === '+' && m[1] === a.tid));
     expect([...a.text, ...b.text].filter((m) => m[0] === 0 && (m[1][1] === 'hull' || m[1][1] === 'hulls'))).toEqual([]);
     const w = await inRegion(room, (r) => ({ recs: r.hulls.recs.slice(), stored: r.ctx.storage.get('hulls'), where: r.where(a.account) }));
-    expect(w.recs).toEqual([null, null, null]);
+    expect(w.recs).toEqual(ANCHORAGES.map(() => null));
     expect(await w.stored).toBeUndefined();
     expect(w.where.deck).toBe(1);
     expect(charterAt(w.where.x, w.where.z, w.where.at / 1000, 2)).toBe(1);
     for (let i = 0; i < ANCHORAGES.length; i++) expect(hullPose(homeHull(i), 1765000000000)).toEqual(charterPose(i, 1765000000));
     for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('keeps stored hull IDs when waking a three-charter room', async () => {
+    expect(ANCHORAGES.map((a) => a.id)).toEqual(['spanish', 'fraser', 'wreck', 'acadia', 'southwest']);
+    const stored = [0, 1, 2].map((i) => [i, ANCHORED, ANCHORAGES[i].x - 20, ANCHORAGES[i].z, 0, 0, 0, 0, Date.now(), 0]);
+    const recs = await inRegion(newRoom(), (r) => {
+      r.hulls.load(stored);
+      return r.hulls.recs;
+    });
+    expect(recs).toEqual([...stored, null, null]);
   });
 
   it('tells a late joiner where a helmed hull is, who holds it, and where it anchors', async () => {
@@ -115,10 +125,10 @@ describe('hull records', () => {
     expect(got[9]).toBe(helm.tid);
     expect(Math.hypot(got[2] - home.x, got[3] - home.z)).toBeLessThan(0.5);
     await until(() => near.hulls().some((h) => h[9] === helm.tid));
-    const run = await steer(room, helm, { t0, n: 40, step: 1, v: HELM.top });
+    const run = await steer(room, helm, { t0, n: 40, step: HELM.top / 10, v: HELM.top });
     expect(run.took.every(Boolean)).toBe(true);
     expect(run.stood.every(Boolean)).toBe(true);
-    expect(Math.hypot(run.rec[2] - got[2], run.rec[3] - got[3])).toBeCloseTo(40, 3);
+    expect(Math.hypot(run.rec[2] - got[2], run.rec[3] - got[3])).toBeCloseTo(4 * HELM.top, 3);
     const seen = await until(() => near.hulls().find((h) => h[8] === run.t));
     expect(seen).toEqual(run.rec);
     expect(helm.hulls().filter((h) => h[8] > got[8])).toEqual([]);
@@ -138,13 +148,14 @@ describe('hull records', () => {
     expect(rest.slice(5)).toEqual([0, 0, 0, run.t + HELM.coast * 1000, 0]);
     expect(seaAt(rest[2], rest[3])).toBe(true);
     await until(() => late.hulls().some((h) => h[1] === ANCHORED));
-    expect(await inRegion(room, (r) => r.ctx.storage.get('hulls'))).toEqual([rest, null, null]);
+    const expected = ANCHORAGES.map((_, i) => i === 0 ? rest : null);
+    expect(await inRegion(room, (r) => r.ctx.storage.get('hulls'))).toEqual(expected);
     const woken = await inRegion(room, async (r) => {
       const h = new r.hulls.constructor(r, MOVE);
       h.load(await r.ctx.storage.get('hulls'));
       return h.recs;
     });
-    expect(woken).toEqual([rest, null, null]);
+    expect(woken).toEqual(expected);
     const later = await player(room, rest[2], rest[3], 'Later');
     expect((await until(() => later.text.find((m) => m[0] === 0 && m[1][1] === 'hulls')))[1][2]).toEqual([rest]);
     expect((await inRegion(room, (r) => r.where(later.account))).deck).toBe(0);
@@ -227,7 +238,7 @@ describe('hull records', () => {
     const helm = await player(room, home.x, home.z, 'Cheat');
     await setClock(room, t0);
     const got = await claim(helm), top = HELM.top * HELM.slack * 0.999;
-    const legit = await steer(room, helm, { t0, n: 60, step: 1, v: HELM.top });
+    const legit = await steer(room, helm, { t0, n: 60, step: HELM.top / 10, v: HELM.top });
     expect(legit.took.every(Boolean)).toBe(true);
     const edge = await steer(room, helm, { t0: legit.t, n: 30, step: top * 0.1, v: top });
     expect(edge.took.every(Boolean)).toBe(true);
@@ -235,7 +246,7 @@ describe('hull records', () => {
     const said = await steer(room, helm, { t0: edge.t, n: 5, step: 1, v: 30 });
     expect(said.took).toEqual([false, false, false, false, false]);
     expect(said.rec).toEqual(edge.rec);
-    const fast = await steer(room, helm, { t0: said.t, n: 40, step: 2, v: HELM.top });
+    const fast = await steer(room, helm, { t0: said.t, n: 40, step: 2 * HELM.top / 10, v: HELM.top });
     expect(fast.took.includes(false)).toBe(true);
     expect(Math.hypot(fast.rec[2] - edge.rec[2], fast.rec[3] - edge.rec[3])).toBeLessThanOrEqual(HELM.top * HELM.slack * ((fast.t - edge.t) / 1000 + MOVE.span + MOVE.grace));
     expect(await until(async () => (await anomalies(helm)).length && anomalies(helm))).toEqual(['rt_hull_speed']);
@@ -255,7 +266,9 @@ describe('hull records', () => {
     const adrift = await inRegion(room, (r) => {
       const c = conn(r, helm), a = at[4], t = t1 + 100;
       r.clock = () => t;
-      r.hulls.message(c, 'hull', [0, at[2] + Math.sin(a) * 15, at[3] + Math.cos(a) * 15, a, 0, 0, 0], t);
+      const x = at[2] - Math.sin(a) * 16, z = at[3] - Math.cos(a) * 16;
+      expect(seaAt(x, z)).toBe(true);
+      r.hulls.message(c, 'hull', [0, x, z, a, 0, 0, 0], t);
       return [...r.hulls.rec(0)];
     });
     expect(adrift).toEqual(at);
@@ -263,9 +276,9 @@ describe('hull records', () => {
   });
 
   it('keeps deck walkers on a hull at full helm speed inside the movement checks, and a sprinter off the deck out of them', async () => {
-    const room = newRoom(), t0 = Date.now(), home = berth(0, t0);
-    const helm = await player(room, home.x, home.z, 'Skipper'), walker = await player(room, home.x, home.z - 4, 'Deckie');
-    await claim(helm);
+    const room = newRoom(), t0 = Date.now(), i = 4, home = berth(i, t0);
+    const helm = await player(room, home.x, home.z, 'Skipper'), walker = await player(room, home.x - home.fx * 4, home.z - home.fz * 4, 'Deckie');
+    await claim(helm, i);
     const top = HELM.top * HELM.slack * 0.999;
     const run = await inRegion(room, (r) => {
       const h = conn(r, helm), w = conn(r, walker), out = { hull: 0, walk: 0, n: 150 };
@@ -273,10 +286,10 @@ describe('hull records', () => {
       for (let k = 0; k < out.n; k++) {
         t += 100;
         r.clock = () => t;
-        const rec = r.hulls.rec(0), a = rec[4], fx = Math.sin(a), fz = Math.cos(a), x = rec[2] + fx * top * 0.1, z = rec[3] + fz * top * 0.1;
+        const rec = r.hulls.rec(i), a = rec[4], fx = Math.sin(a), fz = Math.cos(a), x = rec[2] + fx * top * 0.1, z = rec[3] + fz * top * 0.1;
         r.state(h, stateMsg(x, z));
-        r.hulls.message(h, 'hull', [0, x, z, a, fx * top, fz * top, 0], t);
-        if (r.hulls.rec(0)[8] === t) out.hull++;
+        r.hulls.message(h, 'hull', [i, x, z, a, fx * top, fz * top, 0], t);
+        if (r.hulls.rec(i)[8] === t) out.hull++;
         lz += dir * GAIT.normal.sprint * 0.1;
         if (Math.abs(lz) > 5) dir = -dir;
         const wx = x + fx * lz, wz = z + fz * lz;
@@ -287,7 +300,7 @@ describe('hull records', () => {
       out.t = t;
       return out;
     });
-    expect(run).toMatchObject({ hull: 150, walk: 150, deck: 0 });
+    expect(run).toMatchObject({ hull: 150, walk: 150, deck: i });
     expect(await anomalies(walker)).toEqual([]);
     expect(await anomalies(helm)).toEqual([]);
     const cheat = await inRegion(room, (r) => {
