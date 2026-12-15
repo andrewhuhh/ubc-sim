@@ -7,6 +7,7 @@ function entry(q, index, job) {
   const v = { id: q.id, name: q.name, step: s.name, index, total: q.steps.length };
   if (q === QUEST.homecoming && s.id === 'deliver') {
     if (!job) v.detail = 'Take a job in Courier on your phone';
+    else if (job.state === 'checking') v.detail = 'Delivered · checking';
     else if (job.state === 'taken') Object.assign(v, { detail: 'Collect the order', at: STOPS[job.from]?.name });
     else Object.assign(v, { detail: 'Hand over the order', at: STOPS[job.to]?.name });
   } else if (s.kind === 'crew') v.detail = 'Then talk to the ' + q.giver.name;
