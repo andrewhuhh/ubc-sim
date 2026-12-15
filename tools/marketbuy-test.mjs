@@ -1,7 +1,7 @@
 // Marketplace buying (ui/phone/market.js on the kit's ui/kit/arm.js): through the isolated capture page
 // (tools/capture.html?ui=market&arg=mixed|mine, a stand-in market whose answers the test sets) by click and by tap, in
 // Chromium and WebKit, at 1440 and 390 wide. Store furniture, a car and another player's listing each take exactly two
-// presses: the first arms the button and reads "Confirm · <price>" (never an internal key), a redraw between the two
+// presses: the first arms the button and shows the price beside it (never an internal key), a redraw between the two
 // (a market poll) keeps it armed, and the second buys once. A double press on the armed button buys once; while a slow
 // answer is pending the button reads Buying…, is disabled and ignores presses; a refused answer shows its reason in
 // plain words and the button goes back to its price. Delist arms the same way. Esc disarms, and with the keyboard
@@ -44,6 +44,10 @@ async function run(type, launcher, touch) {
   };
   const press = (q) => (touch ? page.locator(q).first().tap() : page.locator(q).first().click());
   const label = (q) => page.locator(q).first().evaluate((b) => b.textContent);
+  const armed = (q, price) => page.locator(q).first().evaluate((b, price) => {
+    const context = document.getElementById(b.getAttribute('aria-describedby'));
+    return b.innerText === 'Click to confirm' && b.scrollWidth <= b.clientWidth && context?.offsetWidth > 0 && context.innerText.endsWith(price);
+  }, price);
   const state = () => page.evaluate(async () => {
     const { economy } = await import('/src/net/ledger.js');
     const e = economy();
@@ -57,22 +61,23 @@ async function run(type, launcher, touch) {
   // Store furniture: two presses, armed across a redraw, bought once.
   await open('mixed');
   const ARC = '[data-buy="s:arcade"]';
+  const arcPrice = await label(ARC);
   let s0 = await state();
   await press(ARC);
   await settle();
   let s1 = await state();
   check(s1.decor === s0.decor && s1.cents === s0.cents, tag + 'one press on a store piece buys nothing');
-  check(/^Confirm · \$/.test(await label(ARC)), tag + 'it arms and reads "' + (await label(ARC)) + '"');
+  check(arcPrice.startsWith('$') && await armed(ARC, arcPrice), tag + 'it arms and reads "' + (await label(ARC)) + '" beside the price');
   check(!(await raw()), tag + 'no internal key shows as a label');
   await ping();
   await settle();
-  check(/^Confirm · \$/.test(await label(ARC)), tag + 'a redraw between the presses keeps it armed');
+  check(await armed(ARC, arcPrice), tag + 'a redraw between the presses keeps it armed');
   await press(ARC);
   await settle();
   s1 = await state();
   check(s1.decor === s0.decor + 1 && s1.cents < s0.cents, tag + 'the second press buys it');
   check(s1.toasts.at(-1) === 'Delivered to your decor box', tag + 'and says where it went (' + s1.toasts.at(-1) + ')');
-  check(!/^Confirm/.test(await label(ARC)), tag + 'the button is back to its price');
+  check((await label(ARC)) === arcPrice, tag + 'the button is back to its price');
 
   // A double press on an unarmed and then an armed store button: never two buys.
   s0 = await state();
@@ -89,7 +94,7 @@ async function run(type, launcher, touch) {
   if (touch) { await page.locator(ARC).first().tap(); await page.locator(ARC).first().tap(); } else await page.locator(ARC).first().dblclick();
   await settle();
   s1 = await state();
-  check(s1.decor === s0.decor && /^Confirm/.test(await label(ARC)), tag + 'a double press on an unarmed button arms and buys nothing');
+  check(s1.decor === s0.decor && await armed(ARC, arcPrice), tag + 'a double press on an unarmed button arms and buys nothing');
   await page.keyboard.press('Escape');
   await settle();
 
@@ -98,14 +103,14 @@ async function run(type, launcher, touch) {
   await settle();
   await page.keyboard.press('Escape');
   await settle();
-  check(!/^Confirm/.test(await label(ARC)), tag + 'Esc disarms');
+  check((await label(ARC)) === arcPrice && !(await page.locator('.ui-arm-context').count()), tag + 'Esc disarms');
 
   // Another player's listing: a slow answer shows Buying… and ignores presses.
   const STUR = '[data-open="l:a2"] button';
   await page.evaluate(() => { window.marketCalls = []; window.marketAnswer = () => new Promise((r) => setTimeout(() => r(null), 1200)); });
   await press(STUR);
   await settle();
-  check((await state()).calls === 0 && /^Confirm · \$145\.00$/.test(await label(STUR)), tag + 'a listing arms on one press ("' + (await label(STUR)) + '")');
+  check((await state()).calls === 0 && await armed(STUR, '$145.00'), tag + 'a listing arms on one press ("' + (await label(STUR)) + '")');
   await ping();
   await settle();
   await press(STUR);
@@ -133,12 +138,15 @@ async function run(type, launcher, touch) {
   if (!touch) {
     s0 = await state();
     await page.locator(ARC).first().focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.down('Enter');
     await settle();
-    check(/^Confirm/.test(await label(ARC)) && (await state()).decor === s0.decor, tag + 'Enter arms');
+    check(await armed(ARC, arcPrice) && (await state()).decor === s0.decor, tag + 'Enter arms');
     await ping();
     await settle();
     check(await page.evaluate(() => document.activeElement?.dataset?.buy === 's:arcade'), tag + 'a redraw keeps the focus on the armed button');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    check(await armed(ARC, arcPrice) && (await state()).decor === s0.decor, tag + 'native Enter auto-repeat after the guard cannot buy');
     await page.keyboard.press('Enter');
     await settle();
     check((await state()).decor === s0.decor + 1, tag + 'a second Enter buys');
@@ -200,7 +208,12 @@ async function run(type, launcher, touch) {
   s0 = await state();
   await press(CAR);
   await settle();
-  check(/^Confirm · \$3,000\.00$/.test(await label(CAR)) && (await state()).cars === s0.cars, tag + 'a car arms on one press ("' + (await label(CAR)) + '")');
+  check(await armed(CAR, '$3,000.00') && (await state()).cars === s0.cars, tag + 'a car arms on one press ("' + (await label(CAR)) + '")');
+  await page.locator('[data-paint="1"]').evaluate((b) => b.click());
+  await settle();
+  check(!(await page.locator('button.armed').count()) && (await state()).cars === s0.cars, tag + 'changing paint without a pointer disarms the car');
+  await press(CAR);
+  await settle();
   await ping();
   await settle();
   await press(CAR);
@@ -214,7 +227,7 @@ async function run(type, launcher, touch) {
   const DEL = '[data-delist="m1"]';
   await press(DEL);
   await settle();
-  check((await label(DEL)) === 'Confirm' && (await state()).calls === 0, tag + 'Delist arms on one press');
+  check((await label(DEL)) === 'Click to confirm' && (await page.locator('.ui-arm-context').innerText()).startsWith('Delist ') && (await state()).calls === 0, tag + 'Delist arms on one press');
   await press(DEL);
   await settle();
   check((await state()).calls === 1, tag + 'the second press delists');

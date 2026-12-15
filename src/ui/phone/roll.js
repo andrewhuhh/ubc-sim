@@ -1,5 +1,6 @@
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
+import { CONFIRM, guardRepeat } from '../kit/confirm.js';
 import { list, get, remove, update, subscribe, PHOTO_CAP } from './photos.js';
 import { bindings as K } from '../../core/bindings.js';
 import { newsPanel } from './newsphoto.js';
@@ -55,7 +56,10 @@ export function photosApp() {
     if (a !== 'del') return;
     if (!armed) {
       armed = true;
-      b.textContent = 'Tap again to delete';
+      b.classList.add('armed');
+      b.addEventListener('keydown', guardRepeat);
+      b.setAttribute('aria-description', 'Delete photo');
+      b.textContent = CONFIRM;
       return;
     }
     const i = shots.findIndex((p) => p.id === open);

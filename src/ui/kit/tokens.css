@@ -279,6 +279,7 @@
   --ui-z-top: 30;
   --ui-z-debug: 50;
 
+  --ui-press-scale: 0.965;
   --ui-dur-1: 70ms;
   --ui-dur-2: 120ms;
   --ui-dur-3: 180ms;
@@ -315,6 +316,23 @@
   --ui-sheet-w: min(440px, 100%);
   --ui-tip-w: min(320px, calc(100vw - 32px));
   --ui-toast-w: min(420px, 80vw);
+}
+
+#inventory {
+  --ui-tide-deep: #0b223a;
+  --ui-tide-muted: #c1d4e8;
+  --ui-tide-line: #42617b;
+  --ui-tide-risk: #ff947f;
+  --ui-tide-comfort: #77e3bd;
+  --ui-tide-momentum: #8dcaff;
+  --ui-tide-glow: #17435d;
+  --ui-tide-ring: #8ac2ff21;
+  --ui-tide-shore: #89bdda;
+  --ui-tide-grip: #c8783a;
+  --ui-tide-reel: #3d4a2c;
+  --ui-tide-head: 112px;
+  --ui-tide-fan: 312px;
+  --ui-tide-detail: 167px;
 }
 /* The dark-surface roles .ui-print swaps for paper. HUD surfaces (tips, toasts, tooltips) declare them too, so their text never takes its colour from a printed host. */
 :root, .ui-ink, .ui-toast, .ui-tip {

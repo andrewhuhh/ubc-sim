@@ -30,6 +30,7 @@ import { charterAt } from '../world/charterdata.js';
 import { ROD, RODS, paceOf } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
+import { masteryRig } from '../activities/fishing/mastery.js';
 import { DROP_END, SPOOL, spoolOf, holdsOf, waitAt, stretchAt, afterDrop, seaOf, snapMs } from '../activities/fishing/depth.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
@@ -483,9 +484,10 @@ function buyCar(s, a, now, fix, cars) {
   return { ok: true, c, spot };
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null, schools = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null, schools = null, rig = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
+    case 'mastery': return { ok: false, err: 'server_only' };
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
       if (!def) return { ok: false, err: 'bad_source' };
@@ -875,7 +877,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'cast': {
       if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
-      const rod = ROD[a.rod] && w.owned.includes(a.rod) ? ROD[a.rod] : null;
+      const rod = ROD[a.rod] && w.owned.includes(a.rod) ? masteryRig(ROD[a.rod], rig) : null;
       if (rod?.salt && ZONES[a.zone].fresh) return { ok: false, err: 'salt' };
       const old = meter?.line, stuck = old?.b && !old.hk ? snagAt(old, ROD[old.rod], ZONES[old.zone], old.w || []) : Infinity;
       if (stuck <= now - old?.at && now - old.at - stuck < SNAG.cut) return { ok: false, err: 'snagged' };
@@ -913,6 +915,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const dev = !meter && !!a.fab;
       const sea = deep && !rod?.deep ? seaOf(rod) : null, dd = sea?.band || 0;
       const line = { zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}), ...(dp ? { dp } : {}), ...(dd ? { dd } : {}), ...(sea?.snap ? { ds: 1 } : {}), ...(dz ? { dz: dz.id } : sc ? { sc: 1 } : {}), ...(a.boat ? { sea: deep ? 2 : 1 } : {}) };
+      if (rod?.id === 'predator' && rig?.rank) line.rig = { path: rig.path, rank: rig.rank };
       fillLine(line, s, rod, zone, tags, real, rand, { fz, br, sk, range, deep, gear, dev, amb: !meter && (!!a.amb || dev), depth: dd, at: dp ? DROP_END : 0, dz: !!dz, sc });
       if (dev) line.fx = 1;
       if (meter) meter.line = line;
@@ -1002,7 +1005,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         lost();
         return { ok: false, err: 'snapped' };
       }
-      const c = catchOf(line.id, line.kg), rod = ROD[line.rod] || null, fab = c.item.tier === 5;
+      const c = catchOf(line.id, line.kg), rod = masteryRig(ROD[line.rod], line.rig) || null, fab = c.item.tier === 5;
       const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar(!!line.hh) : (parOf(c, !!line.hh) / paceOf(rod, c.item.kind === 'junk' ? 0 : c.item.tier)) * stretchAt(line.dd);
       if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
       if (meter && line.hk && line.ls != null && reel * 1000 > line.ls) {
@@ -1014,6 +1017,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (x && x.tier > c.item.tier && x.tier >= 3) {
         const k = temperOf(x), zone = ZONES[line.zone];
         const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(line.sea ? { sea: line.sea } : {}), ...(rod ? { rod: rod.id } : {}), ...(line.hh ? { hh: 1 } : {}), ...(line.dd ? { dd: line.dd } : {}), ...(line.ds ? { ds: 1 } : {}), ...(line.fx ? { fx: 1 } : {}) };
+        if (line.rig) next.rig = line.rig;
         const ls = line.ds ? snapMs(rod, x.tier, rand) : null;
         if (ls != null) next.ls = ls;
         const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);

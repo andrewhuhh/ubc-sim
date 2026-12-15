@@ -46,7 +46,8 @@ async function run(type, launcher, touch) {
     const press = async (loc) => { await (touch ? loc.tap() : loc.click()); await page.waitForTimeout(ARM_GUARD); };
     const kick = (n = 0) => scope.locator('button[data-act="kick"]').nth(n);
     const calls = (end) => page.evaluate((e) => window.staffCalls.filter((c) => c[0].endsWith(e)), end);
-    const armed = () => page.evaluate(() => [...document.querySelectorAll('button.armed')].map((b) => b.textContent));
+    const armed = () => page.evaluate(() => [...document.querySelectorAll('button.armed')].map((b) =>
+      b.innerText === 'Click to confirm' && b.scrollWidth <= b.clientWidth && document.getElementById(b.getAttribute('aria-describedby'))?.innerText));
     const reset = () => page.evaluate(() => (window.staffCalls.length = 0));
 
     if (where !== 'menu') check(/ID 3f9c2a7e-51b4-4d0e-9a6f-0c8e7b1d2f45/.test(await scope.locator('.ms-ids').first().textContent()) && /Code SAML4K2/.test(await scope.locator('.ms-ids').first().textContent()), tag + 'the staff section shows the account id and friend code');

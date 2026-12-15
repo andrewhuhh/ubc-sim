@@ -25,6 +25,13 @@ export function popEsc(fn) {
   if (i >= 0) stack.splice(i, 1);
 }
 
+export const WORLD_ESC = Symbol('world');
+
+export function ownsEsc(owner, overlay) {
+  if (owner === WORLD_ESC) return !overlay && !stack.length;
+  return !!owner && (overlay ? stack.at(-1) === overlay && stack.at(-2) === owner : stack.at(-1) === owner);
+}
+
 export function setEscBase(fn) {
   base = fn;
 }

@@ -103,17 +103,18 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     + '<button type="button" data-tab="boxes"' + (tab === 'boxes' ? ' class="on"' : '') + '>Boxes</button></div>' + (tab === 'today' ? today() : tab === 'boxes' ? boxes() : cat()) + '</div>';
 
   /** One gold buy for `price`, or why not: Owned, Not on sale, Need $X. */
-  const buyBtn = (act, price, { have, sale = true, label = 'Buy' }) => (have ? '<button type="button" class="ph-go" disabled>' + icon('check', 'sm') + 'Owned</button>'
+  const buyBtn = (act, price, { have, item, sale = true, label = 'Buy' }) => (have ? '<button type="button" class="ph-go" disabled>' + icon('check', 'sm') + 'Owned</button>'
     : !sale ? '<button type="button" class="ph-go" disabled>Not on sale</button>'
     : price > wallet() ? '<button type="button" class="ph-go" disabled>Need ' + money(price - wallet()) + '</button>'
-    : '<button type="button" class="ph-go" data-act="' + act + '"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>' + label + ' · ' + money(price) + '</button>');
+    : '<button type="button" class="ph-go" data-act="' + act + '" data-offer="' + esc(open + ':' + way + ':' + tier) + '" data-arm-side="bottom"' + armAttr(item + ' · ' + label + ' · ' + money(price)) + (busy ? ' disabled' : '') + '>' + label + ' · ' + money(price) + '</button>');
   /** Buy BOX_PACK of a box at once, priced box by box across the intro meter, or why not. */
   const packBtn = (box, cl) => {
     const bag = economy().backpack;
     const price = boxesPrice(box, cl, BOX_PACK), off = (text) => '<button type="button" class="ph-shop-try ph-shop-pack" disabled>' + text + '</button>';
     if (bag && bagCap(bag) - bag.items.length < BOX_PACK) return off('No room for ' + BOX_PACK);
     if (price > wallet()) return off('Buy ' + BOX_PACK + ' · Need ' + money(price - wallet()));
-    return '<button type="button" class="ph-shop-try ph-shop-pack" data-act="boxpack"' + armAttr('Pay ' + money(price) + '?') + (busy ? ' disabled' : '') + '>Buy ' + BOX_PACK + ' · ' + money(price) + '</button>';
+    const label = 'Buy ' + BOX_PACK + ' · ' + money(price);
+    return '<button type="button" class="ph-shop-try ph-shop-pack" data-act="boxpack" data-offer="' + esc(box.id) + '" data-arm-side="bottom"' + armAttr(box.name + ' · ' + label) + (busy ? ' disabled' : '') + '>' + label + '</button>';
   };
   const tryBtn = (key) => '<button type="button" class="ph-shop-try" data-act="try" aria-pressed="' + (trying === key) + '">' + (trying === key ? 'Take off' : 'Try on') + '</button>';
 
@@ -124,7 +125,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     return '<div class="ph-shop ph-shop-page"><div class="ph-shop-hero"><canvas width="288" height="288" data-big="' + p.id + '"></canvas>'
       + heart(p) + '</div>'
       + '<p class="ph-shop-sub">' + rarity(p) + ' · ' + SLOT_NAMES[p.slot] + '</p>' + ways
-      + '<div class="ph-shop-acts">' + tryBtn('p:' + p.id) + buyBtn('buy', pieceShopPrice(p), { have: owns(p.id, c), sale }) + '</div>'
+      + '<div class="ph-shop-acts">' + tryBtn('p:' + p.id) + buyBtn('buy', pieceShopPrice(p), { have: owns(p.id, c), item: [pieceName(p), wayName(p, c)].filter(Boolean).join(' · '), sale }) + '</div>'
       + (outfit ? '<button type="button" class="ph-shop-outfit" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
   };
 
@@ -148,7 +149,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       + '<span><small>Box exclusive' + (top ? ' · ' + pct(top * 100) : '') + '</small><b>' + esc(pieceName(hero)) + '</b><em>Only in ' + esc(t.name) + ' boxes</em></span></button>' + tiers
       + '<div class="ph-shop-boxrow"><canvas width="144" height="144" data-box="' + box.id + '"></canvas><span><b>' + esc(box.name) + '</b><small>Collection ' + collected(t.id) + '</small>' + badges + '</span></div>'
       + (left && price < box.price ? '<p class="ph-shop-price"><s>' + money(box.price) + '</s> ' + money(price) + '</p><p class="ph-shop-sub">' + left + ' left at this price</p>' : '')
-      + '<div class="ph-shop-acts">' + buyBtn('boxbuy', price, { have: false }) + packBtn(box, cl) + '</div>'
+      + '<div class="ph-shop-acts">' + buyBtn('boxbuy', price, { have: false, item: box.name }) + packBtn(box, cl) + '</div>'
       + '<p class="ph-shop-when">Odds</p><div class="ph-shop-odds">' + odds + '</div>'
       + '<p class="ph-shop-when">Box exclusives</p><div class="ph-shop-grid">' + excl.map(card).join('') + '</div></div>';
   };
@@ -162,7 +163,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     }).join('');
     const price = missing.length && full > c ? '<p class="ph-shop-price"><s>' + money(full) + '</s> ' + money(c) + '</p>' : '';
     return '<div class="ph-shop ph-shop-page"><ul class="ph-shop-pieces">' + rows + '</ul>' + price
-      + '<div class="ph-shop-acts">' + tryBtn('o:' + b.id) + buyBtn('outfitbuy', c, { have: !missing.length, sale, label: missing.length < b.pieces.length ? 'Buy ' + missing.length : 'Buy all' }) + '</div></div>';
+      + '<div class="ph-shop-acts">' + tryBtn('o:' + b.id) + buyBtn('outfitbuy', c, { have: !missing.length, item: b.name, sale, label: missing.length < b.pieces.length ? 'Buy ' + missing.length : 'Buy all' }) + '</div></div>';
   };
 
   const stopTrying = (keep = false) => {

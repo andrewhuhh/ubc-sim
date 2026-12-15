@@ -32,6 +32,13 @@ export function fishHud(hud, corner = hud) {
     streak: el('div', 'fish-streak', '<b></b><span class="ui-hudcap">Streak</span>', corner),
   };
   const r = out.reel, t = out.tackle, k = out.streak;
+  out.burst = document.createElement('button');
+  out.burst.className = 'fr-burst ui-btn';
+  out.burst.hidden = true;
+  out.charge = document.createElement('span');
+  out.charge.className = 'fr-burst ui-hudtext';
+  out.charge.hidden = true;
+  r.append(out.burst, out.charge);
   k.className = 'ui-hudtext';
   k.setAttribute('role', 'status');
   return Object.assign(out, { skN: k.querySelector('b'), tkBar: t.querySelector('.ft-bar i'), tkTen: t.querySelector('.ft-ten i'), tkCol: t.querySelector('.ft-col'), tkName: t.querySelector('.ft-name'), deadName: out.dead.querySelector('b'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), dirs: [...r.querySelectorAll('.fr-dir')] });
@@ -74,8 +81,21 @@ export function paintStreak(el, c) {
  * Paints the fight's reel from the fight `m` (fishloot.js newFight, fabled.js newFabledFight), its stage named `phase`;
  * on a Fabled, `dir` (fabled.js sweepTo) lights the arrow on the side to sweep, green once the rod is there.
  */
-export function paintReel(el, m, phase = '', dir = { to: 0, ok: false }) {
+export function paintReel(el, m, phase = '', dir = { to: 0, ok: false }, burstKey = '') {
   const r = el.reel;
+  const show = m.R?.charge && (!m.spent || m.burst > 0), ready = m.ready && !m.run;
+  el.burst.hidden = !show || !ready;
+  el.charge.hidden = !show || ready;
+  if (show) {
+    const node = ready ? el.burst : el.charge;
+    const label = ready ? 'Burst' + burstKey : m.spent ? 'Burst active' : m.ready ? 'Wait for calm' : `Charge ${Math.floor(100 * (m.chain || 0) / m.R.charge)}%`;
+    if (ready) {
+      if (node.dataset.hint !== burstKey) {
+        node.dataset.hint = burstKey;
+        node.innerHTML = label;
+      }
+    } else if (label !== node.textContent) node.textContent = label;
+  }
   r.classList.toggle('run', m.run > 0);
   r.classList.toggle('warn', !!m.warn);
   r.classList.toggle('red', !!m.red);
