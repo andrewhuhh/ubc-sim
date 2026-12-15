@@ -26,3 +26,8 @@
 .ph-decor-hero .ph-mk-art { display: block; width: 78%; height: auto; margin: 0 auto; aspect-ratio: 1; }
 [data-app="market"] .ph-decor-row .ui-btn.sm, [data-app="market"] .ph-mk-modes button, [data-app="market"] .ph-mk-facts .ui-btn.sm { min-height: var(--ui-hit); }
 .ph-mk-bal { margin: 0; color: var(--ph-ink-2); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; text-align: center; }
+.ph-mk-detail { display: none; }
+.money-selected .ph-mk-detail[data-keycap] { display: block; align-self: start; padding: 0; border: 0; box-shadow: none; background: none; color: var(--ph-blue); font-size: var(--ui-t-sm); }
+.ph-mk-paint[data-keycap]::before { margin: 0; }
+.ph-decor-row .ui-btn[data-phone-key] { min-width: calc(var(--ui-s7) + var(--ui-s6)); }
+.money-selected .ph-decor-name b { white-space: normal; overflow-wrap: anywhere; }

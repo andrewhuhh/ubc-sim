@@ -24,6 +24,8 @@ import { markTerms } from '../kit/terms.js';
 import { icon } from '../kit/icons.js';
 import { armAttr, disarm } from '../kit/arm.js';
 import { strip } from '../kit/strip.js';
+import { phoneShortcutAttr } from './shortcuts.js';
+import { moneyKeys, moneySteps } from './moneykeys.js';
 
 for (const f of ['decor.css', 'market.css']) {
   if (document.head.querySelector('link[href$="/src/ui/phone/' + f + '"]')) continue;
@@ -88,6 +90,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   let posters = null, el = null, phone = null, mode = 'buy', filter = 'all', open = null, pending = null, draft = '', busy = false, paint = 0;
   /** What the last render showed ('page' or the list's mode/filter), the list it came from and where that list and the filter strip were scrolled. */
   let shown = '', list = '', listTop = 0, stripLeft = 0, reveal = false;
+  const nav = moneyKeys();
   const thumbs = { cars: sheets(CAR_THUMBS.index, 1), carsBig: sheets(CAR_THUMBS_BIG.index, 1), decor: sheets(DECOR_THUMBS.index, 1), decorBig: sheets(DECOR_THUMBS_BIG.index, 1), items: sheets(ITEMS.index, 4), itemsBig: sheets(ITEMS_BIG.index) };
   const wearables = { small: new Thumbs({ size: 112 }), big: new Thumbs({ size: 288, cap: 8 }) };
   const live = () => !!market?.on;
@@ -119,10 +122,10 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const t = itemTile(it);
     return t ? '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-set="items" data-sheet="' + t[0] + '" data-key="' + esc(t[1]) + '"></canvas>' : '<canvas class="' + cls + '" width="' + size + '" height="' + size + '" data-none="' + esc(it.k + ':' + it.id) + '"></canvas>';
   };
-  /** A two-press button: `act` ('buy' or 'delist') names the handler, `id` what it acts on, `ask` the action beside it. */
-  const armBtn = (act, id, label, ask, cls, on = true) => pending === act + ':' + id
+  /** A two-press button: `act` ('buy' or 'delist') names the handler, `x` the offer, `ask` the action beside it. */
+  const armBtn = (act, x, label, ask, cls, on = true) => pending === act + ':' + (x.key || x.id)
     ? '<button type="button" class="' + cls + '" disabled aria-busy="true">' + (act === 'buy' ? 'Buying…' : 'Delisting…') + '</button>'
-    : '<button type="button" class="' + cls + '" data-' + act + '="' + esc(id) + '"' + armAttr(ask) + (on ? '' : ' disabled') + '>' + label + '</button>';
+    : '<button type="button" class="' + cls + '" data-' + act + '="' + esc(x.key || x.id) + '" data-offer="' + esc(JSON.stringify([open, x.c, x.item, x.row?.ed, x.car && paint])) + '"' + armAttr(ask) + phoneShortcutAttr('9') + (on ? '' : ' disabled') + '>' + label + '</button>';
   const buyAsk = (x) => 'Buy ' + nameOfItem(x.item) + ' · ' + money(x.c);
   const mixed = () => live() && market.open.some((r) => !r.mine);
   const ownedTag = (it) => {
@@ -136,7 +139,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   const noLease = () => (keyOpens() ? '' : '<p class="ph-decor-line">' + (home().unit ? 'Renew your lease to buy furniture' : 'Rent a room to buy furniture') + '</p>');
   const canBuy = (x) => (x.item.decor || x.item.print ? keyOpens() : x.car ? !carOf(x.car) : true);
 
-  const modes = () => (live() ? '<div class="ui-tabs ph-mk-modes">' + [['buy', 'Buy'], ['sell', 'Sell'], ['mine', 'Mine']].map(([id, n]) => '<button type="button" data-mode="' + id + '"' + (id === mode ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>' : '');
+  const modes = () => (live() ? '<div class="ui-tabs ph-mk-modes">' + [['buy', 'Buy'], ['sell', 'Sell'], ['mine', 'Mine']].map(([id, n], i) => '<button type="button" data-mode="' + id + '"' + phoneShortcutAttr('weapon' + (i + 1)) + (id === mode ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>' : '');
   const filters = (rows) => {
     const have = new Set(rows.map((x) => groupOf(x.item)));
     const list = GROUPS.filter(([id]) => have.has(id) || (!live() && STORE_GROUPS.has(id) && (id !== 'car' || carsOn)));
@@ -146,10 +149,10 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
 
   const buyList = () => {
     const all = buyRows(), rows = all.filter((x) => filter === 'all' || groupOf(x.item) === filter), store = mixed();
-    return '<div class="ph-decor">' + modes() + noLease() + filters(all)
+    return '<div class="ph-decor">' + modes() + noLease() + filters(all) + moneySteps(rows.length, true)
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row" data-open="' + esc(x.key) + '">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>'
         + (x.store && store ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + lineOf(x) + (x.row && !x.item.print ? '<span class="ph-mk-left">· ' + left(x.row.until) + '</span>' : '') + '</small></span>'
-        + (x.car ? '<span class="ph-mk-ref">' + money(x.c) + '</span>' : armBtn('buy', x.key, money(x.c), buyAsk(x), 'ui-btn sm', canBuy(x))) + '</li>').join('') + '</ul>' : empty('Nothing here yet'))
+        + (x.car ? '<span class="ph-mk-ref">' + money(x.c) + '</span>' : armBtn('buy', x, money(x.c), buyAsk(x), 'ui-btn sm', canBuy(x))) + '</li>').join('') + '</ul>' : empty('Nothing here yet'))
       + '</div>';
   };
 
@@ -163,23 +166,23 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     const name = (i) => PAINTS[x.car][i][0].toUpperCase() + PAINTS[x.car][i].slice(1);
     const swatches = mine
       ? '<p class="ph-mk-facts"><span class="ph-mk-dot" style="--paint: ' + PAINT[PAINTS[x.car][mine.paint]] + '"></span><span>' + name(mine.paint) + '</span></p>'
-      : '<div class="ph-mk-paints" role="radiogroup">' + [...Array(CAR_PAINTS).keys()].map((i) => '<button type="button" role="radio" class="ph-mk-paint' + (i === paint ? ' on' : '') + '" data-paint="' + i + '" style="--paint: ' + PAINT[PAINTS[x.car][i]] + '" aria-label="' + name(i) + '" aria-checked="' + (i === paint) + '"></button>').join('') + '</div>';
+      : '<div class="ph-mk-paints" role="radiogroup">' + [...Array(CAR_PAINTS).keys()].map((i) => '<button type="button" role="radio" class="ph-mk-paint' + (i === paint ? ' on' : '') + '" data-paint="' + i + '"' + phoneShortcutAttr(i < 3 ? 'weapon' + (i + 1) : String(i + 1)) + ' style="--paint: ' + PAINT[PAINTS[x.car][i]] + '" aria-label="' + name(i) + '" aria-checked="' + (i === paint) + '"></button>').join('') + '</div>';
     return '<div class="ph-decor ph-decor-page"><div class="ph-decor-hero">' + thumb({ ...x.item, paint }, '', 576) + '</div>'
       + '<p class="ph-mk-facts">' + ownedTag(x.item) + '<span>' + WORD.car + ' · ' + factsOf(x.item) + '</span></p>'
       + swatches
-      + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span><button type="button" class="ui-btn sm" data-map="' + esc(spot.id) + '">Show on map</button></p>' : '')
-      + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy', x.key, 'Buy · ' + money(x.c), 'Buy ' + name(paint) + ' ' + nameOfItem(x.item) + ' · ' + money(x.c), 'ph-go')) + '</div>' + (mine ? '' : purse(x.c)) + '</div>';
+      + (spot ? '<p class="ph-mk-facts"><span>Keys at ' + esc(spot.name) + '</span><button type="button" class="ui-btn sm" data-map="' + esc(spot.id) + '"' + phoneShortcutAttr('4') + '>Show on map</button></p>' : '')
+      + '<div class="ph-decor-acts">' + (mine ? '' : armBtn('buy', x, 'Buy · ' + money(x.c), 'Buy ' + name(paint) + ' ' + nameOfItem(x.item) + ' · ' + money(x.c), 'ph-go')) + '</div>' + (mine ? '' : purse(x.c)) + '</div>';
   };
   const buyPage = (x) => x.car ? carPage(x) : '<div class="ph-decor ph-decor-page">' + (x.item.decor || x.item.print ? noLease() : '') + '<div class="ph-decor-hero">' + thumb(x.item, '', 576).replace('<canvas class=""', '<canvas').replace('data-set="decor"', 'data-set="decorBig"').replace('data-set="items"', 'data-set="itemsBig"').replace('data-piece=', 'data-big data-piece=') + '</div>'
     + '<p class="ph-mk-facts">' + (x.store && mixed() ? '<span class="ph-decor-tag ph-mk-store">Store</span>' : '') + ownedTag(x.item) + '<span>' + (x.item.print ? byOf(x.row) || WORD.print : WORD[groupOf(x.item)] + ' · ' + factsOf(x.item)) + '</span></p>'
     + (x.item.m ? '<p class="ph-mk-facts"><span>' + [x.row.no ? noOf(x.row.no, x.row.ed) : '', x.row.seller ? 'Sold by ' + esc(x.row.seller.name || x.row.seller.code) : ''].filter(Boolean).join(' · ') + '</span></p>'
       : x.item.print ? (x.row?.ed ? '<p class="ph-mk-facts"><span>' + noOf(x.row.ed.sold + 1, x.row.ed) + ' · ' + leftOf(x.row.ed) + '</span></p>' : '')
       : x.row ? '<p class="ph-mk-facts"><span>' + (x.row.seller ? 'Sold by ' + esc(x.row.seller.name || x.row.seller.code) + ' · ' : '') + left(x.row.until) + '</span></p>' : '')
-    + '<div class="ph-decor-acts">' + armBtn('buy', x.key, 'Buy · ' + money(x.c), buyAsk(x), 'ph-go', canBuy(x)) + '</div>' + (canBuy(x) ? purse(x.c) : '') + '</div>';
+    + '<div class="ph-decor-acts">' + armBtn('buy', x, 'Buy · ' + money(x.c), buyAsk(x), 'ph-go', canBuy(x)) + '</div>' + (canBuy(x) ? purse(x.c) : '') + '</div>';
 
   const sellList = () => {
     const rows = sellRows();
-    return '<div class="ph-decor">' + modes()
+    return '<div class="ph-decor">' + modes() + moneySteps(rows.some((x) => !soldOut(x)))
       + (rows.length ? '<ul class="ph-decor-list">' + rows.map((x) => '<li class="ph-decor-row"' + (soldOut(x) ? ' aria-disabled="true"' : ' data-sell="' + esc(x.key) + '"') + '>' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span>'
         + (x.item.decor || x.item.print ? '' : '<span class="ph-mk-ref">' + (x.item.piece ? 'In Shop ' : 'Shops pay ') + money(marketBand(x.item)[0]) + '</span>') + '</li>').join('') + '</ul>' : empty('Nothing to sell'))
       + '</div>';
@@ -196,21 +199,21 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     return '<div class="ph-decor ph-decor-page"><ul class="ph-decor-list"><li class="ph-decor-row">' + thumb(x.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(x.item)) + '</b><small>' + lineOf(x) + '</small></span></li></ul>'
       + '<label class="ui-field' + (out ? ' bad' : '') + '">Price<span class="ph-mk-cash"><input class="ui-input lg ph-mk-price" inputmode="decimal" autocomplete="off" value="' + esc(draft) + '"></span><small>' + hint + '</small></label>'
       + '<div class="ph-mk-sum"><span>Fee ' + Math.round(MARKET.fee * 100) + '%</span><b>' + (c ? '−' + money(marketFee(c)) : '—') + '</b>' + (x.item.m ? '<span>Artist ' + Math.round(MARKET.royalty * 100) + '%</span><b>' + (c ? '−' + money(roy) : '—') + '</b>' : '') + '<span class="net">You get</span><b class="net">' + (c ? money(c - marketFee(c) - roy) : '—') + '</b><span>Listed for</span><b>' + Math.round(LISTINGS.ttl / 864e5) + ' days</b></div>'
-      + '<div class="ph-decor-acts"><button type="button" class="ph-go" data-act="list"' + (!c || out || busy ? ' disabled' : '') + '>List · ' + (c ? money(c) : '—') + '</button></div></div>';
+      + '<div class="ph-decor-acts"><button type="button" class="ph-go" data-act="list" data-arm-side="bottom" data-money-ask="List ' + esc(nameOfItem(x.item)) + ' · ' + money(c) + '"' + phoneShortcutAttr('9') + (!c || out || busy ? ' disabled' : '') + '>List · ' + (c ? money(c) : '—') + '</button></div></div>';
   };
 
   const mineList = () => {
     const rows = live() ? market.mine : [], listed = rows.filter((r) => r.state === 'open' || r.state === 'pending' || r.state === 'returning'), done = rows.filter((r) => r.state === 'sold' || r.state === 'paid').slice(0, 10);
     const back = rows.filter((r) => r.item.print && (r.state === 'rejected' || (r.state === 'returned' && BACK[r.why]))).slice(0, 10), bought = live() ? market.bought || [] : [];
     const row = (r, tail, line) => '<li class="ph-decor-row">' + thumb(r.item) + '<span class="ph-decor-name"><b>' + esc(nameOfItem(r.item)) + '</b><small>' + line + '</small></span>' + tail + '</li>';
-    return '<div class="ph-decor">' + modes()
+    return '<div class="ph-decor">' + modes() + moneySteps(listed.length || bought.length)
       + '<p class="ph-mk-head">Listed · ' + rows.filter((r) => r.state === 'open' || r.state === 'pending').length + ' of ' + market.max + '</p>'
       + (listed.length ? '<ul class="ph-decor-list">' + listed.map((r) => (r.state === 'open' || r.state === 'pending'
-        ? row(r, armBtn('delist', r.id, 'Delist', 'Delist ' + nameOfItem(r.item) + ' · ' + money(r.c), 'ui-btn sm'), '<span>' + WORD[groupOf(r.item)] + ' · ' + money(r.c) + '</span><span class="ph-mk-left">· ' + (r.state === 'pending' ? 'In review' : left(r.until)) + '</span>')
-        : row(r, '<button type="button" class="ui-btn sm" data-claim="' + esc(r.id) + '">Claim</button>', '<span>' + (r.item.decor || r.item.print ? 'Needs a room to come back' : r.item.piece ? 'Needs closet room' : 'Needs backpack room') + '</span>'))).join('') + '</ul>' : empty('Nothing listed'))
+        ? row(r, armBtn('delist', r, 'Delist', 'Delist ' + nameOfItem(r.item) + ' · ' + money(r.c), 'ui-btn sm'), '<span>' + WORD[groupOf(r.item)] + ' · ' + money(r.c) + '</span><span class="ph-mk-left">· ' + (r.state === 'pending' ? 'In review' : left(r.until)) + '</span>')
+        : row(r, '<button type="button" class="ui-btn sm" data-claim="' + esc(r.id) + '"' + phoneShortcutAttr('5') + '>Claim</button>', '<span>' + (r.item.decor || r.item.print ? 'Needs a room to come back' : r.item.piece ? 'Needs closet room' : 'Needs backpack room') + '</span>'))).join('') + '</ul>' : empty('Nothing listed'))
       + (done.length ? '<p class="ph-mk-head">Sold</p><ul class="ph-decor-list">' + done.map((r) => row(r, '<span class="ph-decor-tag out">+' + money(r.c - (r.fee || 0) - (r.item.roy || 0)) + '</span>', '<span>' + (r.item.print && r.no ? noOf(r.no, r.ed) + ' · ' : '') + (r.buyer ? 'Sold to ' + esc(r.buyer) + ' · ' : 'Sold · ') + ago(r.sold) + '</span>')).join('') + '</ul>' : '')
       + (back.length ? '<p class="ph-mk-head">Not listed</p><ul class="ph-decor-list">' + back.map((r) => row(r, '', '<span>' + (r.state === 'rejected' ? 'Not approved · ' + esc(PRINTQ.reasons[r.why] || '') : BACK[r.why]) + '</span>')).join('') + '</ul>' : '')
-      + (bought.length ? '<p class="ph-mk-head">Bought prints</p><ul class="ph-decor-list">' + bought.map((r) => row(r, '<button type="button" class="ui-btn sm ghost" data-report="' + esc(r.id) + '">Report</button>', '<span>' + [r.no ? noOf(r.no, r.ed) : '', byOf(r), ago(r.sold)].filter(Boolean).join(' · ') + '</span>')).join('') + '</ul>' : '')
+      + (bought.length ? '<p class="ph-mk-head">Bought prints</p><ul class="ph-decor-list">' + bought.map((r) => row(r, '<button type="button" class="ui-btn sm ghost" data-report="' + esc(r.id) + '"' + phoneShortcutAttr('6') + '>Report</button>', '<span>' + [r.no ? noOf(r.no, r.ed) : '', byOf(r), ago(r.sold)].filter(Boolean).join(' · ') + '</span>')).join('') + '</ul>' : '')
       + '</div>';
   };
 
@@ -243,7 +246,16 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     }
     if (mode === 'sell' && x) {
       const input = el.querySelector('.ph-mk-price');
-      input?.addEventListener('input', () => { draft = input.value; const at = input.selectionStart; render(); const again = el.querySelector('.ph-mk-price'); again?.focus(); again?.setSelectionRange(at, at); });
+      const update = () => {
+        draft = input.value;
+        const at = input.selectionStart;
+        render();
+        const again = el.querySelector('.ph-mk-price');
+        again?.focus();
+        again?.setSelectionRange(at, at);
+      };
+      input?.addEventListener('input', (e) => { if (!e.isComposing) update(); });
+      input?.addEventListener('compositionend', update);
     }
   };
   const done = (r, ok, fallback, it = null) => {
@@ -287,6 +299,8 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   onBalance(() => !el?.hidden && render());
   return {
     id: 'market', name: 'Marketplace', icon: icon('store'),
+    shortcutRoot: nav.shortcutRoot,
+    onShortcut: nav.onShortcut,
     /** Fetches and decodes the furniture thumbnail sheets, behind the loader (main.js warming); the Decor app shares them. */
     warm: () => Promise.all([thumbs.decor.load('all'), thumbs.decorBig.load('all')]),
     back() {
@@ -300,9 +314,11 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
     render(root, host) {
       el = root;
       phone = host;
+      nav.bind(el);
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('button');
         if (b?.disabled) return;
+        if (b?.dataset.step) return nav.step(b);
         if (b?.dataset.mode) {
           mode = b.dataset.mode;
           open = null;
@@ -350,7 +366,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
           return done(r, x.item.print && market.mine.some((y) => y.item.print === x.item.print && y.state === 'pending') ? 'Sent for review' : 'Listed for ' + Math.round(LISTINGS.ttl / 864e5) + ' days', 'Can\'t list that now');
         }
         const row = e.target.closest('[data-open], [data-sell]');
-        if (row && !b) {
+        if (row && (!b || b.classList.contains('ph-mk-detail'))) {
           open = row.dataset.open || row.dataset.sell;
           if (row.dataset.sell) draft = (marketBand(find(open).item)[0] / 100).toFixed(2);
           paint = 0;
@@ -366,6 +382,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       render();
     },
     onLeave() {
+      nav.clear();
       tips?.hide('market');
     },
   };

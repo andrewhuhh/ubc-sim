@@ -501,6 +501,7 @@ const UI = {
     document.body.append(root);
     const phone = new Phone({ root, place: 'UBC', name: () => 'Andrew', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
     const bank = bankApp({ transfers, social, mask: (t) => t, open() {} });
+    if (q.has('moneykeys')) window.moneyFixture = { phone, bank, transfers, social };
     phone.addApp(bank);
     root.classList.add('held-in');
     bank.compose('LUCA4K2', 'send', { c: 1250, memo: 'lunch' });
@@ -1700,6 +1701,7 @@ const UI = {
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
+    if (q.has('moneykeys')) window.moneyFixture = { phone, market };
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
