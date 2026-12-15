@@ -149,17 +149,19 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'dead' (a line out with no bait) or, on a Deep-Sea line (fishing.js deadLine), 'reelin' (the server holds no line, the bait still on) or 'baitlost' (a fish took it). */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
     const hud = Object.assign(document.createElement('div'), { id: 'hud' });
     document.body.append(hud);
     const el = fishHud(hud), at = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
-    if (arg === 'dead') {
+    if (arg === 'dead' || arg === 'reelin' || arg === 'baitlost') {
+      const [{ Fishing }, { ROD }] = await Promise.all([import('../src/activities/fishing/fishing.js'), import('../src/activities/fishing/roddata.js')]);
+      const f = { equipped: true, state: 'wait', wet: true, bait: null, castRod: arg === 'dead' ? null : ROD.deep, gear: arg === 'baitlost' || arg === 'dead' ? 'bare' : 'bait' };
       el.dead.hidden = false;
       el.dead.style.transform = at;
-      el.deadName.textContent = 'No bait';
+      el.deadName.textContent = Fishing.prototype.deadLine.call(f);
     } else {
       const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 } }[arg];
       el.tackle.hidden = false;
@@ -171,7 +173,7 @@ const UI = {
   /**
    * The Deep-Sea drop's free-spool meter (ui/kit/meter.js SpoolMeter) painted by the real Fishing.spoolHud over open
    * water: arg 'drop' (cast, no hold yet), 'hold' (the second hold running), 'hot' (that hold near its overrun), 'set'
-   * (the drift set it past the band-4 mark), 'tangle' (a hold past the tick, with its toast) or 'tip' (the first-use tip
+   * (the drift set it past the band-4 mark), 'tangle' (a hold past the tick, with its toast), 'late' (set at band 4, then the server's dd corrected it to band 0) or 'tip' (the first-use tip
    * over 'hold'). Reports the painted label, classes and parts (`paint`). 'live' plays it: hold the mouse, a touch or
    * Space to let line run; once it sets, a press starts the next drop (window.spoolLog lists each drop's holds and band).
    */
@@ -231,14 +233,15 @@ const UI = {
       hot: { since: 2340, holds: [[700, 1540], [1720, null]] },
       set: { since: 3300, holds: [[700, 1540], [1720, 2360], [2540, 3070]], set: true },
       tangle: { since: 2500, holds: [[700, 1540], [1720, 2424]], set: true },
+      late: { since: 3800, holds: [[700, 1540], [1720, 2360], [2540, 3070]], set: true, dd: 0 },
       tip: { since: 1900, holds: [[700, 1540], [1720, null]] },
     }[arg];
-    const at = serverNow() - S.since, f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: S.holds, dropSet: S.set ? spoolOf(S.holds) : null };
+    const at = serverNow() - S.since, f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: S.holds, dropSet: S.set ? spoolOf(S.holds) : null, dropBand: S.dd ?? null };
     const paint = Fishing.prototype.spoolHud.call(f);
     meter.paint(paint);
     if (arg === 'tangle') {
       const toast = document.getElementById('toast');
-      fillToast(toast, 'Tangled · Drop set shallower');
+      fillToast(toast, 'Overrun · still fishing');
       toast.hidden = false;
     }
     if (arg === 'tip') new Tips(() => {}).show('drop');
