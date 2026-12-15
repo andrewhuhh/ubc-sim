@@ -146,6 +146,8 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   await frames(1);
   courier.folk.cast.hud(true);
   await frames(3);
+  courier.folk.cast.hud(true);
+  await frames(2);
   const tk = document.getElementById('tracker');
   return { tracker: quests && !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
 }

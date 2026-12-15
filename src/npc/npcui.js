@@ -4,7 +4,11 @@ import { dismissable, autoclose, expired } from '../ui/ui.js';
 const proj = new THREE.Vector3();
 /** How close (px) a speech bubble comes to the viewport's side edges. */
 const EDGE = 8;
-/** HUD text kept readable over the world's tags: a name or bubble crossing one of these (when shown) fades to FADE. */
+/**
+ * HUD text kept readable over the world's tags: a name crossing one of these (when shown) fades to FADE; a speech bubble
+ * moves just under it instead (the side columns hold touch buttons), so the line being said stays readable, and a
+ * name the moved bubble then covers fades too.
+ */
 const CLEAR = ['tracker'], FADE = 0.1, PAD = 6;
 let clearAt = -1, clearKey = '', clearRects = [];
 /** The shown CLEAR elements' rects, read once a frame however many casts render (again at once if one shows or hides). */
@@ -37,7 +41,7 @@ export class NpcHud {
   }
 
   render(items, camera, show) {
-    const W = innerWidth, H = innerHeight, clear = show ? keepClear() : [];
+    const W = innerWidth, H = innerHeight, clear = show ? keepClear() : [], placed = [], moved = [];
     let used = 0;
     if (show) {
       for (const it of items) {
@@ -58,12 +62,20 @@ export class NpcHud {
           slot.w = slot.el.offsetWidth;
           slot.h = slot.el.offsetHeight;
         }
-        const half = slot.w / 2, sx = (proj.x + 1) / 2 * W, y = (1 - proj.y) / 2 * H;
-        const x = it.kind === 'say' ? Math.min(W - EDGE - half, Math.max(EDGE + half, sx)) : sx;
-        const under = clear.some((r) => x + half > r.left - PAD && x - half < r.right + PAD && y > r.top - PAD && y - slot.h < r.bottom + PAD);
-        slot.el.style.opacity = String((it.opacity ?? 1) * (under ? FADE : 1));
-        slot.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
+        const half = slot.w / 2, sx = (proj.x + 1) / 2 * W, say = it.kind === 'say';
+        let x = say ? Math.min(W - EDGE - half, Math.max(EDGE + half, sx)) : sx, y = (1 - proj.y) / 2 * H;
+        const under = clear.find((r) => x + half > r.left - PAD && x - half < r.right + PAD && y > r.top - PAD && y - slot.h < r.bottom + PAD);
+        if (under && say) {
+          y = under.bottom + PAD + slot.h;
+          moved.push({ left: x - half, right: x + half, top: y - slot.h, bottom: y });
+        }
+        placed.push([slot, x, y, (it.opacity ?? 1) * (under && !say ? FADE : 1), say]);
       }
+    }
+    for (const [slot, x, y, op, say] of placed) {
+      const half = slot.w / 2, cover = !say && moved.some((r) => x + half > r.left && x - half < r.right && y > r.top && y - slot.h < r.bottom);
+      slot.el.style.opacity = String(cover ? op * FADE : op);
+      slot.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
     }
     for (let i = used; i < this.pool.length; i++) this.pool[i].el.style.display = 'none';
     if (!this.card.hidden && (!show || expired(this.card))) this.card.hidden = true;
