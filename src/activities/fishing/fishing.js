@@ -719,7 +719,7 @@ export class Fishing {
     const label = sp.depth < 1 && !this.dropSet ? 'Drop' : Math.round(sp.depth) + ' m';
     if (this.dropSet) {
       const band = this.dropBand ?? sp.band;
-      return { v: scale(DEPTH.m[band]), mark, label: bandLabel(band), state: sp.tangle ? 'bad' : band >= SPOOL.perfect ? 'set' : '' };
+      return { v: scale(DEPTH.m[band]), mark, label: bandLabel(band), state: band >= SPOOL.perfect ? 'set' : '' };
     }
     const from = sp.on != null ? spoolOf(h.slice(0, -1), since).depth : sp.depth, lim = overrunAt(from), start = sp.on ?? Math.max(since, DEPTH.splash);
     const left = Math.max(0, DROP_END - start), tick = from + SPOOL.gain * lim * lim, reach = from + SPOOL.gain * Math.min(lim, left) ** 2;
