@@ -1522,6 +1522,9 @@ body.touch #viewfinder .vf-btns { display: block; }
 .bo-drops { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s3); }
 .bo-drops button { width: var(--ui-hit); height: var(--ui-hit); min-height: 0; padding: 0; border: var(--ui-bw-strong) solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--c); box-shadow: none; }
 .bo-drops button.on { outline: var(--ui-bw-strong) solid var(--ph-ink); outline-offset: var(--ui-s1); }
+.bo-drops button[data-keycap]::before { margin: 0; }
+.ph-device .bo-poses:has([data-phone-key]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ph-device .bo-poses [data-phone-key] { padding: 0; }
 .bo-save { align-self: stretch; }
 .pr-nav .ui-btn { flex: 1; }
 .pr-del { color: var(--ui-red); }
@@ -1708,6 +1711,17 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .cl-btn.on { background: var(--ph-ink); color: var(--ph-bg); }
 .pf { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); padding: calc(var(--ui-s4) + var(--ui-s1)) 0 calc(var(--ui-s1) + var(--ui-s0)); text-align: center; }
 .pf-name { font-size: var(--ui-t-h); font-weight: 750; }
+.pf-nav { position: absolute; top: calc(var(--ph-bar-h) + var(--ui-hit) + var(--ui-s3)); right: var(--ui-inset-lg); display: flex; gap: var(--ui-s1); }
+.pf-nav button { display: flex; align-items: center; justify-content: center; padding: 0 var(--ui-s2); min-height: var(--ui-hit); }
+.pf-nav button:last-child { flex-direction: row-reverse; }
+.pf-nav button:last-child[data-keycap]::before { margin-inline: var(--ui-s1) 0; }
+body:not([data-phone-keys="app"]) .pf-nav { display: none; }
+.pf-btns .icon[data-keycap], .pf-tool[data-keycap] { display: flex; align-items: center; justify-content: center; width: auto; padding-inline: var(--ui-s2); }
+.pf-btns .undo[data-keycap] > span { grid-area: 1 / 2; }
+.pf-tint[data-keycap], .pf-pick[data-keycap], .pf-progress[data-keycap] { position: relative; }
+.pf-tint[data-keycap]::before, .pf-pick[data-keycap]::before, .pf-progress[data-keycap]::before { position: absolute; inset: 0 0 auto auto; margin: 0; }
+.pf-wager .ui-btn[data-keycap] { padding-inline: var(--ui-s2); }
+.pf-progress[data-phone-key] .ts-head { padding-inline-end: var(--ui-s6); }
 .pf-av { margin-bottom: var(--ui-s3); }
 .pf-av .face.lg { display: block; margin: 0; }
 .pf-av > .pf-lv { position: absolute; left: 50%; bottom: 0; margin: 0; transform: translate(-50%, 50%); box-shadow: 0 0 0 var(--ui-bw-strong) var(--ph-bg); }
