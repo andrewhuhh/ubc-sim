@@ -194,7 +194,7 @@ describe('repeats', () => {
     expect(sent).toHaveLength(2);
     await flushAlerts(hooks, now + ALERTS.flagMs + 8000 + ALERTS.flagGapMs);
     expect(sent).toHaveLength(3);
-    expect(logLine(sent[2])).toBe('**Flag · cast too fast** Repeat Rita (' + a.code + ') · ×7 in 10 min');
+    expect(logLine(sent[2])).toBe('**Flag · cast too fast** Repeat Rita (' + a.code + ') · 7 total in 10 min (including the first)');
     expect(color(sent[2])).toBe(CLASSES.flag.color);
     await flushAlerts(hooks, now + 2 * ALERTS.flagMs + 9000);
     expect(sent).toHaveLength(3);

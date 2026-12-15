@@ -198,6 +198,38 @@ const center = async (page, sel) => { const b = await page.locator(sel).first().
   v = await view();
   check(v.reason === 'move' && !v.active && v.played.includes('KeyW'), 'desktop: a fresh W ends it and still reaches play', v);
   check(await page.evaluate(() => window.tips.active === 'courierhand' && getComputedStyle(document.getElementById('tip-stack')).visibility === 'visible'), 'desktop: the still-applicable tip shows once it ends');
+  await page.waitForTimeout(GUARD);
+  const book = (fn, ...a) => page.evaluate(([fn, a]) => {
+    const q = window.talk.quests, b = q.book, t = q.ctx.tracker, id = 'homecoming';
+    if (fn === 'untrack') { window.talk.step(1); b.load([{ id, step: 1, done: false }], 'acct-untrack'); if (b.selected === id) b.toggle(id); t.show('track', { name: 'Rose Garden', icon: 'target', value: '900 m', dir: 1 }); }
+    if (fn === 'reload') b.load([{ id, step: q.step, done: false }], 'acct-untrack');
+    if (fn === 'retrack') b.toggle(id);
+    if (fn === 'unpin') t.clear('track');
+    return { selected: b.selected, step: q.step };
+  }, [fn, a]);
+  const quest = (v) => /homecoming/i.test(v.tracker || '');
+  await page.evaluate(() => { window.game.moves = true; });
+  await reset();
+  await book('untrack');
+  v = await settle();
+  check(!quest(v) && /rose garden/i.test(v.tracker || ''), 'untracked: the quest leaves the tracker and the unrelated pin stays', v.tracker);
+  await page.keyboard.press('KeyE');
+  await started();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(GUARD);
+  await page.keyboard.press('Escape');
+  v = await settle();
+  let b = await book('state');
+  check(!v.active && v.step === 2 && b.selected === null && !quest(v) && /rose garden/i.test(v.tracker || ''), 'untracked: talking, Skip and the step it passed leave it untracked, the pin kept', { v: { step: v.step, tracker: v.tracker, active: v.active }, b });
+  b = await book('reload');
+  v = await settle();
+  check(b.selected === null && !quest(v), 'untracked: still off after a reload', { b, tracker: v.tracker });
+  b = await book('retrack');
+  v = await settle();
+  check(b.selected === 'homecoming' && quest(v) && /rose garden/i.test(v.tracker || ''), 'tracking it again from the Notebook brings it back under the pin', { b, tracker: v.tracker });
+  await book('unpin');
+  v = await settle();
+  check(quest(v), 'and with the pin cleared it shows on its own', v.tracker);
   check(!errors.length, 'desktop: no page errors', errors);
   await ctx.close();
 }

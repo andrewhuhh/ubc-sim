@@ -52,7 +52,9 @@ function load() {
 }
 
 export class Notebook {
-  constructor({ player, bike, sound, close, name, look, photo }) {
+  constructor({ player, bike, sound, close, name, look, photo, quests }) {
+    this.quests = quests;
+    if (quests) quests.onChange = () => this.refreshQuests();
     this.P = player;
     this.look = look;
     this.bike = bike;
@@ -186,6 +188,8 @@ export class Notebook {
     root.querySelector('.next').addEventListener('click', () => this.flip(1));
     for (const b of root.querySelectorAll('[data-sec]')) b.addEventListener('click', () => { b.blur(); this.goSection(b.dataset.sec); });
     root.addEventListener('click', (e) => {
+      const quest = e.target.closest('[data-quest]');
+      if (quest && !this.turning) this.quests.toggle(quest.dataset.quest);
       const g = e.target.closest('[data-go]');
       if (g) this.goPage(this.pages.findIndex((p) => p.key === g.dataset.go));
       const f = e.target.closest('[data-finish]');
@@ -219,6 +223,7 @@ export class Notebook {
     const S = this.S, pages = [], pad = () => { if (pages.length % 2) pages.push({ key: 'blank', sec: pages[pages.length - 1].sec, html: '' }); };
     const list = acts(S);
     pages.push({ key: 'contents', sec: 'todo', html: this.contents(list) });
+    pages.push({ key: 'quests', sec: 'quests', html: this.questPage() });
     for (const a of list) pages.push({ key: 'a:' + a.id, sec: 'todo', ids: [a.id, ...a.stamps.map((s) => s.id)], html: this.activity(a, S) });
     pad();
     const feats = list.flatMap((a) => a.stamps.map((s) => ({ a, s })));
@@ -236,6 +241,29 @@ export class Notebook {
     for (let i = 0; i < Math.max(1, shots.length); i += PER_PHOTO_PAGE) pages.push({ key: 'photos' + i, sec: 'photos', html: this.photoPage(shots.slice(i, i + PER_PHOTO_PAGE), i, shots.length) });
     pad();
     this.pages = pages;
+  }
+
+  questPage() {
+    const entries = this.quests?.entries || [];
+    return '<h1>Active quests</h1>' + (entries.length ? entries.map((q) => {
+      const on = this.quests.selected === q.id;
+      return '<section class="nb-quest"><h2 class="nb-group">' + esc(q.name) + '</h2>'
+        + '<p class="nb-note">' + esc(q.step) + '</p>'
+        + (q.detail ? '<p class="nb-note">' + esc(q.detail) + (q.at ? ' · ' + esc(q.at) : '') + '</p>' : '')
+        + '<div><span>Step ' + (q.index + 1) + ' of ' + q.total + '</span>'
+        + '<button type="button" data-quest="' + esc(q.id) + '" class="nb-finish' + (on ? ' on' : '') + '">' + (on ? 'Untrack' : 'Track') + '</button></div></section>';
+    }).join('') : '<p class="nb-note">No active quests</p>');
+  }
+
+  refreshQuests() {
+    if (!this.open || this.turning) return;
+    const page = this.pages.find((p) => p.key === 'quests');
+    page.html = this.questPage();
+    const el = this.pages[this.page] === page ? this.left : !single() && this.pages[this.page + 1] === page ? this.right : null;
+    if (!el) return;
+    const focus = document.activeElement?.dataset.quest;
+    el.innerHTML = page.html;
+    if (focus) Array.from(el.querySelectorAll('[data-quest]')).find((b) => b.dataset.quest === focus)?.focus();
   }
 
   contents(list) {
@@ -367,7 +395,7 @@ export class Notebook {
     this.left.dataset.no = one ? real.indexOf(L) + 1 + ' / ' + real.length : this.page + 1;
     this.right.dataset.no = this.page + 2;
     const sec = L?.sec;
-    for (const b of this.root.querySelectorAll('[data-sec]')) b.classList.toggle('on', b.dataset.sec === sec);
+    for (const b of this.root.querySelectorAll('[data-sec]')) b.classList.toggle('on', b.dataset.sec === sec || b.dataset.sec === R?.sec);
     this.root.querySelector('.prev').disabled = this.step(-1) < 0;
     this.root.querySelector('.next').disabled = this.step(1) < 0;
     this.hint.innerHTML = '<span><kbd>' + K.text('left') + '</kbd><kbd>' + K.text('right') + '</kbd> flip</span><span><kbd>1</kbd>–<kbd>' + SECTIONS.length + '</kbd> tabs</span><span><kbd>' + K.text('handbook') + '</kbd> put away</span>';

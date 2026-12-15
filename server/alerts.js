@@ -15,6 +15,7 @@ import { ALERTS } from './modconfig.js';
 import { REPORT, PRINTQ, MARKET_REV, NEWSPHOTO } from '../src/net/protocol.js';
 import { generatedName } from '../src/net/autoname.js';
 import { hookFor, postDiscord } from './discord.js';
+import { expiredDrops } from './dropflags.js';
 import { flagText, flagWhat, OFFENCES, usd } from './flagtext.js';
 import { CLASSES } from './linestyle.js';
 
@@ -310,7 +311,7 @@ const flagKey = (kind, accountId, sig) => ('flag:' + kind + ':' + accountId + ':
 /**
  * An anomaly worth a human look (server/save.js logAnomaly, kinds in ALERTS.flags), as a sentence (server/flagtext.js).
  * The first of a kind, account and err (the flag's sig) goes out at once; repeats within ALERTS.flagMs are counted and
- * the minute cron (flushAlerts) sends one "×N in 10 min" line when the window closes. First hits inside the global
+ * the minute cron (flushAlerts) sends the total including the first when the window closes. First hits inside the global
  * ALERTS.flagGapMs join the next burst summary without starting a repeat window. Inside a request it never holds up
  * the answer. Never rejects.
  */
@@ -339,13 +340,13 @@ export function flagAlert(env, accountId, kind, detail, now = Date.now()) {
   return p;
 }
 
-/** The "×N in 10 min" line for a flag key whose window closed with `held` repeats counted after its first line. */
+/** The total for a flag key whose window closed with `held` repeats counted after its first line. */
 async function flushFlag(env, key, held) {
   const res = await env.DB.prepare('UPDATE mod_alerts SET held = 0 WHERE key = ? AND held = ?').bind(key, held).run();
   if (!res.meta.changes) return false;
   const [, kind, accountId, ...rest] = key.split(':');
   const acct = (await account(env, accountId)) || { id: accountId };
-  return send(env, flagClass(kind), '**Flag · ' + safe(flagWhat(kind, rest.join(':'))) + '** ' + who(acct), ['×' + (held + 1) + ' in ' + Math.round(ALERTS.flagMs / 60e3) + ' min'], 'automod');
+  return send(env, flagClass(kind), '**Flag · ' + safe(flagWhat(kind, rest.join(':'))) + '** ' + who(acct), [(held + 1) + ' total in ' + Math.round(ALERTS.flagMs / 60e3) + ' min (including the first)'], 'automod');
 }
 
 /** Drain at most eight gap collisions per minute, grouped into one card per severity. */
@@ -368,5 +369,7 @@ async function flushFlags(env, now) {
   const gaps = await flushGap(env, now);
   const { results } = await env.DB.prepare("SELECT key, held FROM mod_alerts WHERE key LIKE 'flag:%' AND held > 0 AND sent_at <= ? LIMIT 20").bind(now - ALERTS.flagMs).all();
   for (const { key, held } of results) await flushFlag(env, key, held);
-  return results.length + gaps;
+  const drops = hookFor(env, 'automod') ? await expiredDrops(env, now) : [];
+  for (const row of drops) await flagAlert(env, row.account_id, 'econ', JSON.parse(row.detail), now);
+  return results.length + gaps + drops.length;
 }

@@ -101,7 +101,8 @@ function made(ref, u) {
   uidOf.set(ref, u);
 }
 
-function forget(cid, n) {
+function forget(cid, n, result) {
+  recs.get(keyOf(cid, n))?.receipt?.(result);
   recs.delete(keyOf(cid, n));
   store.del(keyOf(cid, n));
 }
@@ -217,6 +218,13 @@ export function act(action) {
   return run(action).r;
 }
 
+export function actWithReceipt(action) {
+  return new Promise((resolve) => {
+    const { r } = run(action, false, resolve);
+    if (!r.ok) resolve(r);
+  });
+}
+
 /** What an action would do to the shown economy now, without running or sending it (a sale's total before you confirm it). */
 export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear(), posters });
 
@@ -242,18 +250,18 @@ export function request(action) {
   });
 }
 
-function run(action, unpredicted = false) {
+function run(action, unpredicted = false, receipt) {
   if (recs.size >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
   const a = retarget({ ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) }, (u) => refOf.get(u) ?? u);
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
   const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear(), posters });
   if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
   mine.n++;
-  recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a });
+  recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a, receipt });
   store.set(keyOf(mine.cid, a.n), a);
   if (!r.ok) return { a, r };
   if (r.item) made(mine.cid + ':' + a.n, r.item.u);
-  show(next, a, r);
+  show(next, a, receipt ? { ...r, pending: true } : r);
   schedule(DELAY);
   return { a, r };
 }
@@ -309,7 +317,7 @@ async function send() {
       for (const x of r.data.results) if (x.err && x.err !== 'funds') note('warn', 'economy: server refused ' + (acts.find((a) => a.n === x.n)?.t || '?') + ' (' + x.err + ')');
     } else if (r.status === 400) {
       note('warn', 'economy: dropped a batch the server could not read');
-      for (const a of acts) forget(q.cid, a.n);
+      for (const a of acts) forget(q.cid, a.n, { ok: false, err: 'bad_batch' });
       letGo(q.cid);
       take(base);
     } else if (r.status === 401) {
@@ -341,7 +349,9 @@ function take(keys, cid = null, seen = null, results = null) {
     }
     if (learned.size > UIDS_MAX) for (const k of [...learned.keys()].slice(0, learned.size - UIDS_MAX)) learned.delete(k);
     store.set('ledger.uids', Object.fromEntries(learned));
-    for (const r of [...recs.values()]) if (r.cid === cid && r.a.n <= seen) forget(cid, r.a.n);
+    for (const r of [...recs.values()]) {
+      if (r.cid === cid && r.a.n <= seen) forget(cid, r.a.n, r.receipt && results?.find((x) => x.n === r.a.n));
+    }
     letGo(cid);
   }
   const next = fold();

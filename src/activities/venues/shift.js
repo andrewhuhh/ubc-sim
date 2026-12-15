@@ -1,6 +1,6 @@
 import { Site, Cast, signMaterial, keyChip, npcLook, pick, gameHour } from '../kit/socialkit.js';
 import { isTyping, clamp, loadBest, saveBest } from '../kit/clubkit.js';
-import { earn, money } from '../../economy/wallet.js';
+import { shiftPay, money } from '../../economy/wallet.js';
 import { MENU, WAGE } from '../../economy/prices.js';
 import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../../ui/kit/icons.js';
@@ -130,7 +130,6 @@ export class Shift {
     this.shift = null;
     this.ctx.tips?.hide('shift');
     const total = sh.tips + sh.pay;
-    if (total > 0) earn(total / 100, V.id);
     const prev = this.best.tips || 0, record = sh.tips > prev;
     if (record) {
       this.best = { tips: sh.tips, served: sh.served };
@@ -138,10 +137,17 @@ export class Shift {
     }
     const row = (k, v) => '<li><span>' + k + '</span><b>' + v + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shift</span><b>' + V.name + (sh.rush ? ' · ' + V.rushName.toLowerCase() : '') + '</b></div>'
-      + '<div class="cc-total"><b>' + money(sh.tips) + '</b><span>in tips · ' + sh.served + ' served</span></div>'
-      + '<ul class="ui-list">' + row('Wages', money(sh.pay)) + row('Walked out', sh.lost) + row('Wrong items', sh.wrong) + row('Paid to your meal plan', money(total)) + '</ul>'
+      + '<div class="cc-total"><b>' + sh.served + '</b><span>served</span></div>'
+      + '<ul class="ui-list">' + row('Tip score', money(sh.tips)) + row('Walked out', sh.lost) + row('Wrong items', sh.wrong)
+      + '<li><span>Meal plan credit</span><b data-credit>' + (total ? 'Pending' : money(0)) + '</b></li></ul>'
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev ? 'Best tips yet! Previous ' + money(prev) : 'First shift done!') : 'Best tips ' + money(prev)) + '</div>'
       + '<div class="cc-foot">' + K.hint('interact') + ' at the till for another shift</div>', 16000);
+    if (total > 0) {
+      const credit = this.ui.card.querySelector('[data-credit]');
+      shiftPay(total, V.id).then((r) => {
+        credit.textContent = r?.ok === false ? 'Refused' : r?.ok && Number.isInteger(r.c) ? money(r.c) : 'Unconfirmed';
+      });
+    }
     if (text) this.ctx.toast(text, 2400);
     this.ctx.sound?.chime?.([659, 784, 988]);
     this.ctx.net?.send('clubscore', { c: V.id, s: sh.tips });

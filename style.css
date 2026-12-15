@@ -1289,6 +1289,11 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .nb-cond.c3 { color: var(--ui-gold-ink); }
 .nb-finish { margin-top: var(--ui-s0); padding: 1px var(--ui-s2); border: 1.5px solid currentColor; border-radius: var(--ui-r-pill); background: none; color: var(--nb-red); font: inherit; font-size: 0.85em; font-weight: 700; cursor: pointer; }
 .nb-finish.on { background: var(--nb-red); color: var(--ui-white); }
+.nb-quest { margin-top: var(--ui-s5); }
+.nb-quest > div { display: flex; align-items: center; gap: var(--ui-s4); margin-top: var(--ui-s2); color: var(--ui-text-2); }
+.nb-quest button { min-height: calc(var(--ui-hit) + var(--ui-s1)); margin: 0; padding-inline: var(--ui-s4); font-size: var(--ui-t-lg); }
+.nb-quest button:active { box-shadow: var(--ui-ring); }
+@media (hover: hover) { .nb-quest button:hover { text-decoration: underline; } }
 .nb-hint-l { font-size: var(--ui-t-lg); color: #8a8f9c; }
 .nb-polaroid.dex { width: 84%; margin: var(--ui-s3) auto 0; padding: calc(var(--ui-s1) + var(--ui-s0)) calc(var(--ui-s1) + var(--ui-s0)) var(--ui-s2); }
 .nb-polaroid.dex .nb-tape { width: 58px; margin-left: -29px; }
@@ -1352,6 +1357,9 @@ body.touch .nb-hint { display: none; }
   .nb-leaf .backface { display: none; }
   .nb-tabs { right: var(--ui-s2); top: calc(calc(var(--ui-s6) + var(--ui-s2)) * -1); flex-direction: row; }
   .nb-tabs button { width: auto; padding: var(--ui-s1) calc(var(--ui-s2) + var(--ui-s0)); border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; }
+  #notebook .nb-tabs { inset-inline: var(--ui-s2); top: calc(-1 * var(--ui-s7)); gap: var(--ui-s0); }
+  #notebook .nb-tabs button { flex: auto; min-height: var(--ui-s7); padding: 0 var(--ui-s0); text-align: center; font-size: var(--ui-t-ml); transform: none; }
+  #notebook .nb-tabs button:is(.on, :active) { text-decoration: underline; }
 }
 
 #stop-board { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(380px, calc(100vw - var(--ui-s6))); max-height: min(560px, calc(100vh - calc(var(--ui-s6) + var(--ui-s2)))); transform: translate(-50%, -50%); overflow: visible; background: var(--ui-white); color: var(--ui-text); }

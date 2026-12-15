@@ -18,6 +18,7 @@ import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
 import { schoolAt, seedOf } from '../src/activities/fishing/schools.js';
+import { trackDrop, dropRecord } from './dropflags.js';
 
 const TRIES = 4;
 /**
@@ -180,6 +181,7 @@ export async function econ(request, env, now = Date.now()) {
       return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
     const results = [], odd = [], news = [], landed = [], fishReceipts = [], tels = [];
+    const drops = new Map();
     let rides = 0;
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
@@ -215,9 +217,15 @@ export async function econ(request, env, now = Date.now()) {
       }
       if (r.ok && a.t === 'fare') rides++;
       results.push({ n: a.n, ...r });
+      if (before !== book.meter.line) delete book.drop;
+      if (a.t === 'drop' && (r.err === 'early' || r.ok)) {
+        trackDrop(book, drops, before.at, r.ok, now);
+        continue;
+      }
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c, ...(a.t === 'cast' && !r.ok ? castSpot(a, fix, now) : {}) });
     }
     const kept = made.slice(-RECEIPTS), also = [];
+    for (const d of drops.values()) also.push(dropRecord(env, accountId, d));
     if (table) {
       delete book.seen[cid];
       also.push(env.DB.prepare('INSERT INTO econ_cids (account_id, cid, n, made, at) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 ON CONFLICT (account_id, cid) DO UPDATE SET n = excluded.n, made = excluded.made, at = excluded.at').bind(accountId, cid, seen, JSON.stringify(kept), now));

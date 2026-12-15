@@ -94,6 +94,32 @@ export class Track {
     return same(this.now, values);
   }
 
+  /** Move both steps with a platform before simulating, so only motion relative to it is blended. */
+  carry(dx, dy, dz, yaw, write = true) {
+    if (!this.ready || !this.holds(this.curr)) return;
+    const a = this.prev, b = this.curr, x = a[0] - b[0], z = a[2] - b[2];
+    b[0] += dx;
+    b[1] += dy;
+    b[2] += dz;
+    a[0] = b[0] + x * Math.cos(yaw) + z * Math.sin(yaw);
+    a[1] += dy;
+    a[2] = b[2] - x * Math.sin(yaw) + z * Math.cos(yaw);
+    if (this.quat >= 0) {
+      const q = this.quat, c = Math.cos(yaw / 2), s = Math.sin(yaw / 2);
+      for (const v of [a, b]) {
+        const x = v[q], y = v[q + 1], z = v[q + 2], w = v[q + 3];
+        v[q] = c * x + s * z;
+        v[q + 1] = c * y + s * w;
+        v[q + 2] = c * z - s * x;
+        v[q + 3] = c * w - s * y;
+      }
+    } else if (this.angles.length) {
+      a[this.angles[0]] += yaw;
+      b[this.angles[0]] += yaw;
+    }
+    if (write) this.write(b);
+  }
+
   /** Shows the blend until `restore`. Skipped when something moved the thing after the step (a bike mount reparents the avatar), so a stale blend never lands on it. */
   show(alpha) {
     if (this.ready && this.holds(this.curr)) this.write(this.at(alpha));

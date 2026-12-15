@@ -1397,7 +1397,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside && !hubs.busy, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
-handbook = new Notebook({ player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
+handbook = new Notebook({ quests: quests.book, player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
 Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
@@ -2145,7 +2145,7 @@ function frame(now) {
   helm.frame(serverClock.now());
   charters.update(serverClock.now(), P.pos, realm.inside);
   restore.frame(state === 'play', dt);
-  aboard.carry();
+  aboard.carry(shown[0], view);
   aboard.sync(mp.net);
   prof.lap('charters');
   const n = clock.advance(elapsed), posed = avatar.queued;

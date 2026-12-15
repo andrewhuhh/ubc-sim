@@ -149,17 +149,19 @@ const UI = {
     }
     await frames(4);
   },
-  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig) or 'dead' (a line out with no bait). */
+  /** The fishing HUD over a bobber (activities/fishing/fishhud.js): arg 'jig' (the jig falling through the green), 'sink' (sinking toward a snag), 'nib' (a nibble on the jig), 'dead' (a line out with no bait) or, on a Deep-Sea line (fishing.js deadLine), 'reelin' (the server holds no line, the bait still on) or 'baitlost' (a fish took it). */
   async fishhud(arg = 'jig') {
     const { fishHud, paintTackle } = await import('../src/activities/fishing/fishhud.js');
     document.body.style.background = '#3f6f86';
     const hud = Object.assign(document.createElement('div'), { id: 'hud' });
     document.body.append(hud);
     const el = fishHud(hud), at = 'translate(' + innerWidth / 2 + 'px,' + innerHeight / 2 + 'px)';
-    if (arg === 'dead') {
+    if (arg === 'dead' || arg === 'reelin' || arg === 'baitlost') {
+      const [{ Fishing }, { ROD }] = await Promise.all([import('../src/activities/fishing/fishing.js'), import('../src/activities/fishing/roddata.js')]);
+      const f = { equipped: true, state: 'wait', wet: true, bait: null, castRod: arg === 'dead' ? null : ROD.deep, gear: arg === 'baitlost' || arg === 'dead' ? 'bare' : 'bait' };
       el.dead.hidden = false;
       el.dead.style.transform = at;
-      el.deadName.textContent = 'No bait';
+      el.deadName.textContent = Fishing.prototype.deadLine.call(f);
     } else {
       const tk = { jig: { k: 'jig drop', v: 0.22, g: 0.41 }, sink: { k: 'jig warn', v: 0.86, g: 0.41 }, nib: { k: 'jig drop nib', v: 0.3, g: 0.41 } }[arg];
       el.tackle.hidden = false;
@@ -171,7 +173,7 @@ const UI = {
   /**
    * The Deep-Sea drop's free-spool meter (ui/kit/meter.js SpoolMeter) painted by the real Fishing.spoolHud over open
    * water: arg 'drop' (cast, no hold yet), 'hold' (the second hold running), 'hot' (that hold near its overrun), 'set'
-   * (the drift set it past the band-4 mark), 'tangle' (a hold past the tick, with its toast) or 'tip' (the first-use tip
+   * (the drift set it past the band-4 mark), 'tangle' (a hold past the tick, with its toast), 'late' (set at band 4, then the server's dd corrected it to band 0) or 'tip' (the first-use tip
    * over 'hold'). Reports the painted label, classes and parts (`paint`). 'live' plays it: hold the mouse, a touch or
    * Space to let line run; once it sets, a press starts the next drop (window.spoolLog lists each drop's holds and band).
    */
@@ -231,14 +233,15 @@ const UI = {
       hot: { since: 2340, holds: [[700, 1540], [1720, null]] },
       set: { since: 3300, holds: [[700, 1540], [1720, 2360], [2540, 3070]], set: true },
       tangle: { since: 2500, holds: [[700, 1540], [1720, 2424]], set: true },
+      late: { since: 3800, holds: [[700, 1540], [1720, 2360], [2540, 3070]], set: true, dd: 0 },
       tip: { since: 1900, holds: [[700, 1540], [1720, null]] },
     }[arg];
-    const at = serverNow() - S.since, f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: S.holds, dropSet: S.set ? spoolOf(S.holds) : null };
+    const at = serverNow() - S.since, f = { state: 'wait', castRod: ROD.deep, wet: true, bait: { line: { at, dp: 1 } }, castAt: at, holds: S.holds, dropSet: S.set ? spoolOf(S.holds) : null, dropBand: S.dd ?? null };
     const paint = Fishing.prototype.spoolHud.call(f);
     meter.paint(paint);
     if (arg === 'tangle') {
       const toast = document.getElementById('toast');
-      fillToast(toast, 'Tangled · Drop set shallower');
+      fillToast(toast, 'Overrun · still fishing');
       toast.hidden = false;
     }
     if (arg === 'tip') new Tips(() => {}).show('drop');
@@ -748,11 +751,40 @@ const UI = {
     const [{ VENUES }, { venues }, { ClubUI }] = await Promise.all([import('../src/activities/venues/venuedata.js'), import('../src/activities/venues/venues.js'), import('../src/activities/kit/clubkit.js')]);
     document.body.style.background = 'linear-gradient(#6f7c88,#c9c2b3)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud" style="position:fixed;inset:0"></div>');
-    const ui = new ClubUI(), V = VENUES.find((x) => x.id === arg);
+    const [id, payout] = arg.split(':');
+    const ui = new ClubUI(), V = VENUES.find((x) => x.id === id);
     const ctx = { scene: new THREE.Scene(), player: { pos: new THREE.Vector3() }, state: () => 'play', toast() {}, hour: () => 12 };
     const v = venues(ctx, ui).find((x) => x.V === V);
     if (V.kind === 'shift') {
       v.shift = { left: 48, rush: true, tips: 185, pay: 150, served: 3, lost: 0, wrong: 0, streak: 3, tray: [V.menu[0].id] };
+      if (payout) {
+        const [{ fresh, apply }, { account }, { owner }, { onWallet, money }] = await Promise.all([
+          import('../src/economy/actions.js'), import('../src/net/account.js'), import('../src/net/saves.js'), import('../src/economy/wallet.js')]);
+        const state = fresh(), now = Date.now(), gains = [];
+        const expected = { normal: 335, partial: 121, capped: 0, pending: 'Pending', refused: 'Refused', duplicate: 'Unconfirmed' }[payout];
+        const meter = { pay: { [id]: { left: expected, at: now } } };
+        onWallet((_, gain, src) => { if (gain > 0) gains.push([src, gain]); });
+        const real = window.fetch;
+        window.fetch = async (url, opts) => {
+          if (new URL(url, location.href).pathname !== '/api/econ') return real(url, opts);
+          const [a] = JSON.parse(opts.body).acts;
+          if (a.src !== id || a.c !== 335) throw new Error('Unexpected shift claim');
+          const result = payout === 'refused' ? { ok: false, err: 'bad_source' } : payout === 'duplicate' ? { dup: true } : apply(state, a, { now, meter, server: true });
+          return Response.json({ version: 2, from: 1, seen: a.n, sections: { all: { keys: state } }, results: [{ n: a.n, ...result }] });
+        };
+        v.finish();
+        const credit = ui.card.querySelector('[data-credit]');
+        if (credit.textContent !== 'Pending' || gains.length) throw new Error('Premature shift credit');
+        if (payout !== 'pending') {
+          account.online = true;
+          owner.start();
+          for (let i = 0; i < 60 && credit.textContent === 'Pending'; i++) await frames(1);
+        }
+        await frames(4);
+        if (credit.textContent !== (typeof expected === 'number' ? money(expected) : expected)
+          || JSON.stringify(gains) !== JSON.stringify(expected > 0 ? [[id, expected]] : [])) throw new Error('Shift credit mismatch: ' + credit.textContent + JSON.stringify(gains));
+        return { credit: credit.textContent, gains };
+      }
       v.queue = [{ state: 'order', name: 'Maya', order: [V.menu[0].id, V.menu[2].id], patience: 9, max: 14 }, { state: 'wait' }, { state: 'wait' }];
     } else {
       const t = v.groove.now(), g = Math.floor(t / v.bar) - 2, notes = [];
@@ -2564,6 +2596,7 @@ const UI = {
    */
   async notebook(arg = 'full') {
     localStorage.clear();
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
     const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
@@ -2579,7 +2612,13 @@ const UI = {
     }
     const { Notebook } = await import('../src/ui/notebook/notebook.js');
     if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
-    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    const { QuestBook } = await import('../src/activities/quests/questbook.js');
+    const quests = new QuestBook();
+    if (save === 'quests') {
+      quests.load([{ id: 'homecoming', step: 2 }], 'capture');
+      quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
+    }
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
     window.notebook = { nb, report, cycle: [] };

@@ -110,7 +110,8 @@ function tilted(track, d, a, b, k) {
   const out = (track.drive ||= []);
   out.length = d.length;
   for (let i = 0; i < d.length; i++) out[i] = d[i];
-  for (let i = deck ? 2 : 3; i <= (deck ? 5 : 4); i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  for (let i = deck ? 2 : 3; i <= 4; i++) out[i] = a[i] + (b[i] - a[i]) * k;
+  if (deck) out[5] = a[5] + wrap(b[5] - a[5]) * k;
   return out;
 }
 
