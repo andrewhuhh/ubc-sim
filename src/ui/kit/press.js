@@ -30,13 +30,14 @@ function shrink(button, press, touch) {
   const style = getComputedStyle(button);
   const duration = parseFloat(style.getPropertyValue('--ui-dur-1'));
   if (!duration || !button.animate) return;
-  if (!touch) {
+  const face = button.matches('.ui-group') && button.childElementCount === 1 ? button.firstElementChild : button;
+  if (!touch && face === button) {
     const edge = getComputedStyle(button, '::before').content === 'none' ? 'ui-press-edge'
       : getComputedStyle(button, '::after').content === 'none' ? 'ui-press-after' : null;
     if (edge && style.overflow === 'hidden' && button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight) button.classList.add('ui-press-clip');
     if (edge) button.classList.add(edge);
   }
-  press.animation = button.animate([{ transform: 'scale(1)' }, { transform: 'scale(var(--ui-press-scale))' }], {
+  press.animation = face.animate([{ transform: 'scale(1)' }, { transform: 'scale(var(--ui-press-scale))' }], {
     duration, fill: 'both', composite: 'add', easing: style.getPropertyValue('--ui-ease-out').trim(),
   });
 }
