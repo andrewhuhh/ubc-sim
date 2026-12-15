@@ -1,5 +1,6 @@
 // The Courier phone app (activities/courier/courier.js): the board by tier and the open job with its clock.
 import { TIERS, STOPS } from '../../activities/courier/courierdata.js';
+import { COURIER } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { serverNow } from '../../net/account.js';
 import { clock, formatDuration } from '../../core/realtime.js';
@@ -13,7 +14,8 @@ const timer = (ms) => (ms < 0 ? '-' + clock(-ms, Math.floor) : clock(ms));
 
 function jobRow(b) {
   return '<li><button type="button" class="ui-row cx-job" data-take="' + b.id + '"' + (b.lock ? ' disabled' : '') + '><span><b>' + esc(STOPS[b.from].name) + ' ' + icon('arrow-right', 'sm') + ' ' + esc(STOPS[b.to].name) + '</b>'
-    + '<small>' + icon(MODE[b.tier], 'sm') + km(b.dist) + ' · ' + formatDuration(b.par, Math.ceil) + '</small></span>'
+    + '<small>Pickup <span data-pickup="' + b.from + '">' + km(b.pickup) + '</span></small>'
+    + '<small>' + icon(MODE[b.tier], 'sm') + km(b.dist) + ' · ' + clock(b.par) + '</small></span>'
     + (b.lock ? '<b class="cx-lock">' + icon('lock', 'sm') + 'Level ' + b.lock + '</b>' : '<b>' + money(b.pay) + '</b>') + '</button></li>';
 }
 
@@ -41,13 +43,23 @@ export function courierApp({ courier }) {
       pane.innerHTML = '<p class="ui-empty">Offline</p>';
       return;
     }
-    const rows = d.board.filter((b) => !b.taken);
+    if (!j && d.today >= COURIER.max) {
+      pane.innerHTML = '<p class="ui-empty">No more jobs today</p>';
+      return;
+    }
+    const rows = d.board.filter((b) => !b.taken && b.id !== j?.id)
+      .map((b) => ({ ...b, pickup: courier.pickupDistance(b.from) }))
+      .sort((a, b) => a.pickup - b.pickup);
     pane.innerHTML = Object.keys(TIERS).map((t) => {
       const list = rows.filter((b) => b.tier === t);
       return list.length ? '<h3 class="ui-h">' + TIERS[t].name + '</h3><ul class="ui-group cx-job-list">' + list.map(jobRow).join('') + '</ul>' : '';
     }).join('') || '<p class="ui-empty">New jobs in ' + formatDuration(d.next - serverNow(), Math.ceil) + '</p>';
   };
   const tick = () => {
+    for (const s of el.querySelectorAll('[data-pickup]')) {
+      const distance = km(courier.pickupDistance(s.dataset.pickup));
+      if (s.textContent !== distance) s.textContent = distance;
+    }
     const c = el?.querySelector('[data-clock]');
     if (c) c.textContent = timer(courier.left());
   };

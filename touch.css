@@ -148,6 +148,11 @@ body.touch #toast { top: calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h,
 body.touch #toast:has(.note-acts) { top: clamp(var(--t-a), calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)), calc(100dvh - var(--t-action-bottom) - var(--t-ctx-h, 0px) - var(--t-toast-h, 0px))); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
 body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-b); bottom: auto; transform: none; }
+body.touch #tracker[data-courier]:not([hidden]) { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: var(--ui-s2); max-width: min(calc(100vw - var(--sl) - var(--t-side) - var(--ui-s4)), var(--ui-minimap) * 2); }
+body.touch #tracker[data-courier] #tk-value { font-size: var(--ui-t-lg); white-space: nowrap; }
+body.touch #tracker[data-courier] #tk-list { grid-column: 1 / -1; margin-top: var(--ui-s1); gap: var(--ui-s0); }
+body.touch #tracker[data-courier] #tk-list li.delivery + li.next { display: none; }
+body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-pill:only-child { min-height: var(--ui-hit); }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
 body.touch .race-quit { display: none; }
 body.touch #club-hud { width: min(260px, 60vw); }
@@ -205,6 +210,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #minimap { top: var(--t-a); right: var(--sr); width: var(--ui-minimap-touch-short); height: var(--ui-minimap-touch-short); }
   body.touch #cash { top: calc(var(--t-a) + var(--ui-minimap-touch-short) + var(--ui-s2)); right: var(--sr); width: var(--ui-minimap-touch-short); }
   body.touch :is(#race-card, #club-hud, #tracker) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4) + 22vh + var(--ui-s3)); }
+  body.touch #tracker[data-courier]:not([hidden]) { left: calc(var(--sl) + 28vw + var(--ui-s2)); top: calc(var(--t-a) + var(--ui-s7)); max-width: calc(var(--ui-minimap) + var(--ui-s7)); }
   body.touch #chat { width: 28vw; }
   body.touch #t-chips { max-width: calc(33vw - var(--t-side) - var(--ui-s2)); }
   body.touch :is(#race-card, #club-hud) { width: min(calc(var(--ui-s7) * 5), 30vw); }
@@ -218,6 +224,9 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
   .t-pill.t-rod:not([data-leave]) { right: calc(var(--sr) + var(--ui-minimap-touch-short)); bottom: calc(var(--sb) + var(--ui-s7) + var(--ui-s6)); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
+  body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-ctx:has(.t-pill:only-child) { left: calc(50% - var(--ui-s6)); --t-ctx-w: calc(var(--ui-s7) * 3); }
 }
 }
 
