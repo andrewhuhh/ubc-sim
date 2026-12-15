@@ -336,6 +336,7 @@ const phone = new Phone({
   onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
+  shortcutBusy: () => mp.chat.isOpen || focused() || clubs.busy,
   putAway: () => held.close(),
   noted: tabIcon.waiting,
   buzz: (n) => {
@@ -1418,7 +1419,7 @@ held = new Held({
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
-  if (!app) return phone.onKey(e);
+  if (!app) return phone.onKey(e, held.esc);
   if (e.repeat) return true;
   if (phone.app === app) held.close();
   else phone.openApp(app);

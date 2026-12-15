@@ -1,4 +1,4 @@
-import { refresh as refreshKeys } from '../../core/bindings.js';
+import { bindings as K, refresh as refreshKeys } from '../../core/bindings.js';
 import { dateLabel, gameAt, tideState, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
 import { shownBalance, onBalance, money } from '../../economy/wallet.js';
@@ -6,6 +6,7 @@ import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { placeholderName } from '../../net/protocol.js';
 import { icon } from '../kit/icons.js';
+import { pressShortcut } from '../kit/shortcut.js';
 import { autoclose } from '../ui.js';
 import { hand, dressHand } from '../kit/hand.js';
 import { ICONS } from './icons.js';
@@ -504,12 +505,18 @@ export class Phone {
     }).join('');
   }
 
-  onKey(e) {
+  onKey(e, escOwner) {
     if (this.screen === 'home' && !this.trayOn && ['ArrowLeft', 'ArrowRight'].includes(e.code) && this.pager.children.length > 1) {
       this.turn(this.page + (e.code === 'ArrowRight' ? 1 : -1));
       return true;
     }
-    return !!this.apps.get(this.app)?.onKey?.(e);
+    const app = this.apps.get(this.app);
+    if (app?.onKey?.(e)) return true;
+    if (!app?.shortcutRoot || !escOwner || this.screen !== 'app' || this.trayOn || this.drag.moved || !K.live('weapon1') || this.ctx.shortcutBusy?.()) return false;
+    const root = app.shortcutRoot();
+    if (!root) return false;
+    const selected = app.shortcutSelection?.();
+    return !!app.onShortcut?.(e, escOwner, selected) || pressShortcut(e, root, escOwner, selected);
   }
 
   back() {

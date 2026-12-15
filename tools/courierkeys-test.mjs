@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const browser = await chromium.launch();
+const errors = [];
+
+async function check(touch) {
+  const page = await browser.newPage(touch ? { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } : {});
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', (route) => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== 'http://capture.test' || /^\/(api|data)\/|\/(main|world)\.js$/.test(pathname)) {
+      errors.push(pathname);
+      return route.abort();
+    }
+    return route.fulfill({ path: root + pathname.slice(1) });
+  });
+  await page.goto('http://capture.test/tools/capture.html?ui=courier&arg=jobs');
+  await page.waitForFunction(() => window.capture);
+  await page.evaluate(async () => {
+    if (!window.capture.ok) throw Error(window.capture.error);
+    const { phone, courier } = window.__courier;
+    const { Held } = await import('/src/player/held.js');
+    const { bindings: K } = await import('/src/core/bindings.js');
+    const { pushEsc, popEsc } = await import('/src/core/escape.js');
+    const { TableRail } = await import('/src/activities/casino/rail.js');
+    const noop = () => {};
+    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
+    const actions = [], world = [];
+    document.body.append(Object.assign(document.createElement('div'), { id: 'hud' }));
+    const rail = new TableRail((action) => actions.push(action), noop);
+    K.context(() => ({ table: !!rail.game }));
+    Object.assign(window, { phone, courier, held, K, actions, world, rail, modal: (on) => (on ? pushEsc : popEsc)(noop) });
+    courier.take = (id) => {
+      actions.push(id);
+      courier.job = { ...courier.data.board.find((b) => b.id === id), state: 'taken', took: Date.now() };
+      courier.emit();
+    };
+    courier.track = () => actions.push('track');
+    courier.cancel = () => actions.push('drop');
+    held.register({ id: 'phone', key: 'phone', root: phone.root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.open('phone');
+    phone.root.classList.add('held-in');
+    addEventListener('keydown', (e) => {
+      if (!held.keydown(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    addEventListener('keydown', (e) => world.push(e.code));
+  });
+  const press = (key) => page.keyboard.press(key);
+  const actions = () => page.evaluate(() => actions.splice(0));
+  const rows = page.locator('[data-take]');
+  const ids = () => rows.evaluateAll((list) => list.map((row) => row.dataset.take));
+  const tabs = page.locator('.cx-tabs .on');
+  const first = (await ids())[0];
+  if (touch) {
+    await press('8');
+    await press('1');
+    assert.equal(await tabs.getAttribute('data-tab'), 'jobs');
+    assert.deepEqual(await actions(), []);
+    await rows.first().tap();
+    await page.tap('[data-track]');
+    await page.tap('[data-cancel]');
+    assert.deepEqual(await actions(), [first, 'track', 'drop']);
+    return;
+  }
+  assert.equal(await rows.count(), 6);
+  assert.equal(await rows.last().isDisabled(), true);
+  for (const key of ['Enter', 'Tab', 'e', 'w', 'm', 'F2', '6']) await press(key);
+  assert.deepEqual(await page.evaluate(() => world.splice(0)), ['Enter', 'Tab', 'KeyE', 'KeyW', 'KeyM', 'F2', 'Digit6']);
+  await page.evaluate(() => phone.openTray(true));
+  await press('1');
+  await page.evaluate(() => { phone.openTray(false); modal(true); });
+  await press('1');
+  await page.evaluate(() => { modal(false); phone.ctx.shortcutBusy = () => true; });
+  await press('1');
+  await page.evaluate(() => { phone.ctx.shortcutBusy = () => false; document.body.appendChild(document.createElement('input')).focus(); });
+  await press('1');
+  await page.evaluate(() => document.activeElement.blur());
+  assert.deepEqual(await actions(), []);
+  await press('8');
+  assert.equal(await tabs.getAttribute('data-tab'), 'active');
+  await press('Numpad7');
+  assert.equal(await tabs.getAttribute('data-tab'), 'jobs');
+  await page.evaluate(() => { K.set('forward', 0, 'Digit4'); K.set('weapon1', 0, 'BracketLeft'); courier.emit(); });
+  for (const key of ['4', '1']) await press(key);
+  assert.deepEqual(await actions(), []);
+  await page.keyboard.down('BracketLeft');
+  await page.keyboard.down('BracketLeft');
+  await page.keyboard.up('BracketLeft');
+  assert.deepEqual(await actions(), [first]);
+  await page.evaluate(() => rail.show({ b: { id: 'test' }, view: () => ({ rows: [[{ a: 'raise', label: 'Raise' }]] }) }));
+  await press('g');
+  await press('9');
+  assert.deepEqual(await actions(), ['raise']);
+  await page.evaluate(() => { rail.hide(); modal(true); });
+  await press('g');
+  await press('9');
+  assert.deepEqual(await actions(), []);
+  await page.evaluate(() => modal(false));
+  await press('g');
+  await page.keyboard.down('9');
+  await page.keyboard.down('9');
+  await page.keyboard.up('9');
+  assert.deepEqual(await actions(), ['track', 'drop']);
+  await page.evaluate(() => {
+    K.reset();
+    courier.job = null;
+    for (const row of courier.data.board) delete row.lock;
+    courier.data.board.reverse();
+  });
+  await press('7');
+  for (const [i, id] of (await ids()).entries()) {
+    await press((i % 2 ? 'Numpad' : 'Digit') + (i + 1));
+    assert.deepEqual(await actions(), [id]);
+    await page.evaluate(() => { courier.job = null; });
+    await press('7');
+  }
+  await press('n');
+  await press('1');
+  assert.deepEqual(await actions(), []);
+}
+
+try {
+  await check(false);
+  await check(true);
+  assert.deepEqual(errors, []);
+  console.log('Courier shortcuts: desktop and touch passed');
+} finally {
+  await browser.close();
+}

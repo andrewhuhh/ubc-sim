@@ -1800,6 +1800,7 @@ const UI = {
     const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop });
     await courier.refresh();
     phone.addApp(courierApp({ courier }));
+    window.__courier = { phone, courier };
     phone.openApp('courier');
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
