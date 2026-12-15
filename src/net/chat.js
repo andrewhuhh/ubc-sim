@@ -539,6 +539,8 @@ export class Chat {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    if (this.tips?.frame === this.root) this.tips.hide();
+    else this.tips?.hide('chatcmds');
     this.tagged = [];
     this.raised = false;
     this.root.classList.remove('open');
