@@ -43,12 +43,12 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   }
   const handlers = {}, net = { on: (k, fn) => (handlers[k] = fn), send() {} };
   const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
-  if (me.tag) me.tag.visible = false;
   const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Peer', topColor: '#1f8a8a', hair: 'long' });
   for (const av of [me, peer]) {
     av.setVisible(true);
     scene.add(av.root);
   }
+  me.tag.visible = false;
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
   const noop = () => {};
@@ -143,6 +143,8 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     });
     tc.update();
   }
+  await frames(1);
+  courier.folk.cast.hud(true);
   await frames(3);
   const tk = document.getElementById('tracker');
   return { tracker: quests && !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };

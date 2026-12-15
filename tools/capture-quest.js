@@ -2,7 +2,8 @@
 // The real Quests with a stand-in quest state on a stand-in floor at the nest-door spot: meet, the giver with its name
 // tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
 // says it) and the quest tracker showing that step; deliver, talking during the Courier step with no job open, the
-// tracker saying where to take one. Materials are warmed first, and the shot
+// tracker saying where to take one; with &pin=job the job is taken and the real Marks tracks its sender (Courier.track),
+// with &pin=other the player tracks an unrelated waypoint instead. Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
@@ -57,13 +58,25 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     toastEl.hidden = false;
   };
   const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
-  if (me.tag) me.tag.visible = false;
   me.setVisible(true);
+  me.tag.visible = false;
   scene.add(me.root);
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
   const tracker = new QuestTracker();
-  const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, tracker, job: () => null, inside: () => false, state: () => 'play' }, { riders: [] });
+  const pin = new URLSearchParams(location.search).get('pin');
+  const job = pin ? { id: '1.near.0', state: 'taken', from: 'bluechip', to: 'totem' } : null;
+  let waypoints = null;
+  if (pin) {
+    const [{ Marks }, { handOf, STOPS }] = await Promise.all([import('../src/ui/marks/marks.js'), import('../src/activities/courier/courierdata.js')]);
+    const noop = () => {};
+    waypoints = new Marks({ tracker, scene, camera: cam, player, ground: () => 0, physics: { buildingAt: () => null, nearestNamed: () => null, contains: () => false }, sound: { chime: noop }, toast: noop, party: { listen: noop, id: null }, zone: () => null, snap: null, trace: () => null, labels: document.getElementById('labels'), hud: document.getElementById('hud'), load: [], save: noop, can: () => true });
+    if (pin === 'job') {
+      const h = handOf('bluechip');
+      waypoints.track({ name: STOPS.bluechip.name, x: h.x, z: h.z });
+    } else waypoints.add(spot.x + 520, spot.z - 380, { name: 'Rose Garden', quiet: true });
+  }
+  const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, tracker, job: () => job, inside: () => false, state: () => 'play' }, { riders: [] });
   quests.set(step);
 
   const ahead = 1.7, face = spot.face;
@@ -81,12 +94,13 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     for (let i = 0; i < n; i++) {
       me.animate(DT, 'idle', 0, { vel: new THREE.Vector3(), vy: 0 });
       quests.update(DT);
+      waypoints?.update(true);
     }
     scene.updateMatrixWorld(true);
   };
   tick(2);
   quests.out.bodies.people.frustumCulled = false;
-  await warmUp(renderer, scene, cam, { shadows: false, materials: quests.materials });
+  await warmUp(renderer, scene, cam, { shadows: false, materials: [...quests.materials, ...(waypoints?.materials || [])] });
   renderer.render(scene, cam);
   const warmed = renderer.info.programs.length;
   tick(30);
@@ -116,6 +130,8 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     });
     tc.update();
   }
+  await frames(1);
+  quests.out.hud(true);
   await frames(3);
   return { prompt: t.prompt, said: t.key.bubble, toast: toasted, tracker: document.getElementById('tracker').hidden ? null : document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim(), compiled };
 }

@@ -1,7 +1,7 @@
 // The quest tracker's Homecoming step (activities/quests/quests.js view(), ui/tracker.js `quest`): nothing before the
 // giver is met, the current step from then until the quest is done, the Courier step following the open job (take
-// one, collect it, hand it over), the step under a tracked waypoint without repeating its place, and nothing while a
-// race holds the slot.
+// one, collect it, hand it over), the step under a tracked waypoint without repeating the place it names (but naming
+// it under an unrelated one), and nothing while a race holds the slot.
 // node tools/questtrack-check.mjs
 import './browserish.mjs';
 
@@ -34,8 +34,11 @@ tracker.show('track', { name: 'Blue Chip Cafe', icon: 'target', value: '120 m', 
 s = shown();
 check(s?.by === 'track' && s.name === 'Blue Chip Cafe' && s.rows.join(' | ') === Q.name + ' | ' + Q.steps[2].name + ' | Collect the order', 'under the tracked sender: the step without repeating the place', s);
 job = { state: 'picked', from: 'bluechip', to: 'totem' };
+tracker.show('track', { name: 'Totem Park', icon: 'target', value: '640 m', dir: -0.4 });
 quests.update(0);
-check(shown()?.rows[2] === 'Hand over the order', 'picked up: hand it over', shown());
+check(shown()?.rows[2] === 'Hand over the order', 'picked up, tracking the recipient: hand it over', shown());
+tracker.show('track', { name: 'Rose Garden', icon: 'target', value: '900 m', dir: 1 });
+check(shown()?.name === 'Rose Garden' && shown().rows[2] === 'Hand over the order · Totem Park', 'under an unrelated waypoint, the recipient is still named', shown());
 tracker.clear('track');
 check(shown()?.rows[1] === 'Hand over the order · Totem Park', 'with nothing tracked, the recipient is named', shown());
 tracker.show('race', { name: 'Grand Loop', value: '1:02', rows: [{ text: 'Gate 2' }] });

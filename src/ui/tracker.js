@@ -3,8 +3,8 @@
 // on the left under chat. Owners show(by, view) and clear(by); the slot shows the first of ORDER that has a view, so a
 // race (ui/racehud.js) takes it over and the tracked waypoint (ui/marks/marks.js) comes back once the race clears.
 // A quest's current step (`quest`, activities/quests/quests.js) is shown under the tracked waypoint, or on its own when
-// nothing is tracked, and gives way to a race: { name, step, detail?, at? } (at: the place, left out under a waypoint,
-// which names its own).
+// nothing is tracked, and gives way to a race: { name, step, detail?, at? } (at: the place, left out under the
+// waypoint that already names it).
 // A view is { name, icon?, value, dir?, rows?, foot? }: `dir` (radians, 0 straight ahead) turns an arrow beside the
 // value; rows are { text | html, value?, cls? }; `foot` is HTML (the race's hold-to-quit).
 import { icon } from './kit/icons.js';
@@ -16,7 +16,7 @@ const GAP = 16;
 
 /** List rows as HTML, shared with the race card. */
 export const rows = (list) => (list || []).map((r) => '<li' + (r.cls ? ' class="' + r.cls + '"' : '') + '><span>' + (r.html ?? esc(r.text)) + '</span>' + (r.value != null ? '<b>' + esc(r.value) + '</b>' : '') + '</li>').join('');
-/** A quest step's rows: the step, then what to do now, with the place when no waypoint names it. */
+/** A quest step's rows: the step, then what to do now, with the place unless the waypoint above names it. */
 const questRows = (q, place) => [{ text: q.step, cls: 'next' }, ...(q.detail ? [{ text: q.detail + (place && q.at ? ' · ' + q.at : '') }] : [])];
 const set = (el, key, v) => {
   if (el['_' + key] === v) return;
@@ -59,7 +59,8 @@ export class QuestTracker {
 
   render() {
     const q = this.views.get('quest'), by = this.by || (q ? 'quest' : null);
-    const v = by === 'quest' ? { name: q.name, rows: questRows(q, true) } : by && { ...this.views.get(by), ...(by === 'track' && q ? { rows: [...(this.views.get(by).rows || []), { text: q.name, cls: 'stage' }, ...questRows(q, false)] } : {}) };
+    const top = by && by !== 'quest' && this.views.get(by);
+    const v = by === 'quest' ? { name: q.name, rows: questRows(q, true) } : top && { ...top, ...(by === 'track' && q ? { rows: [...(top.rows || []), { text: q.name, cls: 'stage' }, ...questRows(q, q.at !== top.name)] } : {}) };
     set(this.el, 'hidden', !v);
     if (!v) return;
     if (this.el.dataset.by !== by) this.el.dataset.by = by;

@@ -4,6 +4,23 @@ import { dismissable, autoclose, expired } from '../ui/ui.js';
 const proj = new THREE.Vector3();
 /** How close (px) a speech bubble comes to the viewport's side edges. */
 const EDGE = 8;
+/** HUD text kept readable over the world's tags: a name or bubble crossing one of these (when shown) fades to FADE. */
+const CLEAR = ['tracker'], FADE = 0.1, PAD = 6;
+let clearAt = -1, clearKey = '', clearRects = [];
+/** The shown CLEAR elements' rects, read once a frame however many casts render (again at once if one shows or hides). */
+function keepClear() {
+  const now = performance.now(), els = CLEAR.map((id) => document.getElementById(id)), key = els.map((el) => (el && !el.hidden ? 1 : 0)).join('');
+  if (now - clearAt < 8 && key === clearKey) return clearRects;
+  clearAt = now;
+  clearKey = key;
+  clearRects = [];
+  for (const el of els) {
+    if (!el || el.hidden) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width) clearRects.push(r);
+  }
+  return clearRects;
+}
 
 export class NpcHud {
   constructor() {
@@ -20,7 +37,7 @@ export class NpcHud {
   }
 
   render(items, camera, show) {
-    const W = innerWidth, H = innerHeight;
+    const W = innerWidth, H = innerHeight, clear = show ? keepClear() : [];
     let used = 0;
     if (show) {
       for (const it of items) {
@@ -38,12 +55,14 @@ export class NpcHud {
         if (slot.html !== it.html) {
           slot.el.innerHTML = it.html;
           slot.html = it.html;
-          slot.w = it.kind === 'say' ? slot.el.offsetWidth : 0;
+          slot.w = slot.el.offsetWidth;
+          slot.h = slot.el.offsetHeight;
         }
-        slot.el.style.opacity = String(it.opacity ?? 1);
-        const half = slot.w / 2, sx = (proj.x + 1) / 2 * W;
-        const x = half ? Math.min(W - EDGE - half, Math.max(EDGE + half, sx)) : sx;
-        slot.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
+        const half = slot.w / 2, sx = (proj.x + 1) / 2 * W, y = (1 - proj.y) / 2 * H;
+        const x = it.kind === 'say' ? Math.min(W - EDGE - half, Math.max(EDGE + half, sx)) : sx;
+        const under = clear.some((r) => x + half > r.left - PAD && x - half < r.right + PAD && y > r.top - PAD && y - slot.h < r.bottom + PAD);
+        slot.el.style.opacity = String((it.opacity ?? 1) * (under ? FADE : 1));
+        slot.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
       }
     }
     for (let i = used; i < this.pool.length; i++) this.pool[i].el.style.display = 'none';
