@@ -10,6 +10,16 @@ const EDGE = 8;
  * name the moved bubble then covers fades too.
  */
 const CLEAR = ['tracker'], FADE = 0.1, PAD = 6;
+/** Each shown NpcHud's speech bubble rects; a waypoint arrow (ui/marks) crossing one hides until they part, as the tracker already gives its bearing and distance. */
+const speech = new Map();
+function clearArrows() {
+  const said = [...speech.values()].flat();
+  for (const el of document.querySelectorAll('#waypoints .pin-arrow.waypoint')) {
+    const r = !el.hidden && said.length && el.getBoundingClientRect();
+    const hide = !!r && said.some((b) => r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom);
+    if (hide !== (el.style.visibility === 'hidden')) el.style.visibility = hide ? 'hidden' : '';
+  }
+}
 let clearAt = -1, clearKey = '', clearRects = [];
 /** The shown CLEAR elements' rects, read once a frame however many casts render (again at once if one shows or hides). */
 function keepClear() {
@@ -41,7 +51,7 @@ export class NpcHud {
   }
 
   render(items, camera, show) {
-    const W = innerWidth, H = innerHeight, clear = show ? keepClear() : [], placed = [], moved = [];
+    const W = innerWidth, H = innerHeight, clear = show ? keepClear() : [], placed = [], moved = [], said = [];
     let used = 0;
     if (show) {
       for (const it of items) {
@@ -69,6 +79,7 @@ export class NpcHud {
           y = under.bottom + PAD + slot.h;
           moved.push({ left: x - half, right: x + half, top: y - slot.h, bottom: y });
         }
+        if (say) said.push({ left: x - half, right: x + half, top: y - slot.h, bottom: y });
         placed.push([slot, x, y, (it.opacity ?? 1) * (under && !say ? FADE : 1), say]);
       }
     }
@@ -78,6 +89,11 @@ export class NpcHud {
       slot.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
     }
     for (let i = used; i < this.pool.length; i++) this.pool[i].el.style.display = 'none';
+    if (said.length || speech.has(this)) {
+      if (said.length) speech.set(this, said);
+      else speech.delete(this);
+      clearArrows();
+    }
     if (!this.card.hidden && (!show || expired(this.card))) this.card.hidden = true;
   }
 

@@ -3,7 +3,7 @@
 // tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
 // says it) and the quest tracker showing that step; deliver, talking during the Courier step with no job open, the
 // tracker saying where to take one; with &pin=job the job is taken and the real Marks tracks its sender (Courier.track),
-// with &pin=other the player tracks an unrelated waypoint instead. Materials are warmed first, and the shot
+// with &pin=other the player tracks an unrelated waypoint instead; &after shoots once the line has ended. Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
@@ -133,5 +133,11 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   await frames(1);
   quests.out.hud(true);
   await frames(3);
-  return { prompt: t.prompt, said: t.key.bubble, toast: toasted, tracker: document.getElementById('tracker').hidden ? null : document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim(), compiled };
+  if (new URLSearchParams(location.search).has('after')) {
+    t.key.until = 0;
+    quests.out.hud(true);
+    await frames(2);
+  }
+  const arrow = document.querySelector('#waypoints .pin-arrow.waypoint');
+  return { prompt: t.prompt, said: t.key.bubble, toast: toasted, arrow: arrow ? arrow.style.visibility || 'shown' : null, tracker: document.getElementById('tracker').hidden ? null : document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim(), compiled };
 }
