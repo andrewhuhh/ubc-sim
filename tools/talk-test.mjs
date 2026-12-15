@@ -70,6 +70,20 @@ const center = async (page, sel) => { const b = await page.locator(sel).first().
   check(await page.evaluate(() => !window.tips.active), 'desktop: the Talk to the Thunderbird tip goes once you talk');
   await page.mouse.move(400, 300); await page.mouse.move(700, 320);
   check((await view()).yaw === yaw0, 'desktop: mouse look is held while it runs');
+  const caps = () => page.evaluate(() => ({ skip: document.querySelector('.talk-skip')?.innerText.replace(/\s+/g, ' ').trim(), skipKey: document.querySelector('.talk-skip kbd')?.textContent, next: document.querySelector('.talk-next kbd')?.dataset.k }));
+  let k = await caps();
+  check(k.skip?.toLowerCase() === 'esc skip' && k.skipKey === 'Esc' && k.next === 'KeyE', 'desktop: Skip shows its Esc keycap and Next the interact key', k);
+  k = await page.evaluate(async () => {
+    const { bindings: K } = await import('/src/core/bindings.js');
+    const was = K.bound('interact')[0];
+    K.set('interact', 0, 'KeyF');
+    window.talk.quests.talk.draw();
+    const next = document.querySelector('.talk-next kbd')?.dataset.k;
+    K.set('interact', 0, was);
+    window.talk.quests.talk.draw();
+    return { next, back: document.querySelector('.talk-next kbd')?.dataset.k };
+  });
+  check(k.next === 'KeyF' && k.back === 'KeyE', 'desktop: Next follows a remapped interact key', k);
   await page.keyboard.down('KeyE'); await page.keyboard.down('KeyE'); await page.keyboard.down('KeyE'); await page.keyboard.up('KeyE');
   v = await view();
   check(v.line === 1 && v.text.startsWith('You:'), 'desktop: one E press (held, with repeats) goes one line on, to the player\'s line', v);
@@ -259,6 +273,8 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
   check(next.x > w * 0.6 && skip.x > w * 0.6 && next.y > h * 0.7, tag + 'Next and Skip sit in the lower-right thumb area', { next, skip });
   const sizes = await page.evaluate(() => ['.talk-next', '.talk-skip'].map((q) => { const b = document.querySelector(q), r = b.getBoundingClientRect(), c = getComputedStyle(b); return { w: r.width, h: r.height, bg: c.backgroundColor, img: c.backgroundImage }; }));
   check(sizes.every((b) => b.w >= 44 && b.h >= 44 && b.bg === 'rgba(0, 0, 0, 0)' && b.img === 'none'), tag + 'Next and Skip are at least 44 px with no fill', sizes);
+  const kc = await page.evaluate(() => ({ kbd: document.querySelectorAll('.talk-ctl kbd').length, skip: document.querySelector('.talk-skip')?.textContent.trim().toLowerCase() }));
+  check(kc.kbd === 0 && kc.skip === 'skip', tag + 'no keycaps on touch', kc);
   await page.evaluate(() => window.talk.quests.talk.end('test'));
   await page.waitForTimeout(GUARD);
   await page.evaluate(() => { window.game.moves = true; window.talk.step(1); });

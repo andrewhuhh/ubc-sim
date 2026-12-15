@@ -180,7 +180,7 @@ export class Talk {
     if (!el.isConnected) {
       el.className = 'talk-focus';
       el.innerHTML = '<div class="talk-panel" role="dialog" aria-live="polite"><span class="talk-face"></span><b class="talk-who"></b><p class="talk-line"></p></div>'
-        + '<div class="talk-ctl"><button type="button" class="talk-btn talk-skip" data-skip>Skip</button><button type="button" class="talk-btn talk-next" data-next></button></div>';
+        + '<div class="talk-ctl"><button type="button" class="talk-btn talk-skip" data-skip>' + (this.ctx.touch ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Skip</button><button type="button" class="talk-btn talk-next" data-next></button></div>';
       el.onclick = (e) => {
         const b = e.target.closest('button');
         if (!b || !this.active) return;
