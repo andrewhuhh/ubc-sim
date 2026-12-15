@@ -150,7 +150,7 @@ body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)
 body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-b); bottom: auto; transform: none; }
 body.touch #tracker[data-courier]:not([hidden]) { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: var(--ui-s2); max-width: min(calc(100vw - var(--sl) - var(--t-side) - var(--ui-s4)), var(--ui-minimap) * 2); }
 body.touch #tracker[data-courier] #tk-value { font-size: var(--ui-t-lg); white-space: nowrap; }
-body.touch #tracker[data-courier] #tk-list { grid-column: 1 / -1; margin-top: var(--ui-s1); gap: var(--ui-s0); }
+body.touch #tracker[data-courier] #tk-list { --tk-row-gap: var(--ui-s0); grid-column: 1 / -1; margin-top: var(--ui-s1); }
 body.touch #tracker[data-courier] #tk-list li.delivery + li.next { display: none; }
 body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-pill:only-child { min-height: var(--ui-hit); }
 body.touch #race-card { width: min(calc(var(--ui-s7) * 5), 70vw); }
