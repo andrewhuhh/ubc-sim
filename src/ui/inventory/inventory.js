@@ -21,8 +21,7 @@ import { PIECE, BANDS, THEMES, pieceName } from '../../player/cosmeticdata.js';
 import { SETS } from '../../player/statdata.js';
 import { gearOf, statText } from '../../economy/gear.js';
 import { money } from '../../economy/wallet.js';
-import { bindings as K } from '../../core/bindings.js';
-import { pressShortcut, setShortcut } from '../kit/shortcut.js';
+import { InventoryKeys } from './keys.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
@@ -44,7 +43,6 @@ const TABS = [
   ['locker', 'Closet', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
-const NAV_KEYS = ['book', 'left', 'right', 'forward', 'back', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Slash', ...TABS.flatMap((_, i) => ['Digit' + (i + 1), 'Numpad' + (i + 1)])];
 const SORTS = [['value', 'Value'], ['rarity', 'Rarity'], ['new', 'Newest'], ['name', 'Name'], ['count', 'Count']];
 const RANK = Object.fromEntries(RARITIES.map((r, i) => [r, i + 1]));
 const RARITY_NAME = Object.fromEntries(RARITIES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)]));
@@ -148,6 +146,7 @@ export class Inventory {
     this.big = new Thumbs({ size: 288, cap: 40 });
     this.tiles = { clothes: sheets(CLOTHES.index, 4), items: sheets(ITEMS.index, 4), clothesBig: sheets(CLOTHES_BIG.index), itemsBig: sheets(ITEMS_BIG.index) };
     this.build();
+    if (!TOUCH) this.keys = new InventoryKeys(this);
     const refresh = () => { if (this.open) this.fill(); };
     onBag(refresh);
     let closet = economy().closet;
@@ -196,9 +195,9 @@ export class Inventory {
     });
     this.q.addEventListener('input', () => { this.query = this.q.value.trim().toLowerCase(); this.filter(); });
     this.q.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
+      if (e.isComposing || e.repeat || (e.key !== 'Enter' && e.key !== 'ArrowDown')) return;
       this.q.blur();
-      if (this.shown[0]) this.pick(this.shown[0]);
+      if (this.shown[0]) this.pick(this.shown[0], this.picking);
     });
     this.sortEl.addEventListener('change', () => { this.pref.sort = this.sortEl.value; this.savePref(); this.filter(); });
     this.grid = new Virtual($('.inv-grid'), {
@@ -217,6 +216,7 @@ export class Inventory {
         el.dataset.key = g.key;
         el.classList.toggle('on', !this.picking && g === this.sel);
         el.classList.toggle('chosen', this.picking && this.chosen.has(g.key));
+        this.keys?.card(el, g);
         el.classList.toggle('shiny', !!g.shiny);
         el.classList.toggle('worn', !!g.worn);
         el.classList.toggle('locked', g.locked > 0);
@@ -232,12 +232,17 @@ export class Inventory {
       const c = e.target.closest('.inv-card');
       const g = c && this.groups.find((x) => x.key === c.dataset.key);
       if (!g) return;
-      if (this.picking) this.choose(g);
-      else this.pick(g);
+      if (this.picking) {
+        if (this.keys && this.sel !== g) this.pick(g, true);
+        this.choose(g);
+      } else this.pick(g);
     });
     this.detail.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
-      if (b && !b.disabled) this.act(b.dataset.act, b.dataset.u);
+      if (!b || b.disabled) return;
+      if (b.dataset.u) this.copyId = b.dataset.u;
+      if (this.keys?.stale(b)) return this.render();
+      this.act(b.dataset.act, b.dataset.u);
     });
   }
 
@@ -281,6 +286,7 @@ export class Inventory {
     this.armed = null;
     this.confirm = null;
     if (!on) {
+      this.keys?.disarm();
       this.exitMastery();
       this.q.blur();
       this.setPicking(false, true);
@@ -288,6 +294,7 @@ export class Inventory {
       return;
     }
     this.sortEl.value = this.pref.sort;
+    this.keys?.open();
     this.mastery?.('read');
     this.root.classList.remove('picked');
     if (this.narrow) this.sel = null;
@@ -400,6 +407,7 @@ export class Inventory {
   }
 
   filter() {
+    this.armed = this.confirm = null;
     const { tab, sort } = this.pref, q = this.query, only = this.only, shop = this.shop();
     for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === tab);
     const by = {
@@ -417,8 +425,8 @@ export class Inventory {
     this.empty.textContent = q || only.r.size || only.lk || only.here ? 'Nothing matches.' : 'Nothing here yet.';
     this.fb.querySelector('i').textContent = only.r.size + (only.lk ? 1 : 0) + (only.here ? 1 : 0) || '';
     for (const k of this.chosen) if (!this.shown.some((g) => g.key === k)) this.chosen.delete(k);
-    if (this.sel && !this.shown.includes(this.sel) && !this.narrow) this.sel = null;
-    if (!this.sel && !this.narrow) this.sel = this.shown[0] || null;
+    if (this.sel && !this.shown.includes(this.sel) && (!this.narrow || this.keys)) this.sel = null;
+    if (!this.sel && (!this.narrow || this.keys)) this.sel = this.shown[0] || null;
     this.grid.set(this.shown);
     this.render();
     this.drawPanel();
@@ -455,13 +463,18 @@ export class Inventory {
       for (const x of g.list) if (!x.lk && !(g.kind === 'piece' && this.worn(fit, x))) (g.kind === 'piece' ? ps : us).push(x);
     }
     const q = us.length ? sellQuote(shop.id, us.map((e) => e.u)) : { ok: true, c: 0 };
-    const c = (q.ok ? q.c : 0) + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0);
+    if (!q.ok) return null;
+    const c = q.c + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.c), 0);
     return { shop, us: us.map((e) => e.u), ps: ps.map((x) => x.u), n: us.length + ps.length, c };
   }
 
   togglePanel(id) {
+    this.cancelDrop();
+    this.confirm = null;
+    this.keys?.disarm();
     this.panel = this.panel === id ? '' : id;
     this.drawPanel();
+    this.drawBar();
   }
 
   /** The filter chips (rarity, lock, what the shop here buys) or the auto-lock rules, under the search row. */
@@ -502,6 +515,8 @@ export class Inventory {
   }
 
   setPicking(on, quiet) {
+    this.keys?.disarm();
+    this.cancelDrop();
     this.picking = on;
     this.chosen.clear();
     this.confirm = null;
@@ -509,6 +524,7 @@ export class Inventory {
     this.pickb.classList.toggle('on', on);
     if (quiet) return;
     if (on) this.unpick();
+    if (this.keys && !this.sel) this.sel = this.shown[0] || null;
     this.grid.paint(true);
     this.drawBar();
   }
@@ -545,9 +561,11 @@ export class Inventory {
     if (!this.picking || c) this.bar.classList.remove('sale');
     this.bar.hidden = !html;
     this.bar.innerHTML = html;
+    this.keys?.refresh();
   }
 
   barAct(id) {
+    this.cancelDrop();
     if (id === 'cancel') {
       this.confirm = null;
       return this.drawBar();
@@ -570,6 +588,7 @@ export class Inventory {
       const sale = this.saleOf(groups);
       if (!sale?.n) return;
       this.confirm = sale;
+      this.grid.paint(true);
       return this.drawBar();
     }
     if (id === 'sell') return this.sellNow();
@@ -579,29 +598,36 @@ export class Inventory {
   sellNow() {
     const c = this.confirm;
     this.confirm = null;
-    if (!c || c.shop !== this.shop()) return this.drawBar();
+    const live = this.saleOf(this.picking ? this.shown.filter((g) => this.chosen.has(g.key)) : this.shown);
+    if (!c || !live || c.shop !== live.shop || c.c !== live.c || JSON.stringify([c.us, c.ps]) !== JSON.stringify([live.us, live.ps])) return this.drawBar();
     this.ctx.sellBatch?.(c);
     if (this.picking) this.setPicking(false);
     this.fill();
   }
 
-  pick(g) {
+  pick(g, cursor = false) {
+    const confirm = this.confirm;
     this.sel = g;
-    this.armed = null;
-    this.root.classList.toggle('picked', !!g);
+    this.armed = this.confirm = null;
+    this.root.classList.toggle('picked', !!g && !cursor);
     this.grid.paint(true);
     if (g) {
       const i = this.shown.indexOf(g);
-      if (i >= 0) this.grid.reveal(i);
+      if (i >= 0) {
+        this.grid.reveal(i);
+        this.grid.paint();
+      }
       this.ctx.sound?.tick?.();
     }
     this.render();
+    if (confirm) this.drawBar();
   }
 
   unpick() {
     this.root.classList.remove('picked');
-    if (this.narrow) this.sel = null;
+    if (this.narrow && !this.keys) this.sel = null;
     this.grid.paint(true);
+    this.keys?.refresh();
   }
 
   /** The worn fit's stats and active set bonuses, above the Clothing tab's grid. */
@@ -621,6 +647,8 @@ export class Inventory {
   render() {
     const g = this.sel;
     if (this.masteryScroll != null && g?.key === 'tool:rod-predator') return;
+    this.keys?.disarm();
+    this.copyGrid = null;
     this.exitMastery(false);
     this.gearStrip();
     if (!g) {
@@ -631,11 +659,10 @@ export class Inventory {
       + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
     const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : g.kind === 'key' ? this.keyBody(g) : g.kind === 'award' ? this.awardBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
-    const primary = this.detail.querySelector('.inv-acts button.main:enabled:is([data-act="hold"], [data-act="open"], [data-act="use"])');
-    if (primary) setShortcut(primary, 'interact', this.detail.querySelector('[data-act="mastery"]') ? [...NAV_KEYS, 'KeyM'] : NAV_KEYS);
     this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
+    this.keys?.refresh();
     if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.book); });
   }
 
@@ -700,6 +727,7 @@ export class Inventory {
 
   /** A residence key: its residence, unit and lease dates, as labels only. */
   keyBody(g) {
+    const e = g.list[0];
     const h = economy().home, site = h.unit === e.id ? homeSite(h) : null, u = UNIT[e.id], over = !e.own && e.until <= now(), row = (k, v, cls = '') => '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</dd></div>';
     return '<p class="inv-sub">' + CAT_NAME.keys + (over ? ' · Expired' : '') + '</p><dl class="inv-facts inv-key">' + row('Residence', site?.building || '') + row('Unit', u?.name || '') + (site ? row('Room', unitTag(account.id || 'guest', site.b)) : '')
       + row('Start', day(e.since)) + row('End', e.own ? 'Owned' : day(e.until), over ? 'inv-over' : '') + '</dl>' + this.recallActs(e, over);
@@ -744,7 +772,8 @@ export class Inventory {
   copies(el, g) {
     const p = g.p, m = this.ctx.market?.(), fit = this.ctx.fit?.() || {};
     el.style.height = Math.min(g.n, 6) * ROW + 'px';
-    new Virtual(el, {
+    if (!g.list.some((x) => x.u === this.copyId)) this.copyId = g.list[0].u;
+    this.copyGrid = new Virtual(el, {
       size: (w) => ({ cols: 1, cw: w, h: ROW }),
       make: () => Object.assign(document.createElement('div'), { className: 'inv-copy' }),
       draw: (row, x) => {
@@ -754,14 +783,24 @@ export class Inventory {
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
           + (m && !x.lk && !pieceBound(p) ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.c)) + '</button>' : '<span>' + (pieceBound(p) ? '' : money(piecePrice(p, x.c))) + '</span>')
           + '<button type="button" class="inv-lkb' + (x.lk ? ' on' : '') + '" data-act="lockpc" data-u="' + x.u + '" aria-label="' + (x.lk ? 'Unlock' : 'Lock') + '">' + icon(x.lk ? 'lock' : 'lock-open', 'sm') + '</button>';
+        this.keys?.copy(row, x);
       },
-    }).set(g.list);
+    });
+    this.copyGrid.set(g.list);
+    if (this.keys) this.keys.copies(el, g);
   }
 
   /** Copies you'd sell as spares: all but the one you wear, else all but the oldest. */
   spares(g) {
     const fit = this.ctx.fit?.() || {}, keep = g.list.find((x) => this.worn(fit, x)) || g.list[0];
     return pieceBound(g.p) ? [] : g.list.filter((x) => x !== keep && !x.lk);
+  }
+
+  cancelDrop() {
+    if (!this.armed) return false;
+    this.armed = null;
+    this.render();
+    return true;
   }
 
   act(what, u) {
@@ -791,14 +830,15 @@ export class Inventory {
     }
     if (what === 'drop') {
       clearTimeout(this.armT);
-      if (this.armed !== 'drop') {
+      const id = g.list.findLast((e) => !e.lk)?.u;
+      if (this.armed !== 'drop' || this.dropId !== id) {
+        this.dropId = id;
         this.armed = 'drop';
         this.armT = setTimeout(() => { if (this.armed === 'drop') { this.armed = null; this.render(); } }, ARM_MS);
         return this.render();
       }
       this.armed = null;
-      const free = g.list.filter((e) => !e.lk);
-      if (free.length) take([free[free.length - 1].u]);
+      if (id != null) take([id]);
       return this.render();
     }
     if (what === 'lock' || what === 'unlock' || what === 'lockpc') {
@@ -834,30 +874,13 @@ export class Inventory {
       if (!e.repeat) this.act('mastery');
       return true;
     }
-    if (e.key === '/') {
-      e.preventDefault();
-      this.q.focus();
-      return true;
-    }
-    const n = Number(e.key);
-    if (n >= 1 && n <= TABS.length) {
-      if (!this.tabs.children[n - 1].disabled) this.setTab(TABS[n - 1][0]);
-      return true;
-    }
-    const active = this.sel && !this.panel && !this.picking && !this.confirm && !this.armed;
-    if (this.open && (active || e.repeat) && pressShortcut(e, this.detail, this.ctx.escOwner, this.root.querySelector('.inv-card.on'))) return true;
-    const cols = this.grid.cols;
-    const step = e.code === 'ArrowRight' || K.is(e, 'right') ? 1 : e.code === 'ArrowLeft' || K.is(e, 'left') ? -1
-      : e.code === 'ArrowDown' || K.is(e, 'back') ? cols : e.code === 'ArrowUp' || K.is(e, 'forward') ? -cols : 0;
-    if (!step || !this.shown.length) return false;
-    const i = this.shown.indexOf(this.sel);
-    this.pick(this.shown[Math.max(0, Math.min(this.shown.length - 1, i < 0 ? 0 : i + step))]);
-    return true;
+    return this.keys?.press(e) || false;
   }
 
   /** Esc on a phone-sized screen goes back from the detail page to the grid before it closes. */
   onEsc() {
     if (this.exitMastery()) return true;
+    if (this.cancelDrop()) return true;
     if (this.confirm) {
       this.confirm = null;
       this.drawBar();

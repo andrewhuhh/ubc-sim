@@ -336,6 +336,7 @@ const phone = new Phone({
   onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
+  shortcutBusy: () => mp.chat.isOpen || focused() || clubs.busy,
   putAway: () => held.close(),
   noted: tabIcon.waiting,
   buzz: (n) => {
@@ -873,6 +874,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => {
   if (isTyping(e) || !held.active || state !== 'play') return;
   if (phone.app === 'tips' && held.active === 'phone' && (e.code === 'Tab' || (e.target.closest?.('#phone button, #phone summary') && ['Space', 'Enter'].includes(e.code)))) {
+    phone.preventButtonRepeat(e);
     e.stopImmediatePropagation();
     return;
   }
@@ -1418,7 +1420,7 @@ held = new Held({
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
-  if (!app) return phone.onKey(e);
+  if (!app) return phone.onKey(e, held.esc);
   if (e.repeat) return true;
   if (phone.app === app) held.close();
   else phone.openApp(app);
@@ -1448,7 +1450,7 @@ held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
 onBag(() => parcelNudge.refresh());
 saves.onReplace(SEEN_KEY, () => parcelNudge.refresh());
-held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
+held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e, held.esc), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
@@ -2174,6 +2176,7 @@ function frame(now) {
   knockcam.update(dt);
   prof.lap('knockcam');
   held.update(dt);
+  if (held.active === 'phone') phone.syncShortcuts(held.esc);
   study.update(dt);
   prof.lap('held');
   courier.update(dt);
