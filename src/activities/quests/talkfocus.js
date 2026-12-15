@@ -7,8 +7,10 @@ import { face, paintFaces } from '../../ui/face.js';
 // frames the giver over the player's shoulder, each line shows in one compact panel anchored to the screen (the
 // speaker's face and name beside the line, switching with the speaker; the cast's floating bubble is cleared and never
 // shown with it), and the conversation owns input: the interact key (E) or Next goes to
-// the next line, Esc or ✕ skips, and every other key, tap and click is held back from play. Any end (the last line, a
-// skip, or an interruption the game reports: move input, the phone, a knock, leaving play, a vanished giver; a hidden
+// the next line, Skip (or Esc) fast-forwards to the last line, the one naming what to do, and every other key, tap
+// and click is held back from play. Skip only moves through the conversation: it never ends one early or touches a
+// quest step, and for GUARD_MS after it the last line can't be closed, so a double press still leaves it read. On the
+// last line Skip hides and Esc closes, like OK. Any end (the last line, or an interruption the game reports: move input, the phone, a knock, leaving play, a vanished giver; a hidden
 // tab is caught here) is synchronous: the camera, HUD, locks and held inputs are back before end() returns. For
 // GUARD_MS after it, taps and the keys that ended it are swallowed, so the tap or key that closed the conversation
 // never lands on a play control (Crouch sits under the thumb). It never runs during fishing, travel or a Courier job:
@@ -75,6 +77,7 @@ export class TalkFocus {
     this.onEnd = onEnd;
     this.active = true;
     this.guard = 0;
+    this.hold = 0;
     this.frame = frameOf(speaker, player, this.ctx.portrait());
     this.ctx.release?.();
     this.ctx.hush?.(speaker);
@@ -88,14 +91,23 @@ export class TalkFocus {
     return this.active ? { look: true, move: true, prompt: true } : null;
   }
 
+  get last() {
+    return this.i >= this.lines.length - 1;
+  }
+
   next() {
-    if (!this.active) return;
+    if (!this.active || performance.now() < this.hold) return;
     if (++this.i >= this.lines.length) return this.end('done');
     this.draw();
   }
 
+  /** Fast-forwards to the last line; on it, Esc closes like OK. */
   skip() {
-    this.end('skip');
+    if (!this.active || performance.now() < this.hold) return;
+    if (this.last) return this.end('done');
+    this.i = this.lines.length - 1;
+    this.hold = performance.now() + GUARD_MS;
+    this.draw();
   }
 
   /** Ends it now, for a reason the game sees: 'move', 'phone', 'knock', 'state', 'gone' (and 'hidden', caught here). */
@@ -167,8 +179,10 @@ export class TalkFocus {
   show() {
     const el = (this.el ||= document.createElement('div'));
     el.className = 'talk-focus';
+    el.dataset.style = this.ctx.style || 'fill';
+    el.dataset.layout = this.ctx.layout || 'inline';
     el.innerHTML = '<div class="talk-panel" role="dialog" aria-live="polite"><span class="talk-face"></span><div><b class="talk-who"></b><p class="talk-line"></p></div></div>'
-      + '<div class="talk-ctl"><button type="button" class="ui-btn icon talk-skip" data-skip aria-label="Skip">✕</button><button type="button" class="ui-btn talk-next" data-next></button></div>';
+      + '<div class="talk-ctl"><button type="button" class="talk-btn talk-skip" data-skip>Skip</button><button type="button" class="talk-btn talk-next" data-next></button></div>';
     el.onclick = (e) => {
       const b = e.target.closest('button');
       if (!b || !this.active) return;
@@ -200,10 +214,9 @@ export class TalkFocus {
       paintFaces(panel);
     }
     panel.querySelector('.talk-line').textContent = l.text;
-    const last = this.i >= this.lines.length - 1;
+    const last = this.last;
     b.innerHTML = (this.ctx.touch ? '' : K.hint('interact') + ' ') + (last ? 'OK' : 'Next') + ' <small>' + (this.i + 1) + '/' + this.lines.length + '</small>';
-    const s = this.el.querySelector('[data-skip]');
-    s.innerHTML = this.ctx.touch ? '✕' : '<kbd class="ui-key xs">Esc</kbd>';
+    this.el.querySelector('[data-skip]').classList.toggle('gone', last);
   }
 
   hide() {
@@ -212,11 +225,13 @@ export class TalkFocus {
   }
 }
 
-/** The prototype's styles, from the UI kit tokens. Desktop: Next and Esc centred low. Touch: a thumb stack in the lower right, clear of the stick. */
 /**
- * The prototype's styles, from the UI kit tokens. The panel is anchored low and centred on desktop, over Next and Esc;
- * on touch it spans the bottom above the lower-right thumb stack (Next, ✕), clear of the scene's middle and the
- * top-left quest tracker.
+ * The prototype's styles, from the UI kit tokens. The panel is anchored low and centred on desktop, over Next and Skip;
+ * on touch it spans the bottom above the lower-right thumb stack (Next, Skip), clear of the scene's middle and the
+ * top-left quest tracker. Next and Skip have no fill: HUD ink with the HUD shadow, as text over the world. Three panel
+ * treatments for comparison (data-style): fill (navy), none (no backing, HUD text shadows) and subtle (the heavy scrim, blurred).
+ * Two layouts (data-layout): inline (face beside the line) and portrait (Andrew's sketch: a round portrait straddling
+ * the panel's top-left edge, the name above the edge to its right, the line across the full width below both).
  */
 export const TALK_CSS = `
 .talk-focus { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
@@ -225,12 +240,26 @@ export const TALK_CSS = `
 .talk-panel .face { width: var(--ui-s7); height: var(--ui-s7); }
 .talk-who { display: block; color: var(--ui-gold-hi); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-body) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }
 .talk-line { margin: 0; font-size: var(--ui-t-md); line-height: var(--ui-lh-body); }
-.talk-ctl { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; flex-direction: row-reverse; gap: var(--ui-gap-sm); align-items: center; pointer-events: auto; }
-.talk-focus .talk-next { min-height: var(--ui-hit); gap: var(--ui-gap-xs); }
-.talk-focus .talk-next small { opacity: 0.7; font-size: var(--ui-t-sm); }
+.talk-focus[data-style="none"] .talk-panel { background: none; box-shadow: none; }
+.talk-focus[data-style="none"] .talk-who { text-shadow: var(--ui-hud-cap-shadow); }
+.talk-focus[data-style="none"] .talk-line { text-shadow: var(--ui-hud-line-shadow); font-weight: var(--ui-w-medium); }
+.talk-focus[data-style="none"] .talk-panel .face { filter: var(--ui-hud-drop); }
+.talk-focus[data-style="subtle"] .talk-panel { background: var(--ui-scrim-3); box-shadow: inset 0 0 0 1px var(--ui-glass-line); -webkit-backdrop-filter: blur(var(--ui-blur)); backdrop-filter: blur(var(--ui-blur)); }
+.talk-focus[data-style="subtle"] .talk-who, .talk-focus[data-style="subtle"] .talk-line { text-shadow: var(--ui-hud-shadow); }
+.talk-focus[data-layout="portrait"] .talk-panel { display: block; margin-top: calc(var(--ui-s7) / 2); padding-top: calc(var(--ui-s7) / 2 + var(--ui-s1)); }
+.talk-focus[data-layout="portrait"] .talk-panel > div { display: contents; }
+.talk-focus[data-layout="portrait"] .talk-panel .face { position: absolute; left: var(--ui-s3); top: 0; transform: translateY(-50%); border-radius: 50%; box-shadow: 0 0 0 2px var(--ui-hud-ink), var(--ui-shadow-sm); }
+.talk-focus[data-layout="portrait"] .talk-who { position: absolute; left: calc(var(--ui-s3) + var(--ui-s7) + var(--ui-s2)); bottom: 100%; margin-bottom: var(--ui-s1); color: var(--ui-hud-ink); font-size: var(--ui-t-md); letter-spacing: 0.02em; text-transform: none; text-shadow: var(--ui-hud-cap-shadow); }
+.talk-ctl { position: absolute; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; flex-direction: row-reverse; gap: var(--ui-gap); align-items: center; }
+.talk-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-xs); min-height: var(--ui-hit); min-width: var(--ui-hit); padding: 0 var(--ui-inset); border: 0; background: none; box-shadow: none; color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-md) / 1 var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; text-shadow: var(--ui-hud-cap-shadow); cursor: pointer; pointer-events: auto; }
+.talk-btn:hover { color: var(--ui-gold-hi); }
+.talk-btn:focus-visible { outline: none; box-shadow: var(--ui-ring); border-radius: var(--ui-r); }
+.talk-btn .ui-key { text-shadow: none; }
+.talk-btn small { opacity: 0.8; font-size: var(--ui-t-sm); }
+.talk-btn.gone { visibility: hidden; }
 .talk-on #touch, .talk-on #hud-btns, .talk-on #minimap, .talk-on #map-key, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt, .talk-on #tip-stack { visibility: hidden; }
 .touch .talk-ctl { left: auto; transform: none; right: calc(var(--ui-safe-r, 0px) + var(--ui-s4)); bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); flex-direction: column; align-items: flex-end; gap: var(--ui-gap); }
 .touch .talk-panel { left: calc(var(--ui-safe-l, 0px) + var(--ui-s3)); right: calc(var(--ui-safe-r, 0px) + var(--ui-s3)); width: auto; transform: none; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6) + var(--ui-hit-touch) * 2.3 + var(--ui-gap) * 2); }
 .touch .talk-focus .talk-next { min-height: calc(var(--ui-hit-touch) * 1.3); min-width: calc(var(--ui-hit-touch) * 2.6); padding: 0 var(--ui-inset-lg); font-size: var(--ui-t-lg); }
-.touch .talk-focus .talk-skip { width: var(--ui-hit-touch); height: var(--ui-hit-touch); }
+.touch .talk-focus .talk-skip { min-height: var(--ui-hit-touch); min-width: var(--ui-hit-touch); }
 `;

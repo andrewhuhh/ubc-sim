@@ -2,9 +2,11 @@
 // (activities/quests/talkfocus.js). talk=<now-meet|now-deliver|meet|me|deliver|skip|move|live>[&touch=1].
 // now-*: today's talk, the game's follow camera behind the player and the step's one line in the giver's bubble.
 // meet: the prototype's first line (the Thunderbird speaking); me: its second (the player speaking: the panel's face and
-// name switch); deliver: the Courier instructions (the deliver step's last line). The panel replaces the bubble. skip: Skip pressed, eased back. move: a move input mid-line,
+// name switch); deliver: the Courier instructions (the deliver step's last line). The panel replaces the bubble. skip:
+// Skip pressed on the deliver step's first line, fast-forwarded to its last (stats: step and quest posts unchanged). move: a move input mid-line,
 // snapped back. live: the conversation started and left to real input (tools/talk-input.mjs drives it through
-// window.talk), with live touch controls and the tips surface. Both end shots must show the follow camera exactly as before the talk (stats: restored, reason).
+// window.talk), with live touch controls and the tips surface. &panel=fill|none|subtle picks the panel treatment and
+// &layout=inline|portrait the panel layout, &scene=light|dark the scenery (default: the plain mid scene), for side-by-side comparisons. Both end shots must show the follow camera exactly as before the talk (stats: restored, reason).
 import * as THREE from 'three';
 
 const DT = 1 / 60;
@@ -17,7 +19,10 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     import('../src/player/look.js'), import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'),
     import('../src/activities/quests/talkfocus.js'), import('../src/activities/quests/talkdata.js'),
   ]);
-  const Q = QUEST.homecoming, step = arg.endsWith('deliver') ? 2 : 0;
+  const Q = QUEST.homecoming, step = arg.endsWith('deliver') || arg === 'skip' || new URLSearchParams(location.search).get('step') === 'deliver' ? 2 : 0;
+  const qs = new URLSearchParams(location.search), look = qs.get('scene'), style = qs.get('panel') || 'fill', layout = qs.get('layout') || 'inline';
+  const SCENES = { light: { sky: '#e8eef4', floor: '#d9d5cc', hemi: 1.35, sun: 1.9 }, dark: { sky: '#0f1b2c', floor: '#2b2e33', hemi: 0.45, sun: 0.55 } };
+  const sc = SCENES[look] || { sky: '#9fbcd8', floor: '#8d8a82', hemi: 1.1, sun: 1.6 };
   const w = innerWidth * devicePixelRatio, h = innerHeight * devicePixelRatio, portrait = w < h;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
   Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh' });
@@ -25,13 +30,13 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setSize(w, h, false);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#9fbcd8');
+  scene.background = new THREE.Color(sc.sky);
   const spot = SPOTS['nest-door'];
-  const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
+  const sun = new THREE.DirectionalLight('#fff4e2', sc.sun);
   sun.position.set(spot.x - 6, 12, spot.z + 8);
   sun.target.position.set(spot.x, 0, spot.z);
-  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(40, 0.1, 40).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: 1 }));
+  scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', sc.hemi), sun, sun.target);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(40, 0.1, 40).translate(0, -0.05, 0), new THREE.MeshStandardMaterial({ color: sc.floor, roughness: 1 }));
   floor.position.set(spot.x, 0, spot.z);
   scene.add(floor);
 
@@ -43,8 +48,10 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   }
   document.head.append(Object.assign(document.createElement('style'), { textContent: TALK_CSS }));
   const real = fetch;
+  let posts = 0;
   window.fetch = (url, o) => {
     const path = new URL(url, location.href).pathname;
+    if (path.startsWith('/api/quests') && o?.method === 'POST') posts++;
     if (path.startsWith('/api/quests')) return Promise.resolve(new Response(JSON.stringify(o?.method === 'POST' ? { id: Q.id, step, done: false } : { quests: [{ id: Q.id, step, done: false }] }), { headers: { 'Content-Type': 'application/json' } }));
     return real(url, o);
   };
@@ -105,21 +112,21 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (arg.startsWith('now-')) {
     cast.talk(giver);
   } else {
-    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, hush: (n) => cast.say(n, '', 0), release: () => tc?.reset(), speakers: { giver: { name: Q.giver.name, look: Q.giver.look }, me: { name: 'You', look: { ...DEFAULT_LOOK, topColor: '#c8102e' } } } });
+    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, style, layout, portrait: () => portrait, hush: (n) => cast.say(n, '', 0), release: () => tc?.reset(), speakers: { giver: { name: Q.giver.name, look: Q.giver.look }, me: { name: 'You', look: { ...DEFAULT_LOOK, topColor: '#c8102e' } } } });
     const lines = TALKS[Q.steps[step].id];
     focus.start(giver, player.pos, lines, (reason) => (ended = reason));
     tick(40, focus);
-    const ahead = { me: 1, deliver: 2, skip: 1, move: 1 }[arg] || 0;
+    const ahead = { me: 1, deliver: 2, move: 1 }[arg] || 0;
     for (let i = 0; i < ahead; i++) focus.next();
     tick(10, focus);
     prompt = null;
     if (arg === 'live') {
       const view = () => ({ active: focus.active, guarded: focus.guarded, line: focus.i, said: giver.bubble || null, reason: ended, locks: focus.locks, restored: cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4, hud: getComputedStyle(document.getElementById('minimap')).visibility, tip: tips.active, tipShown: !!tips.el && getComputedStyle(document.getElementById('tip-stack')).visibility === 'visible' });
-      window.talk = { focus, tips, view, tick: (n) => (tick(n, focus), renderer.render(scene, cam)), restart: () => (ended = null, focus.start(giver, player.pos, lines, (r) => (ended = r))) };
+      window.talk = { focus, tips, view, quest: () => ({ step: quests.step, posts, tracker: document.getElementById('tracker').hidden ? null : document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim() }), tick: (n) => (tick(n, focus), renderer.render(scene, cam)), restart: () => (ended = null, focus.start(giver, player.pos, lines, (r) => (ended = r))) };
     }
     if (arg === 'skip') {
       focus.skip();
-      tick(40, focus);
+      tick(10, focus);
     } else if (arg === 'move') {
       focus.interrupt('move');
       tick(1, focus);
@@ -140,5 +147,5 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   await frames(3);
   const restored = cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4;
   const panel = document.querySelector('.talk-panel');
-  return { bubble: giver.bubble || null, panel: focus?.active ? panel.querySelector('.talk-who').textContent + ': ' + panel.querySelector('.talk-line').textContent : null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
+  return { bubble: giver.bubble || null, panel: focus?.active ? panel.querySelector('.talk-who').textContent + ': ' + panel.querySelector('.talk-line').textContent : null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, line: focus?.i ?? null, step: quests.step, posts, skip: document.querySelector('.talk-skip')?.classList.contains('gone') ? 'hidden' : 'shown', compiled };
 }
