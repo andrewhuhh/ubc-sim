@@ -751,11 +751,40 @@ const UI = {
     const [{ VENUES }, { venues }, { ClubUI }] = await Promise.all([import('../src/activities/venues/venuedata.js'), import('../src/activities/venues/venues.js'), import('../src/activities/kit/clubkit.js')]);
     document.body.style.background = 'linear-gradient(#6f7c88,#c9c2b3)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud" style="position:fixed;inset:0"></div>');
-    const ui = new ClubUI(), V = VENUES.find((x) => x.id === arg);
+    const [id, payout] = arg.split(':');
+    const ui = new ClubUI(), V = VENUES.find((x) => x.id === id);
     const ctx = { scene: new THREE.Scene(), player: { pos: new THREE.Vector3() }, state: () => 'play', toast() {}, hour: () => 12 };
     const v = venues(ctx, ui).find((x) => x.V === V);
     if (V.kind === 'shift') {
       v.shift = { left: 48, rush: true, tips: 185, pay: 150, served: 3, lost: 0, wrong: 0, streak: 3, tray: [V.menu[0].id] };
+      if (payout) {
+        const [{ fresh, apply }, { account }, { owner }, { onWallet, money }] = await Promise.all([
+          import('../src/economy/actions.js'), import('../src/net/account.js'), import('../src/net/saves.js'), import('../src/economy/wallet.js')]);
+        const state = fresh(), now = Date.now(), gains = [];
+        const expected = { normal: 335, partial: 121, capped: 0, pending: 'Pending', refused: 'Refused', duplicate: 'Unconfirmed' }[payout];
+        const meter = { pay: { [id]: { left: expected, at: now } } };
+        onWallet((_, gain, src) => { if (gain > 0) gains.push([src, gain]); });
+        const real = window.fetch;
+        window.fetch = async (url, opts) => {
+          if (new URL(url, location.href).pathname !== '/api/econ') return real(url, opts);
+          const [a] = JSON.parse(opts.body).acts;
+          if (a.src !== id || a.c !== 335) throw new Error('Unexpected shift claim');
+          const result = payout === 'refused' ? { ok: false, err: 'bad_source' } : payout === 'duplicate' ? { dup: true } : apply(state, a, { now, meter, server: true });
+          return Response.json({ version: 2, from: 1, seen: a.n, sections: { all: { keys: state } }, results: [{ n: a.n, ...result }] });
+        };
+        v.finish();
+        const credit = ui.card.querySelector('[data-credit]');
+        if (credit.textContent !== 'Pending' || gains.length) throw new Error('Premature shift credit');
+        if (payout !== 'pending') {
+          account.online = true;
+          owner.start();
+          for (let i = 0; i < 60 && credit.textContent === 'Pending'; i++) await frames(1);
+        }
+        await frames(4);
+        if (credit.textContent !== (typeof expected === 'number' ? money(expected) : expected)
+          || JSON.stringify(gains) !== JSON.stringify(expected > 0 ? [[id, expected]] : [])) throw new Error('Shift credit mismatch: ' + credit.textContent + JSON.stringify(gains));
+        return { credit: credit.textContent, gains };
+      }
       v.queue = [{ state: 'order', name: 'Maya', order: [V.menu[0].id, V.menu[2].id], patience: 9, max: 14 }, { state: 'wait' }, { state: 'wait' }];
     } else {
       const t = v.groove.now(), g = Math.floor(t / v.bar) - 2, notes = [];
