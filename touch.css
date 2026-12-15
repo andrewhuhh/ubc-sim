@@ -100,6 +100,10 @@ body.touch #emote-wheel .qs-row { background: var(--ui-surface-hud); }
 .t-pill:not([data-leave]):active { background: var(--ui-gold); color: var(--ui-on-gold); }
 .t-pill[data-leave] { min-height: var(--ui-hit); }
 .t-pill[data-hold] { background-image: linear-gradient(90deg, var(--ui-gold) calc(var(--hold, 0) * 100%), transparent 0); background-position: left bottom; background-size: 100% var(--ui-s1); background-repeat: no-repeat; }
+#touch.fish .t-ctx { inset-inline: 0; width: max-content; margin-inline: auto; transform: none; }
+.t-pill.t-rod { position: fixed; right: calc(var(--sr) + var(--ui-s4)); bottom: calc(var(--sb) + var(--ui-s7) * 2); display: grid; width: var(--ui-s7); height: var(--ui-s7); max-width: none; padding: 0; }
+.t-pill.t-rod[data-leave] { right: calc(var(--sr) + var(--ui-s7) * 2); bottom: calc(var(--sb) + var(--ui-s4)); background-image: none; }
+.t-rod[data-leave]::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(var(--ui-gold) calc(var(--hold, 0) * 1turn), var(--ui-scrim-2) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--ui-s1)), var(--ui-navy) calc(100% - var(--ui-s1))); mask: radial-gradient(closest-side, transparent calc(100% - var(--ui-s1)), var(--ui-navy) calc(100% - var(--ui-s1))); }
 
 .t-guide .ui-group { margin-bottom: var(--ui-s2); }
 .t-guide .ui-row > span:last-child { color: var(--ui-text-2); font-weight: 500; text-align: right; }
@@ -212,6 +216,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch :is(#banners, #tip-stack:not([data-at])) { left: 33vw; right: 33vw; }
   body.touch #toast { left: 33vw; right: 33vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
+  .t-pill.t-rod:not([data-leave]) { right: calc(var(--sr) + var(--ui-minimap-touch-short)); bottom: calc(var(--sb) + var(--ui-s7) + var(--ui-s6)); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
 }
 }
