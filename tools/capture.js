@@ -2567,6 +2567,7 @@ const UI = {
    */
   async notebook(arg = 'full') {
     localStorage.clear();
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
     const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
@@ -2582,7 +2583,13 @@ const UI = {
     }
     const { Notebook } = await import('../src/ui/notebook/notebook.js');
     if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
-    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    const { QuestBook } = await import('../src/activities/quests/questbook.js');
+    const quests = new QuestBook();
+    if (save === 'quests') {
+      quests.load([{ id: 'homecoming', step: 2 }], 'capture');
+      quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
+    }
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
     window.notebook = { nb, report, cycle: [] };
