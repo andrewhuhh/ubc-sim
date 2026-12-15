@@ -97,6 +97,7 @@ export class Tips {
     const host = this.surface();
     this.seen ??= store.get('tips', {});
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || !host.getClientRects().length || (frame && !frame.getClientRects().length)) return;
+    if (this.toast) this.drop(true);
     const el = document.createElement('aside');
     el.className = 'ui-nudge';
     el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>' + (K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>');
@@ -203,7 +204,10 @@ export class Tips {
     this.toast = null;
     this.unsaved = 0;
     const watched = [...new Set(PASSIVE.flatMap((t) => [t.when.used, t.skip?.used]).filter(Boolean))];
-    addEventListener('keydown', (e) => { for (const id of watched) if (K.is(e, id)) this.used.add(id); }, true);
+    addEventListener('keydown', (e) => {
+      if (!ctx.playing() || e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      for (const id of watched) if (K.is(e, id)) this.used.add(id);
+    }, true);
     addEventListener('pagehide', () => this.saveClock());
   }
 
@@ -213,8 +217,9 @@ export class Tips {
     const c = this.ctx;
     if (!c) return;
     this.seen ??= store.get('tips', {});
-    const quiet = c.quiet() || document.hidden || document.body.classList.contains('ui-off');
-    if (quiet && this.toast) this.drop(performance.now() - this.toast.at < TOAST_MS / 2);
+    const quiet = this.active || c.quiet() || document.hidden || document.body.classList.contains('ui-off');
+    const live = this.toast?.tip.when.now;
+    if (this.toast && (quiet || (live && !c.now?.[live]?.()))) this.drop(true);
     if (!c.playing()) {
       this.last = null;
       return;
@@ -296,17 +301,18 @@ export class Tips {
     this.mark(t.id);
   }
 
-  drop(requeue = false) {
+  drop(interrupted = false) {
     const s = this.toast;
     if (!s) return;
     clearInterval(s.anim);
     this.toast = null;
-    if (requeue) {
+    if (interrupted && performance.now() - s.at < TOAST_MS / 2) {
       delete this.seen[s.tip.id];
       store.set('tips', this.seen);
       this.lastAt = s.lastAt;
       this.queue.unshift(s.tip);
     }
-    exit(s.el, 'slide', () => s.el.remove());
+    if (interrupted) s.el.remove();
+    else exit(s.el, 'slide', () => s.el.remove());
   }
 }

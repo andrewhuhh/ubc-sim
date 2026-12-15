@@ -216,6 +216,7 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
   const find = (key) => (mode === 'sell' ? sellRows() : buyRows()).find((x) => x.key === key);
   const render = () => {
     if (!el) return;
+    if (mode !== 'sell') tips?.hide('market');
     const x = open && find(open);
     if (open && !x) open = null;
     const box = phone?.body || el, view = x ? 'page' : mode + '/' + filter, from = shown;
@@ -362,6 +363,9 @@ export function marketApp({ market, toast, sound, tips, at = () => null, mark = 
       market?.refresh();
       disarm();
       render();
+    },
+    onLeave() {
+      tips?.hide('market');
     },
   };
 }

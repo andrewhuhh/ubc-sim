@@ -262,7 +262,7 @@ export class Phone {
     if (this.screen === 'home') this.layout();
   }
 
-  /** Lays the home screen out: dock apps in the dock, the rest 4 to a row over as many pages as they need (the first page under the widgets). */
+  /** Keep a full app row on page one; the widgets get their own page if they can't share it. */
   layout() {
     for (const id of DOCK) {
       const t = this.apps.get(id)?.tile;
@@ -270,34 +270,32 @@ export class Phone {
     }
     const rank = (id) => (HOME.includes(id) ? HOME.indexOf(id) : HOME.length);
     const tiles = this.order.filter((id) => !DOCK.includes(id)).sort((a, b) => rank(a) - rank(b)).map((id) => this.apps.get(id).tile).filter((t) => !t.hidden);
-    const page = (first) => {
+    const page = (...items) => {
       const p = document.createElement('div');
       p.className = 'ph-page';
-      if (first) p.append(this.widgets);
+      p.append(...items);
+      this.pager.append(p);
+    };
+    const grid = (items) => {
       const g = document.createElement('div');
       g.className = 'ph-grid';
-      p.append(g);
-      this.pager.append(p);
+      g.append(...items);
       return g;
     };
     const keep = this.page;
     this.pager.replaceChildren();
-    let grid = page(true);
-    const fits = (g, tile) => {
+    const first = grid(tiles.slice(0, 1));
+    page(this.widgets, first);
+    if (tiles.length) {
       const h = this.pager.clientHeight;
-      if (!h) return g.parentNode.firstChild === this.widgets ? 8 : 20;
-      g.append(tile);
-      const gap = parseFloat(getComputedStyle(g).rowGap) || 0, row = tile.offsetHeight;
-      return COLS * Math.max(1, Math.floor((h - g.offsetTop + gap) / (row + gap)));
-    };
-    let room = tiles.length ? fits(grid, tiles[0]) : 0;
-    for (const t of tiles) {
-      if (!room) {
-        grid = page(false);
-        room = fits(grid, t);
-      }
-      grid.append(t);
-      room--;
+      const gap = parseFloat(getComputedStyle(first).rowGap) || 0, row = tiles[0].offsetHeight;
+      const fits = (top) => COLS * Math.floor((h - top + gap) / (row + gap));
+      const full = h ? Math.max(COLS, fits(0)) : 20;
+      const shared = h ? Math.max(0, fits(first.offsetTop)) : 8;
+      const count = shared || full;
+      first.append(...tiles.slice(1, count));
+      for (let i = count; i < tiles.length; i += full) page(grid(tiles.slice(i, i + full)));
+      if (!shared) page(this.widgets);
     }
     const n = this.pager.children.length;
     this.dots.innerHTML = n > 1 ? '<i></i>'.repeat(n) : '';
