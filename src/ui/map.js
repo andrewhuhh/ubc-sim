@@ -430,7 +430,8 @@ export class FullMap {
     this.pin = null;
     this.pinged = null;
     let drag = null, pinch = null;
-    const touches = this.touches = new Map();
+    const touches = new Map();
+    this.touches = touches;
     const local = (e) => {
       const r = this.cv.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
@@ -517,14 +518,12 @@ export class FullMap {
     });
     this.controls.addEventListener('keydown', (e) => {
       if (!['Enter', 'NumpadEnter', 'Space'].includes(e.code)) return;
-      if (e.isComposing || (this.shortcutOwner && (!this.shortcutRoot() || this.controls.closest('.ph-device:is(.tray, .keys-busy)')))) e.preventDefault();
+      if (e.isComposing || (this.shortcutOwner && (!this.shortcutRoot(e) || this.controls.closest('.ph-device.tray, [data-phone-keys="off"]')))) e.preventDefault();
     });
   }
 
-  shortcutRoot() {
-    const focus = document.activeElement;
-    if (this.touches.size || !ownsEsc(this.shortcutOwner) || !document.hasFocus() ||
-      (focus !== document.body && !this.controls.contains(focus))) return null;
+  shortcutRoot(e) {
+    if (e && (this.touches.size || !ownsEsc(this.shortcutOwner) || !document.hasFocus())) return null;
     return this.controls;
   }
 
@@ -653,20 +652,15 @@ export class FullMap {
     }
     this.fit();
     if (this.recenterBtn && this.recenterBtn.hidden !== (this.follow || !this.locate)) this.recenterBtn.hidden = this.follow || !this.locate;
-    if (this.shortcutOwner && (this.zoomLevel !== v.k || this.zoomWidth !== W || this.zoomHeight !== H)) {
-      this.zoomLevel = v.k;
-      this.zoomWidth = W;
-      this.zoomHeight = H;
-      for (const b of this.zooms) {
-        const limit = this.limit(v.k * Number(b.dataset.zoom)) === v.k;
-        if (b.disabled !== limit) b.disabled = limit;
-      }
-    }
-    if (this.shortcutOwner) this.controls.classList.toggle('map-busy', !this.shortcutRoot());
+    if (this.shortcutOwner) this.controls.classList.toggle('map-busy', this.touches.size > 0);
     const zones = m.fightZones || [];
     const key = [v.x, v.z, v.k, W, H, dpr, img.icons?.length, img.version, fz && [fz.x, fz.z, fz.r], zones.map((z) => [z.x, z.z, z.r, z.tint, z.name])].join();
     if (key !== this.baseKey) {
       this.baseKey = key;
+      for (const b of this.zooms) {
+        const limit = this.limit(v.k * Number(b.dataset.zoom)) === v.k;
+        if (b.disabled !== limit) b.disabled = limit;
+      }
       const b = this.base.getContext('2d');
       b.setTransform(dpr, 0, 0, dpr, 0, 0);
       b.fillStyle = WATER;

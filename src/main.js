@@ -1515,7 +1515,7 @@ phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({
   id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos),
-  shortcutRoot: (e) => e ? fullMap.shortcutRoot() : fullMap.controls,
+  shortcutRoot: (e) => fullMap.shortcutRoot(e),
   shortcutSelection: () => fullMap.controls.querySelector('button:focus'),
 });
 const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });

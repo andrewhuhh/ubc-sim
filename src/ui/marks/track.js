@@ -3,8 +3,10 @@ import { ownsEsc, WORLD_ESC } from '../../core/escape.js';
 import { TOUCH } from '../../core/quality.js';
 import { canShortcut, pressShortcut, setShortcut } from '../kit/shortcut.js';
 
-const reserved = ACTIONS.filter((a) => a.id !== 'track' && a.layer !== 'table').map((a) => a.id);
-const conflicts = () => reserved.filter((id) => K.keys('track').some((c) => c && K.keys(id).includes(c)));
+const conflicts = () => {
+  const keys = K.bound('track');
+  return ACTIONS.filter((a) => a.id !== 'track' && a.layer !== 'table' && keys.some((c) => K.keys(a.id).includes(c))).map((a) => a.id);
+};
 
 /**
  * Track on a notification: a toast that names a place (`{ name }`, resolved through the place index, or
@@ -20,14 +22,26 @@ export class TrackOffer {
     this.conflicts = conflicts();
     K.on(() => {
       this.conflicts = conflicts();
+      if (this.offer) this.offer.code = null;
       this.sync();
     });
     addEventListener('keydown', (e) => {
       if (e.repeat && this.offer && pressShortcut(e, this.offer.chip, WORLD_ESC)) return;
-      if (e.target?.matches?.('.track-chip') && ['Enter', 'Space'].includes(norm(e.code)) && (e.repeat || e.isComposing || !ownsEsc(WORLD_ESC))) e.preventDefault();
-      if (!K.is(e, 'track') || !this.active()) return;
-      if (this.live) pressShortcut(e, this.offer.chip, WORLD_ESC);
-      else if (marks.tracked && this.free(norm(e.code)) && canShortcut(e, document.body, WORLD_ESC)) {
+      if (e.target?.matches?.('.track-chip') && ['Enter', 'Space'].includes(norm(e.code)) &&
+        (e.repeat || e.isComposing || !ownsEsc(WORLD_ESC) || !this.ready())) e.preventDefault();
+      if (!K.is(e, 'track') || !this.active() || !this.free(norm(e.code))) return;
+      if (TOUCH) {
+        if (e.defaultPrevented || e.touch || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (this.live) {
+          const chip = this.offer.chip;
+          if (chip.closest('[hidden], [inert], [aria-disabled="true"]') || !chip.checkVisibility()) return;
+          chip.click();
+        }
+        else if (marks.tracked) marks.untrack();
+        else return;
+        e.preventDefault();
+      } else if (this.live) pressShortcut(e, this.offer.chip, WORLD_ESC);
+      else if (marks.tracked && canShortcut(e, document.body, WORLD_ESC)) {
         e.preventDefault();
         marks.untrack();
       }
@@ -39,7 +53,7 @@ export class TrackOffer {
   }
 
   active() {
-    return !TOUCH && this.ready() && ownsEsc(WORLD_ESC) && K.live('track') && document.hasFocus() &&
+    return this.ready() && ownsEsc(WORLD_ESC) && K.live('track') && document.hasFocus() && !document.activeElement?.isContentEditable &&
       (document.activeElement === document.body || document.activeElement === this.offer?.chip);
   }
 
@@ -50,7 +64,7 @@ export class TrackOffer {
       const chip = this.offer.chip;
       if (this.offer.code !== code) {
         this.offer.code = code;
-        setShortcut(chip, code ? 'track' : null, reserved);
+        setShortcut(chip, code ? 'track' : null, this.conflicts);
       }
       return '';
     }
@@ -73,7 +87,7 @@ export class TrackOffer {
     if (this.offer) setShortcut(this.offer.chip, null);
     el.append(chip);
     this.offer = offer;
-    if (this.active()) setShortcut(chip, 'track', reserved);
+    if (this.active()) setShortcut(chip, 'track', this.conflicts);
   }
 
   get live() {

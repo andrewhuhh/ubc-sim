@@ -122,8 +122,8 @@ export class BusStops {
 
   keysLive() {
     const focus = document.activeElement;
-    return !TOUCH && ownsEsc(this.esc) && K.live('weapon1') && !this.ctx.shortcutBusy?.() && document.hasFocus() &&
-      (focus === document.body || this.panel.contains(focus));
+    return ownsEsc(this.esc) && K.live('weapon1') && !this.ctx.shortcutBusy?.() && document.hasFocus() &&
+      !focus?.isContentEditable && (focus === document.body || this.panel.contains(focus));
   }
 
   keydown(e) {
@@ -137,7 +137,17 @@ export class BusStops {
       return;
     }
     if (e.repeat || !this.keysLive()) return;
-    if (K.is(e, 'interact')) {
+    if (TOUCH) {
+      if (e.defaultPrevented || e.touch || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || K.is(e, 'chat') || K.is(e, 'command')) return;
+      if (K.is(e, 'interact')) this.close();
+      else {
+        const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+        if (!digit) return;
+        const row = this.panel.querySelectorAll('[data-go]')[Number(digit[1]) - 1];
+        if (!row || row.disabled || row.hidden || row.getAttribute('aria-disabled') === 'true') return;
+        row.click();
+      }
+    } else if (K.is(e, 'interact')) {
       if (!canShortcut(e, this.panel.querySelector('.ui-x'), this.esc, selected)) return;
       this.close();
     } else if (arrows[code] && navigates(code)) {
@@ -174,7 +184,7 @@ export class BusStops {
     panel.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go]');
       if (!b?.matches(':enabled:not([aria-disabled="true"])') || !this.open || this.list[b.dataset.go] === this.near) return;
-      if (e.detail === 0 && !TOUCH && !this.keysLive()) return;
+      if (e.detail === 0 && !this.keysLive()) return;
       this.go(b.dataset.go);
     });
     this.panel = panel;
@@ -182,7 +192,7 @@ export class BusStops {
   }
 
   syncKeys() {
-    const live = this.keysLive();
+    const live = !TOUCH && this.keysLive();
     this.panel.classList.toggle('sb-keys', live);
     if (!live) return;
     const nav = this.panel.querySelector('.sb-nav');
