@@ -674,7 +674,7 @@ const shopStaff = new ShopStaff({ scene, camera, player: P, talk: () => !!hubs.i
 const hubFolk = new HubFolk({ scene, camera, player: P, held: (i) => !!hubs.seating?.held(i), state: () => state }, interiors);
 const quests = new Quests({ scene, camera, player: P, toast, tips, inside: () => !!hubs.inside, state: () => state }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'gear', 'fight', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
-const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm', 'hub') });
+const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, nearbyScores: () => !study.active && !notices.live, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm', 'hub') });
 const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'gear', 'fight', 'table', 'held', 'parcel', 'study', 'sport', 'lift')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
@@ -1497,7 +1497,7 @@ const atEase = () => !focused() && !held.active && !raceHud.live && !raceHud.rac
 const recallBlocked = (bag = false) => (fight.active ? 'Not during a ball fight' : !within(SAFE, P.pos.x, P.pos.z) ? 'Out of bounds' : raceHud.live || raceHud.racing || meets.lobby || lines.lobby || study.active || drone.on || knockcam.active || decor.editing || posters.placing || busyWith('fishing', 'club', 'seated', 'gear', 'table', 'parcel', 'sport', 'feedback', 'paint', 'realm', 'hub', 'lift')() || (!bag && engaged.held()) ? 'Not now' : null);
 const recall = residencesOn ? new Recall({ units, player: P, rapture, request, blocked: recallBlocked, playing: () => state === 'play', atEase, toast, tips, sound, hud: $('hud'), bar: $('hud-btns') }) : null;
 const furnish = residencesOn ? new Furnish({ units, decor, busy: () => painter.busy || busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport')(), playing: () => state === 'play', toast, bar: $('hud-btns'), after: recall?.btn }) : null;
-const saveNudge = new SaveNudge({ playing: () => state === 'play', free: atEase, send: (note) => notices.post(openNote(note, 'Add email')) });
+const saveNudge = new SaveNudge({ playing: () => state === 'play', free: () => atEase() && !notices.live, send: (note) => notices.post(openNote(note, 'Add email')) });
 whoAsk(remoteLook, { playing: () => state === 'play', free: () => atEase() && !notices.live, send: (keys, answer) => notices.post(whoNote(keys, answer)) });
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
