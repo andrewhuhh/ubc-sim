@@ -3,11 +3,12 @@
 // now-*: today's talk, the game's follow camera behind the player and the step's one line in the giver's bubble.
 // meet, deliver: the prototype mid-conversation (line 2 of meet, line 2 of deliver, the Courier instructions), the camera
 // framed on the speaker and the Next and Skip controls. skip: Skip pressed, eased back. move: a move input mid-line,
-// snapped back. Both end shots must show the follow camera exactly as before the talk (stats: restored, reason).
+// snapped back. live: the conversation started and left to real input (tools/talk-input.mjs drives it through
+// window.talk), with live touch controls and the tips surface. Both end shots must show the follow camera exactly as before the talk (stats: restored, reason).
 import * as THREE from 'three';
 
 const DT = 1 / 60;
-const MODES = ['now-meet', 'now-deliver', 'meet', 'deliver', 'skip', 'move'];
+const MODES = ['now-meet', 'now-deliver', 'meet', 'deliver', 'skip', 'move', 'live'];
 
 export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (!MODES.includes(arg)) throw new Error('talk=<' + MODES.join('|') + '>');
@@ -85,17 +86,35 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (!t) throw new Error('no giver target at nest-door');
   const [cast, giver] = quests.npcs['nest-door'];
   const hud = document.getElementById('hud');
+  let tc = null;
+  if (TOUCH) {
+    document.documentElement.classList.add('touch');
+    document.body.classList.add('touch');
+    const { TouchControls } = await import('../src/ui/touch.js');
+    const none = () => false;
+    tc = new TouchControls({
+      state: () => 'play', fight: { active: false, toggle() {}, swing() {} }, fishing: { equipped: false, touchRod() {} }, sports: { ready: none, press() {}, release() {} }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true, sound: { start() {} },
+      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' }, releaseFire() {}, select() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+    });
+  }
+  if (!document.getElementById('tip-stack')) document.body.append(Object.assign(document.createElement('div'), { id: 'tip-stack' }));
+  const { Tips } = await import('../src/ui/tips.js');
+  const tips = new Tips(() => {});
   let focus = null, ended = null, prompt = t.prompt;
   if (arg.startsWith('now-')) {
     cast.talk(giver);
   } else {
-    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, say: (n, text) => cast.say(n, text, 60000), hush: (n) => cast.say(n, '', 0), hint: 'E' });
+    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, say: (n, text) => cast.say(n, text, 60000), hush: (n) => cast.say(n, '', 0), release: () => tc?.reset() });
     const lines = TALKS[Q.steps[step].id];
     focus.start(giver, player.pos, lines, (reason) => (ended = reason));
     tick(40, focus);
-    focus.next();
+    if (arg !== 'live') focus.next();
     tick(10, focus);
     prompt = null;
+    if (arg === 'live') {
+      const view = () => ({ active: focus.active, guarded: focus.guarded, line: focus.i, said: giver.bubble || null, reason: ended, locks: focus.locks, restored: cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4, hud: getComputedStyle(document.getElementById('minimap')).visibility, tip: tips.active, tipShown: !!tips.el && getComputedStyle(document.getElementById('tip-stack')).visibility === 'visible' });
+      window.talk = { focus, tips, view, tick: (n) => (tick(n, focus), renderer.render(scene, cam)), restart: () => (ended = null, focus.start(giver, player.pos, lines, (r) => (ended = r))) };
+    }
     if (arg === 'skip') {
       focus.skip();
       tick(40, focus);
@@ -115,17 +134,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   p.innerHTML = showPrompt ? stackPrompt(prompt) : '';
   p.hidden = !showPrompt && !(focus && !focus.active);
   if (focus && !focus.active) p.innerHTML = stackPrompt(t.prompt);
-  if (TOUCH) {
-    document.documentElement.classList.add('touch');
-    document.body.classList.add('touch');
-    const { TouchControls } = await import('../src/ui/touch.js');
-    const none = () => false;
-    const tc = new TouchControls({
-      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
-      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
-    });
-    tc.update();
-  }
+  tc?.update();
   await frames(3);
   const restored = cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4;
   return { said: giver.bubble || null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
