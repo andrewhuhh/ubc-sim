@@ -487,6 +487,7 @@ let focusView = false;
 const busStops = new BusStops({
   scene, player: null, sound, toast, open: openGround, stops: data.stops, trees: data.trees, roads: data.roads,
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
+  shortcutBusy: () => mp.chat.isOpen,
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'gear', 'fight', 'driving', 'study', 'sport', 'realm', 'hub'),
   resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
@@ -1510,7 +1511,11 @@ const photo = new PhoneCamera({
 phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
 linkNotebook(handbook);
-phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos) });
+phone.addApp({
+  id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos),
+  shortcutRoot: (e) => e ? fullMap.shortcutRoot() : fullMap.controls,
+  shortcutSelection: () => fullMap.controls.querySelector('button:focus'),
+});
 const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
@@ -1574,7 +1579,7 @@ phone.addApp(partyScreen);
 party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
 const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, zone: () => hubs.zone, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
-const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !clubGear.active && !fight.active, resolve: (t) => {
+const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !focused() && !clubGear.active && !fight.active, resolve: (t) => {
   const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
   return p ? { name: t.name, x: p.x, z: p.z } : null;
 } });
@@ -1829,6 +1834,7 @@ const markers = () => ({
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
+  shortcutOwner: held.esc,
   physics,
   places: places.list,
   markers: () => ({ ...markers(), stops: busStops.markers() }),
@@ -2352,7 +2358,7 @@ function frame(now) {
     homeNudge?.tick(dt);
     cinematic.update(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
-    marks.update(state === 'play', raceBeam());
+    marks.update(state === 'play', raceBeam(), trackOffer.sync());
     touch?.update();
     world.crowd.hud(camera, state === 'play' && !realm.inside);
     if (mapOpen()) fullMap.draw();

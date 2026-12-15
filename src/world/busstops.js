@@ -7,8 +7,10 @@ import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { tag } from './props.js';
 import { icon } from '../ui/kit/icons.js';
-import { bindings as K } from '../core/bindings.js';
-import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
+import { ACTIONS, bindings as K, norm } from '../core/bindings.js';
+import { ownsEsc, pushEsc, popEsc, unlockPointer } from '../core/escape.js';
+import { TOUCH } from '../core/quality.js';
+import { canShortcut, pressShortcut, refreshShortcuts, setShortcut } from '../ui/kit/shortcut.js';
 import { formatDuration, now } from '../core/realtime.js';
 import { fare, passUntil, money } from '../economy/wallet.js';
 import { FARE } from '../economy/prices.js';
@@ -43,6 +45,10 @@ function shelter(f, y, parts, glass, trees, walks) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
+const choices = ['weapon1', 'weapon2', 'weapon3', '4', '5', '6', '7', '8', '9'];
+const reserved = ACTIONS.filter((a) => a.layer !== 'table').map((a) => a.id);
+const arrows = { ArrowDown: 'back', ArrowUp: 'forward' };
+const navigates = (code) => !reserved.some((id) => id !== arrows[code] && K.is(code, id));
 
 // Every real bus stop on campus (data.stops, from OSM) is a fast-travel point. Walking past a stop adds it to
 // the route board; pressing E at any stop opens the board, and picking a stop rides there. Picking one pays the bus
@@ -110,19 +116,39 @@ export class BusStops {
     ctx.onReplace?.((v) => { this.found = new Set(v || []); if (this.open) this.render(); });
     addEventListener('keydown', (e) => {
       if (!this.open || isTyping(e)) return;
-      if (K.is(e, 'interact')) {
-        e.stopImmediatePropagation();
-        e.preventDefault();
-        if (!e.repeat) this.close();
-        return;
-      }
-      const n = Number(e.key);
-      if (n >= 1 && n <= 9) {
-        e.stopImmediatePropagation();
-        const row = this.panel.querySelectorAll('[data-go]')[n - 1];
-        if (row) this.go(row.dataset.go);
-      }
+      this.keydown(e);
     }, true);
+  }
+
+  keysLive() {
+    const focus = document.activeElement;
+    return !TOUCH && ownsEsc(this.esc) && K.live('weapon1') && !this.ctx.shortcutBusy?.() && document.hasFocus() &&
+      (focus === document.body || this.panel.contains(focus));
+  }
+
+  keydown(e) {
+    const selected = this.panel.contains(document.activeElement) ? document.activeElement : null;
+    const code = norm(e.code);
+    if (e.repeat && pressShortcut(e, this.panel, this.esc, selected)) return e.stopImmediatePropagation();
+    if (selected?.matches('button') && (code === 'Enter' || code === 'Space')) {
+      const r = selected.getBoundingClientRect();
+      if (!this.keysLive() || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+        !selected.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) e.preventDefault();
+      return;
+    }
+    if (e.repeat || !this.keysLive()) return;
+    if (K.is(e, 'interact')) {
+      if (!canShortcut(e, this.panel.querySelector('.ui-x'), this.esc, selected)) return;
+      this.close();
+    } else if (arrows[code] && navigates(code)) {
+      if (!canShortcut(e, this.panel, this.esc, selected)) return;
+      const rows = [...this.panel.querySelectorAll('[data-go]:enabled:not([hidden], [aria-disabled="true"])')];
+      if (!rows.length) return;
+      const i = rows.indexOf(selected), next = code === 'ArrowDown' ? i + 1 : i <= 0 ? rows.length - 1 : i - 1;
+      rows[next % rows.length].focus();
+    } else if (!pressShortcut(e, this.panel, this.esc, selected)) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
   }
 
   spot(ax, az) {
@@ -142,25 +168,48 @@ export class BusStops {
     panel.id = 'stop-board';
     panel.className = 'ui-panel ui-print';
     panel.hidden = true;
-    panel.innerHTML = '<div class="sb-head"><div class="sb-mark">BUS</div><div class="sb-title"><b></b><span></span></div><button type="button" class="ui-x" aria-label="Close">' + icon('x') + '</button></div><ol class="sb-list"></ol><div class="sb-foot"></div>';
+    panel.innerHTML = '<div class="sb-head"><div class="sb-mark">BUS</div><div class="sb-title"><b></b><span></span></div><kbd class="ui-key sm">Esc</kbd><button type="button" class="ui-x" aria-label="Close">' + icon('x') + '</button></div><ol class="sb-list"></ol><div class="sb-foot"><span></span><div class="sb-nav" hidden><kbd class="ui-key sm">↑</kbd><kbd class="ui-key sm">↓</kbd> Stops</div></div>';
     document.body.append(panel);
     panel.querySelector('.ui-x').addEventListener('click', () => this.close());
     panel.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go]');
-      if (b) this.go(b.dataset.go);
+      if (!b?.matches(':enabled:not([aria-disabled="true"])') || !this.open || this.list[b.dataset.go] === this.near) return;
+      if (e.detail === 0 && !TOUCH && !this.keysLive()) return;
+      this.go(b.dataset.go);
     });
     this.panel = panel;
+    K.on(() => { if (this.open) this.syncKeys(); });
+  }
+
+  syncKeys() {
+    const live = this.keysLive();
+    this.panel.classList.toggle('sb-keys', live);
+    if (!live) return;
+    const nav = this.panel.querySelector('.sb-nav');
+    nav.hidden = !this.panel.querySelector('[data-go]:enabled');
+    nav.firstElementChild.hidden = !navigates('ArrowUp');
+    nav.lastElementChild.hidden = !navigates('ArrowDown');
+    if (nav.firstElementChild.hidden && nav.lastElementChild.hidden) nav.hidden = true;
   }
 
   render() {
     const here = this.near, p = this.panel;
+    this.boardStop = here;
     p.querySelector('.sb-title b').textContent = here.name;
     p.querySelector('.sb-title span').textContent = this.subtitle(here);
     const rows = [];
     const known = this.list.filter((s) => s !== here && this.found.has(s.name)).map((s) => ({ s, d: Math.hypot(s.x - here.x, s.z - here.z) })).sort((a, b) => a.d - b.d);
-    for (const { s, d } of known) rows.push('<li><button type="button" data-go="' + this.list.indexOf(s) + '"><b>' + esc(s.name) + '</b><em>' + fmtDist(d) + '</em></button></li>');
+    for (const { s, d } of known) rows.push('<li><button type="button" data-go="' + this.list.indexOf(s) + '"><b>' + esc(s.name) + '</b><em>' + fmtDist(d) + '</em><kbd class="ui-key sm">Enter</kbd></button></li>');
     p.querySelector('.sb-list').innerHTML = rows.join('') || '<li class="sb-empty">No other stops yet</li>';
-    p.querySelector('.sb-foot').textContent = this.foot();
+    p.querySelector('.sb-foot span').textContent = this.foot();
+    if (!TOUCH) {
+      const buttons = p.querySelectorAll('[data-go]');
+      for (const [i, action] of choices.entries()) {
+        if (!buttons[i]) break;
+        setShortcut(buttons[i], action, reserved.filter((id) => id !== action).concat('Enter', 'Space'));
+      }
+      this.syncKeys();
+    }
   }
 
   /** The board's footer: stops found, and the fare or the pass time left. */
@@ -286,7 +335,12 @@ export class BusStops {
     this.near = near;
     if (this.open && !near) this.close(true);
     if (this.open) {
-      const sub = this.panel.querySelector('.sb-title span'), text = this.subtitle(near), foot = this.panel.querySelector('.sb-foot'), f = this.foot();
+      if (near !== this.boardStop) this.render();
+      if (!TOUCH && this.keysLive() !== this.panel.classList.contains('sb-keys')) {
+        this.syncKeys();
+        refreshShortcuts(this.panel);
+      }
+      const sub = this.panel.querySelector('.sb-title span'), text = this.subtitle(near), foot = this.panel.querySelector('.sb-foot span'), f = this.foot();
       if (sub.textContent !== text) sub.textContent = text;
       if (foot.textContent !== f) foot.textContent = f;
     }
