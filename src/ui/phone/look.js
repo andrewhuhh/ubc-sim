@@ -7,7 +7,7 @@ import { OUTFITS, perkLines } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
 import { CATALOG, PIECE, SLOTS, BANDS, THEMES, pieceName, listed } from '../../player/cosmeticdata.js';
-import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
+import { wearPiece, takeOff, grouped, fitKey, coversOf } from '../../economy/closet.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } from '../inventory/tiledata.js';
@@ -31,11 +31,11 @@ const cellOf = ([sheet, key]) => ((firstKeys ??= new Set(lookFirstKeys())).has(k
 const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.5, 1.92, false, 0.19], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const entryOf = (x) => [x.id, x.c ?? null, 0, x.s, x.u];
-const isWorn = (fit, x) => fit?.[PIECE[x.id].slot]?.[4] === x.u;
+const isWorn = (fit, x) => fit?.[fitKey(PIECE[x.id])]?.[4] === x.u;
 
-/** The worn piece covering a slot's free pickers: its own piece, or a legendary that fills it. */
+/** The worn piece covering a slot's free pickers: its own piece, or a full outfit that takes it. */
 function cover(fit, slot) {
-  const e = fit?.[slot] || (PIECE[fit?.outfit?.[0]]?.parts[slot] ? fit.outfit : null);
+  const e = fit?.[slot] || (coversOf(PIECE[fit?.outfit?.[0]]).includes(slot) ? fit.outfit : null);
   return e && PIECE[e[0]] ? { slot: fit[slot] ? slot : 'outfit', name: pieceName(PIECE[e[0]], e[1]) } : null;
 }
 
@@ -270,7 +270,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       const copy = e.target.closest('[data-cu]');
       if (copy) {
         const x = owned().find((y) => y.u === copy.dataset.cu);
-        if (x) update({ fit: isWorn(fit, x) ? takeOff(fit, PIECE[x.id].slot) : wearPiece(fit, entryOf(x)) });
+        if (x) update({ fit: isWorn(fit, x) ? takeOff(fit, fitKey(PIECE[x.id])) : wearPiece(fit, entryOf(x)) });
         return;
       }
       const piece = e.target.closest('[data-g]');
@@ -283,7 +283,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
           return copies();
         }
         const on = g.copies.find((x) => isWorn(fit, x));
-        update({ fit: on ? takeOff(fit, PIECE[g.id].slot) : wearPiece(fit, entryOf(g.copies[0])) });
+        update({ fit: on ? takeOff(fit, fitKey(PIECE[g.id])) : wearPiece(fit, entryOf(g.copies[0])) });
         return;
       }
       const b = e.target.closest('[data-key] button[data-v]');
