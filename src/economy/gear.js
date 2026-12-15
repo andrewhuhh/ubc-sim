@@ -4,6 +4,10 @@ import { PIECE } from '../player/cosmeticdata.js';
 import { STATS, SETS, SET_FROM, INCOME_CAP, STAT_FREE } from '../player/statdata.js';
 import { category, itemOf } from './prices.js';
 import { MINUTE } from '../core/realtime.js';
+import { fitKey } from './closet.js';
+
+/** Accessory keys (a necklace or scarf, a watch, gloves): worn side by side, but only the first worn counts toward a set. */
+const ACC = ['acc', 'wrist', 'hands'];
 
 const round = (k, v) => (STATS[k].unit === 'ms' ? Math.round(v) : Math.round(v * 10) / 10);
 
@@ -17,14 +21,16 @@ function merge(mods, m) {
 /**
  * What a fit adds up to: { stats, sets, mods, pieces, off }, pieces being the worn [{ slot, id, u }] that count. `fit` is the look's fit (economy/closet.js, one
  * [id, c, w, s, u] per slot, already resolved against the closet). A legendary outfit counts only while nothing
- * else is worn; with any other piece on it and its bonuses switch off (`off`) and the other pieces count. Sets:
+ * else is worn; with any other piece on (an allowed hat or glasses included) it and its bonuses switch off (`off`) and the
+ * other pieces count, of the accessories only the first worn in ACC order (a necklace before a watch before gloves). Sets:
  * 2 pieces of a theme at Uncommon or better add its stat, 4 at Rare or better its modifier; an outfit worn alone
  * has both plus its signature. Timing stats are held to their `max`.
  */
 export function gearOf(fit) {
-  const worn = Object.entries(fit || {}).filter(([slot, e]) => Array.isArray(e) && PIECE[e[0]]?.slot === slot);
+  const worn = Object.entries(fit || {}).filter(([slot, e]) => Array.isArray(e) && fitKey(PIECE[e[0]]) === slot);
   const outfit = worn.find(([slot]) => slot === 'outfit'), rest = worn.filter(([slot]) => slot !== 'outfit');
-  const off = !!outfit && rest.length > 0, live = outfit && !off ? [outfit] : rest;
+  const acc = ACC.find((k) => rest.some(([slot]) => slot === k)), counted = rest.filter(([slot]) => !ACC.includes(slot) || slot === acc);
+  const off = !!outfit && rest.length > 0, live = outfit && !off ? [outfit] : counted;
   const stats = {}, mods = {}, sets = [];
   const add = (k, v) => { stats[k] = round(k, (stats[k] || 0) + v); };
   const pieces = live.map(([slot, e]) => ({ slot, id: e[0], u: e[4] }));
@@ -41,9 +47,9 @@ export function gearOf(fit) {
   };
   if (outfit && !off) bonus(PIECE[outfit[1][0]].box, true, true, true, 4);
   else {
-    const themes = [...new Set(rest.map(([, e]) => PIECE[e[0]].box))];
+    const themes = [...new Set(counted.map(([, e]) => PIECE[e[0]].box))];
     for (const t of themes) {
-      const bands = rest.map(([, e]) => PIECE[e[0]]).filter((p) => p.box === t).map((p) => p.band);
+      const bands = counted.map(([, e]) => PIECE[e[0]]).filter((p) => p.box === t).map((p) => p.band);
       const n = bands.filter((b) => b >= SET_FROM.two).length;
       if (n) bonus(t, n >= 2, bands.filter((b) => b >= SET_FROM.four).length >= 4, false, n);
     }

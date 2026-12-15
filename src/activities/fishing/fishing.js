@@ -7,6 +7,7 @@ import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, nam
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
+import { masteryRig, spendBurst } from './mastery.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind, catchPrice, gradeLine } from './catchfind.js';
@@ -355,6 +356,9 @@ export class Fishing {
     this.swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
     this.card = new FindCard(hud, 'fish-card');
     this.el = { ...fishHud(hud, document.getElementById('corner') || hud), card: this.card.el };
+    this.el.burst.addEventListener('click', () => {
+      if (this.ctx.state() === 'play' && this.state === 'reel') spendBurst(this.mg);
+    });
   }
 
   bindInput() {
@@ -456,6 +460,7 @@ export class Fishing {
 
   /** A jump pressed with the line out (busy), which holds the player still: says so, at most every JUMP_SAID ms. */
   refuseJump() {
+    if (this.state === 'reel' && spendBurst(this.mg)) return;
     if (this.state === 'charge' || performance.now() < (this.jumpSaid ?? 0)) return;
     this.jumpSaid = performance.now() + JUMP_SAID;
     this.ctx.toast(this.state === 'snag' ? 'Free the line first' : 'Reel in first', 1400);
@@ -624,6 +629,7 @@ export class Fishing {
         }
       } else {
         cast.line = r.line;
+        if (r.line.rig) this.castRod = masteryRig(this.castRod, r.line.rig);
         for (const p of this.holds) for (const i of [0, 1]) if (p[i] != null) p[i] += Math.round(this.castAt - r.line.at);
         this.castAt = r.line.at;
         this.noCommons(r.line);
@@ -1789,7 +1795,7 @@ export class Fishing {
       if (now > this.alertUntil + (this.alertLive ? ALERT_LIVE : ALERT_FADE)) el.alert.textContent = '';
       else el.alert.classList.toggle('out', now > this.alertUntil);
     }
-    paintReel(el, m, m.phase ? (m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase]) : '', m.fab ? sweepTo(m) : undefined);
+    paintReel(el, m, m.phase ? (m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase]) : '', m.fab ? sweepTo(m) : undefined, m.ready && !TOUCH ? ' ' + K.hint('jump') : '');
     this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
   }
 

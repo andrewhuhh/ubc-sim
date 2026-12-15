@@ -1,6 +1,7 @@
 // Isolated captures (docs/DEVELOPMENT.md, Testing): renders one UI component or model through tools/capture.html in
 // headless Chromium under software GL and writes a PNG, in seconds. Fails when the page requests the world build,
-// campus data, terrain or baked world tiles, so a capture can never turn into a full-map load.
+// campus data, terrain or baked world tiles, so a capture can never turn into a full-map load. talk= may read main.js
+// as text (tools/capture-talk.js runs its input wiring with stand-in systems); importing it would still pull world data.
 // node tools/capture.mjs <target> [...] [--out dir] [--viewport 1280x800] [--dpr 1] [--size 512] [--ua <user agent>] [--cpu 4] [--examples]
 //   A stats `trace` (rows of numbers) is written beside the PNG as a .csv.
 //   --cpu slows the page's CPU that many times (CDP throttling), for timing captures on a slow phone's budget.
@@ -44,7 +45,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit|home|sky)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const t0 = Date.now(), slug = target.replace(/^(ui|model|fp|interior|unit|home|sky)=/, '$1-').replace(/[^\w.-]+/g, '-'), name = (slug.length > 180 ? slug.slice(0, 160) + '-' + [...slug].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36) : slug) + '.png';
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(TOUCH ? { hasTouch: true, isMobile: true } : {}), ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
@@ -57,7 +58,8 @@ try {
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const result = await page.evaluate(() => window.capture);
       const shell = /^(shell|orchard)=|^shrm=\w+@before(?:&|$)/.test(target);
-      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !(shell && SHELL_OK.test(u)));
+      const talk = /^talk=/.test(target);
+      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !(shell && SHELL_OK.test(u)) && !(talk && u === '/src/main.js'));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
       const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;

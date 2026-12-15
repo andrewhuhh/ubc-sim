@@ -10,6 +10,50 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  async rodpractice(arg) {
+    const { bindings: K } = await import('../src/core/bindings.js');
+    K.context(() => ({ rod: true }));
+    const [{ fishHud, paintReel, RAIL_FISH }, { catchOf, newFight, stepFight, seeded, TIER_COLORS }, { masteryRig, spendBurst }, { ROD }] = await Promise.all([
+      import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fishloot.js'),
+      import('../src/activities/fishing/mastery.js'), import('../src/activities/fishing/roddata.js'),
+    ]);
+    const hud = Object.assign(document.createElement('div'), { id: 'hud' });
+    document.body.append(hud);
+    document.body.style.background = '#3f6f86';
+    const el = fishHud(hud), rand = seeded(41), rod = masteryRig(ROD.predator, { path: q.get('path') || 'momentum', rank: 3 });
+    const m = newFight(catchOf('tyee', 30), rand, { rod });
+    el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    el.fishEl.innerHTML = RAIL_FISH[m.tier];
+    el.reel.className = 'tier4 legend';
+    el.reel.hidden = false;
+    el.reel.style.transform = `translate(${innerWidth / 2}px,${innerHeight * 0.55}px)`;
+    let hold = false, last = 0;
+    const paint = () => {
+      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' ' + K.hint('jump'));
+      el.alert.textContent = m.result || (m.run ? 'Ease off!' : '');
+    };
+    const step = (t) => {
+      if (last) stepFight(m, Math.min(0.04, (t - last) / 1000), hold, rand);
+      last = t;
+      paint();
+      if (!m.result) requestAnimationFrame(step);
+    };
+    const start = () => { if (!last) step(performance.now()); };
+    const burst = () => { if (spendBurst(m)) start(); };
+    el.burst.onclick = burst;
+    addEventListener('keydown', (e) => {
+      if (!e.repeat && K.is(e, 'jump')) { e.preventDefault(); burst(); }
+      if (K.is(e, 'cast')) { hold = true; start(); }
+    });
+    addEventListener('keyup', (e) => { if (K.is(e, 'cast')) hold = false; });
+    addEventListener('pointerdown', (e) => { if (e.target !== el.burst) { hold = true; start(); } });
+    addEventListener('pointerup', () => { hold = false; });
+    if (arg === 'early' || arg === 'saved') {
+      Object.assign(m, { ready: true, inside: true, fish: 0.52, zone: 0.4, prog: arg === 'early' ? 0.45 : 0.75 });
+      if (arg === 'early') spendBurst(m);
+    }
+    paint();
+  },
   /** A hub realm's loading scene (activities/hubs/hubs.js loadingScene) over the realm's black fade, arg the meter's fill (0 to 1, default 0.6). */
   async hubload(arg) {
     const [{ loadingScene }, { HUBS }] = await Promise.all([import('../src/activities/hubs/hubs.js'), import('../src/interiors/hubdata.js')]);
@@ -43,6 +87,7 @@ const UI = {
    * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
    * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack. A piece id
    * 'quest' is a stand-in bound quest scarf (src 'quest', granted with a q key) added to the catalog for the capture.
+   * '&wear=<piece id>,...' wears those closet pieces in that order (economy/closet.js wearPiece); '&pick=<piece id>' picks that piece's stack.
    */
   async inventory(arg) {
     localStorage.clear();
@@ -64,8 +109,11 @@ const UI = {
     const [{ Inventory }, { bagItemModel }, { PIECE }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js'),
       import('../src/player/cosmeticdata.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
     const pieceShot = (id, c, w, s) => ({ object: pieceModel(PIECE[id], { c, w, s }), view: pieceView(PIECE[id]) });
-    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
+    const { wearPiece } = await import('../src/economy/closet.js');
+    let fit = (q.get('wear') || '').split(',').filter(Boolean).map((id) => pieces.find((x) => x.id === id)).filter(Boolean).reduce((f, x) => wearPiece(f, [x.id, null, 0, x.s, x.u]), {});
+    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, fit: () => fit, wear: (f) => { fit = f; }, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
+    if (q.has('shortcuts')) window.inventory = inv;
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
@@ -76,6 +124,7 @@ const UI = {
     }
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     else if (q.get('pick') === 'piece') inv.pick(inv.groups.find((g) => g.kind === 'piece'));
+    else if (q.get('pick') && PIECE[q.get('pick')]) inv.pick(inv.groups.find((g) => g.kind === 'piece' && g.p?.id === q.get('pick')));
     else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
   },
@@ -138,12 +187,46 @@ const UI = {
       store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
       const [{ Inventory }, { rodWhy }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/activities/fishing/offshore.js')]);
       const aboard = q.get('aboard'), why = aboard == null ? undefined : () => rodWhy({ boat: true, driving: true, speed: +aboard }) || null;
-      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
-      const inv = new Inventory({ model: () => null, close() {}, tools });
+      const gear = [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
+      const state = q.get('mastery');
+      let mastery;
+      if (state) {
+        for (const tool of gear) {
+          const shot = await MODEL.rod(tool.id.split('-')[1] || 'starter');
+          shot.object.rotation.z = Math.PI / 4;
+          tool.shot = () => shot;
+        }
+        const { masteryAction } = await import('../src/activities/fishing/mastery.js');
+        const rods = { predator: { xp: 1460, path: q.get('path') || 'momentum', rank: state === 'reset' ? 3 : 2 } };
+        if (state === 'new') rods.predator = { xp: 1460, rank: 0 };
+        if (state === 'progress') rods.predator = { xp: 600, rank: 0 };
+        if (state === 'reset') rods.predator.xp = 10820;
+        mastery = async (op, view) => masteryAction(rods, state === 'low' ? 1 : 2, Date.now(), { op, ...view });
+      }
+      const inv = new Inventory({ model: () => null, close() {}, tools: () => gear, mastery });
       document.body.append(inv.root);
       inv.root.hidden = false;
       inv.show(true);
+      if (state) inv.setTab('tools');
       inv.pick(inv.groups.find((g) => g.key === 'tool:rod-' + id));
+      if (state) {
+        const { pushEsc } = await import('../src/core/escape.js');
+        pushEsc(() => inv.onEsc());
+        addEventListener('keydown', (e) => {
+          if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+          if (inv.onKey(e)) e.preventDefault();
+          e.stopImmediatePropagation();
+        }, true);
+        inv.detail.querySelector('[data-act=mastery]').click();
+        await frames(2);
+        if (state === 'reset') inv.detail.querySelector('[data-review]').click();
+        if (q.has('n')) inv.detail.querySelector(`[data-n="${Number(q.get('n'))}"]`)?.click();
+        if (q.has('armed')) {
+          await document.fonts.ready;
+          await frames(20);
+          inv.detail.querySelector('[data-op]')?.click();
+        }
+      }
     } else {
       new RodPeek(hud).show(ROD[id]);
     }
@@ -1553,16 +1636,28 @@ const UI = {
   },
   /**
    * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
-   * Tidewater boxes, none selected).
+   * Tidewater boxes, none selected) or keys (every type, ten copies of the selected Reserve).
    */
   async parcels(arg = 'empty') {
     localStorage.clear();
     const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
     const s = fresh();
     if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
+    if (arg === 'keys') {
+      const { TOUCH } = await import('../src/core/quality.js');
+      document.documentElement.classList.toggle('touch', TOUCH);
+      document.body.classList.toggle('touch', TOUCH);
+      const { BOX } = await import('../src/player/cosmeticdata.js');
+      const ids = [...Object.keys(BOX), ...Array(9).fill('tidewater-reserve')];
+      s.backpack = { ...s.backpack, next: ids.length + 1, items: ids.map((id, i) => ({ k: 'box', id, u: i + 1, at: 1 })) };
+    }
     store.set('ledger.base', { ...s, wallet: { cents: 9120, owned: [] } });
     const { Parcels } = await import('../src/ui/parcels/parcels.js');
     const parcels = new Parcels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), avatar: null, sound: null, toast: () => {}, tips: null, net: null, settings: {}, chat: null, players: new Map(), shop: () => {} });
+    if (arg === 'keys') {
+      window.parcels = parcels;
+      parcels.select('tidewater-reserve');
+    }
     parcels.show(true);
     await new Promise((done) => setTimeout(done, 800));
     await frames(4);
@@ -2596,6 +2691,7 @@ const UI = {
    */
   async notebook(arg = 'full') {
     localStorage.clear();
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
     const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
@@ -2611,7 +2707,13 @@ const UI = {
     }
     const { Notebook } = await import('../src/ui/notebook/notebook.js');
     if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
-    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    const { QuestBook } = await import('../src/activities/quests/questbook.js');
+    const quests = new QuestBook();
+    if (save === 'quests') {
+      quests.load([{ id: 'homecoming', step: 2 }], 'capture');
+      quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
+    }
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
     window.notebook = { nb, report, cycle: [] };
@@ -5633,6 +5735,7 @@ try {
   else if (q.has('npcrim')) stats = await npcRim(q.get('npcrim'));
   else if (q.has('courier')) stats = await (await import('./capture-courier.js')).courierShot(q.get('courier'), SIZE, stage, frames);
   else if (q.has('quest')) stats = await (await import('./capture-quest.js')).questShot(q.get('quest'), SIZE, stage, frames);
+  else if (q.has('talk')) stats = await (await import('./capture-talk.js')).talkShot(q.get('talk'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);

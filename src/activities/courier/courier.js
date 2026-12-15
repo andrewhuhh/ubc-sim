@@ -6,6 +6,7 @@ import { STOPS, RULES, handOf } from './courierdata.js';
 import { CourierFolk } from './courierfolk.js';
 import { CourierBag } from './courierbag.js';
 import { bodyAxis } from '../../core/interact.js';
+import { clock } from '../../core/realtime.js';
 import { fetchCourier, courierAct } from '../../net/courier.js';
 import { serverNow } from '../../net/account.js';
 import { money } from '../../economy/format.js';
@@ -18,7 +19,8 @@ const ERRORS = { busy: 'Finish your current job first', gone: 'That job is gone'
 export class Courier {
   /**
    * ctx: { player, marks, toast, tips, sync: () => void (refetch the wallet), mark: (key) => void (funnel); in the world
-   * also scene, camera, avatar, net, players, stowed: () => boolean (the player's hands are taken), play: () => boolean }
+   * also scene, camera, avatar, net, players, stowed: () => boolean (the player's hands are taken), play: () => boolean,
+   * delivered: () => void (the server confirmed a drop) }
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -44,8 +46,9 @@ export class Courier {
   }
 
   async refresh() {
+    const previous = this.job;
     const d = await fetchCourier();
-    if (!d) return;
+    if (!d || this.busy || this.job !== previous) return;
     this.data = d;
     this.job = d.job;
     this.emit();
@@ -61,6 +64,26 @@ export class Courier {
     const j = this.job;
     if (!j) return 0;
     return j.state === 'taken' ? j.took + RULES.pickMs - now : j.picked + j.par - now;
+  }
+
+  pickupDistance(id) {
+    const h = handOf(id), p = this.ctx.player.pos;
+    return Math.hypot(p.x - h.x, p.z - h.z);
+  }
+
+  countdown(now = serverNow()) {
+    const { tracker } = this.ctx, j = this.job;
+    if (!tracker) return;
+    if (!j) {
+      if (this.timer) tracker.clear('courier');
+      this.timer = null;
+      return;
+    }
+    const left = this.left(now), pick = j.state === 'taken', late = !pick && left < 0;
+    const seconds = Math.ceil((late ? left + j.par * (RULES.late - 1) : left) / 1000);
+    if (this.timer?.job === j && this.timer.seconds === seconds && this.timer.late === late) return;
+    this.timer = { job: j, seconds, late };
+    tracker.show('courier', { name: this.next.name, text: pick ? 'Pick up in' : late ? 'Late · Expires in' : 'Due in', value: clock(seconds * 1000) });
   }
 
   /** Removes the waypoint this job set at stop `s`, if the player kept it. */
@@ -122,6 +145,7 @@ export class Courier {
 
   /** Each frame: the people and the bag follow the job; every CHECK_S, expires a late job and retries a pending handoff. */
   update(dt) {
+    if (this.job || this.timer) this.countdown();
     this.folk?.set(this.job);
     this.folk?.update(dt, this.ctx.play?.() ?? true);
     this.bag?.carry(this.job?.state === 'picked');
@@ -177,6 +201,7 @@ export class Courier {
       this.clear(STOPS[j.to]);
       this.ctx.toast(deliveredLine(r.data), 2600);
       this.ctx.sync();
+      this.ctx.delivered?.();
       this.refresh();
     }
     this.emit();

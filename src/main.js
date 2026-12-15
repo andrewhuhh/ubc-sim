@@ -481,7 +481,7 @@ const engaged = {
   lift: () => interiors.riding,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || knockcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing;
+const focused = () => engaged.feedback() || engaged.paint() || engaged.table() || engaged.held() || engaged.parcel() || busStops.open || knockcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open || !!posters.viewing || quests.talking;
 let focusView = false;
 
 const busStops = new BusStops({
@@ -672,7 +672,7 @@ const farm = new Farm({ plan: farmPlan, world, scene, camera, player: P, interio
 const shops = new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'gear', 'fight', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm') });
 const shopStaff = new ShopStaff({ scene, camera, player: P, talk: () => !!hubs.inside, state: () => state }, interiors);
 const hubFolk = new HubFolk({ scene, camera, player: P, held: (i) => !!hubs.seating?.held(i), state: () => state }, interiors);
-const quests = new Quests({ scene, camera, player: P, toast, tips, tracker, job: () => courier.job, inside: () => !!hubs.inside, state: () => state }, interiors);
+const quests = new Quests({ scene, camera, player: P, toast, tips, tracker, job: () => courier.job, inside: () => !!hubs.inside, state: () => state, hud: $('hud'), touch: TOUCH, look: myLook, release: () => { keys.clear(); touch?.reset(); }, lock: lockPointer, sees: (a, b) => physics.segmentBlocked(a, b) >= 0.98, interrupts: () => (held.active ? 'held' : knockcam.active ? 'knock' : null), busy: () => focused() || mp.chat.isOpen }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'gear', 'fight', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
 const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, nearbyScores: () => !study.active && !notices.live, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'realm', 'hub') });
 const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'gear', 'fight', 'table', 'held', 'parcel', 'study', 'sport', 'lift')() });
@@ -1397,7 +1397,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside && !hubs.busy, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
-handbook = new Notebook({ player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
+handbook = new Notebook({ quests: quests.book, player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
 Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
@@ -1448,13 +1448,13 @@ held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
 onBag(() => parcelNudge.refresh());
 saves.onReplace(SEEN_KEY, () => parcelNudge.refresh());
-held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
+held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e, held.esc), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
-  sound, toast, tips, parcelNew: () => parcelNudge.on,
+  sound, toast, tips, escOwner: held.esc, parcelNew: () => parcelNudge.on,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
@@ -1480,7 +1480,7 @@ const inventory = new Inventory({
     { id: 'notebook', name: 'Notebook', verb: 'Open', shot: toolShot(() => held.props.book.clone()), use: () => held.swap('notebook') },
   ],
 });
-held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
+held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => !mp.chat.isOpen && inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
 parcelNudge.watch(() => inventory.dots());
 held.open("phone");
 onEconomy((s) => {
@@ -1623,7 +1623,7 @@ if (shopPhone) phone.addApp(shopPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
-const courier = new Courier({ player: P, marks, toast, tips, sync: syncEconomy, mark: funnelMark, scene, camera, avatar, net, players: mp.players, stowed: busyWith('gear', 'fight', 'table', 'study'), play: () => state === 'play' });
+const courier = new Courier({ player: P, marks, tracker, toast, tips, sync: syncEconomy, mark: funnelMark, scene, camera, avatar, net, players: mp.players, stowed: busyWith('gear', 'fight', 'table', 'study'), play: () => state === 'play', delivered: () => quests.delivered() });
 phone.addApp(courierApp({ courier }));
 const transcript = transcriptApp({ phone, post: (n) => notices.post(n) });
 phone.addApp(transcript);
@@ -1650,7 +1650,7 @@ phone.addApp({
   up: () => loadedGuide?.guideUp(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, knockcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, knockcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus || quests.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const leave = new LeaveNudge([
   () => recall?.channeling && { name: 'going home', go: () => recall.cancel(), quiet: true },

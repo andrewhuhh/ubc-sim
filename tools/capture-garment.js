@@ -11,6 +11,7 @@ import { Avatar } from '../src/player/avatar.js';
 import { DEFAULT_LOOK } from '../src/player/look.js';
 import { PIECE, CAST } from '../src/player/cosmeticdata.js';
 import { LIGHTS, LightRig, draw } from '../src/render/dressroom.js';
+import { fitKey } from '../src/economy/closet.js';
 
 const VIEWS = [0, 0.7, Math.PI / 2, Math.PI];
 const bytes = (av) => [av.mesh.geometry, av.pack?.geometry].filter(Boolean).reduce((s, g) => s + Object.values(g.attributes).reduce((t, a) => t + a.array.byteLength, g.index ? g.index.array.byteLength : 0), 0);
@@ -51,7 +52,7 @@ export async function garmentShot(spec, SIZE, stage) {
   const rows = String(spec).split(',').map((all) => {
     const [s, ...more] = all.split('!');
     const [, id, way, at, hair, mode] = s.match(/^([^~@^*]+)(?:~(\d+))?(@head|@body)?(?:\^([a-z]+))?(?:\*([a-zA-Z]+))?$/), head = at === '@head';
-    const also = more.map((m) => m.split('~')).filter(([i]) => PIECE[i]).map(([i, c]) => [PIECE[i].slot, [i, c == null ? null : +c, 0, 0]]);
+    const also = more.map((m) => m.split('~')).filter(([i]) => PIECE[i]).map(([i, c]) => [fitKey(PIECE[i]), [i, c == null ? null : +c, 0, 0]]);
     dev(id);
     const p = PIECE[id] || CAST[id];
     if (!p) throw new Error('no piece ' + id);
@@ -71,7 +72,7 @@ export async function garmentShot(spec, SIZE, stage) {
     const { p, c } = row, cast = !!CAST[p.id], whole = p.slot === 'outfit' || row.body;
     for (const [b, build] of ['broad', 'slim'].entries()) {
       const base = { ...DEFAULT_LOOK, name: 'Me', build, hair: cast ? 'none' : row.hair || (row.head ? 'buzz' : b ? 'long' : 'short'), bag: 'none', top: 'tee', topColor: '#8d939c', pantsColor: '#3b4252' };
-      const bare = new Avatar(base), av = new Avatar({ ...base, fit: { ...Object.fromEntries(row.also), [p.slot]: [p.id, c, 0, 0] } });
+      const bare = new Avatar(base), av = new Avatar({ ...base, fit: { ...Object.fromEntries(row.also), [cast ? 'outfit' : fitKey(p)]: [p.id, c, 0, 0] } });
       stats[row.id] = { tris: tris(av) - tris(bare), kb: +((bytes(av) - bytes(bare)) / 1024).toFixed(1) };
       av.tag.visible = false;
       for (let i = 0; i < 60; i++) av.animate(1 / 60, row.mode || 'idle', 0, row.mode || b ? {} : { stance: 'hero' });

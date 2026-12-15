@@ -4,6 +4,7 @@
 // row, pinned on top, opens yours.
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
+import { CONFIRM } from '../kit/confirm.js';
 import { face, paintFaces } from '../face.js';
 import { RT } from '../../net/protocol.js';
 import { BUSY, status, requestedBtn, confirmCancel, selfRow } from './people.js';
@@ -36,10 +37,11 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
     const rest = all.filter((p) => !friend(p) && !(p.d <= RT.view)).sort(byDist);
     const row = (p) => {
       const rel = social.relation(p.code), open = p.code && social.ready;
+      const removing = leaving && leaving.code === p.code && leaving.until > performance.now();
       const acts = !open ? '' :
         (rel === 'friend' ? '' : rel === 'outgoing' ? requestedBtn(p.code, ' sm', ' data-code="' + esc(p.code) + '"') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm') +
-        (p.here && visits?.isGuest(p.code) ? btn('remove', p.code, leaving?.code === p.code && leaving.until > performance.now() ? 'Ask ' + esc(p.name) + ' to leave?' : 'Ask to leave', '', 'sm ghost') : '');
+        (p.here && visits?.isGuest(p.code) ? btn('remove', p.code, removing ? CONFIRM : 'Ask to leave', removing ? ' aria-description="Ask ' + esc(p.name) + ' to leave"' : '', removing ? 'sm ghost armed' : 'sm ghost') : '');
       const at = open ? ' data-act="profile" data-code="' + esc(p.code) + '"' : '';
       return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + (open ? ' nm-open' : '') + '"' + at + '>' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + (p.code && nameBadges(p.code) ? ' ' + nameBadges(p.code) : '') + '</b><small>' + status(p) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
