@@ -1,18 +1,20 @@
-// The Thunderbird Homecoming giver (activities/quests/quests.js): quest=<meet|next>[&touch=1].
+// The Thunderbird Homecoming giver (activities/quests/quests.js): quest=<meet|next|deliver>[&touch=1].
 // The real Quests with a stand-in quest state on a stand-in floor at the nest-door spot: meet, the giver with its name
 // tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
-// says it). Materials are warmed first, and the shot
+// says it) and the quest tracker showing that step; deliver, talking during the Courier step with no job open, the
+// tracker saying where to take one. Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
 const DT = 1 / 60;
 
 export async function questShot(arg = 'meet', SIZE, stage, frames) {
-  if (!['meet', 'next'].includes(arg)) throw new Error('quest=<meet|next>');
+  if (!['meet', 'next', 'deliver'].includes(arg)) throw new Error('quest=<meet|next|deliver>');
   const [{ Quests }, { QUEST }, { SPOTS }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { fillToast }, { TrackOffer }] = await Promise.all([
     import('../src/activities/quests/quests.js'), import('../src/activities/quests/questdata.js'), import('../src/activities/quests/spots.js'), import('../src/player/avatar.js'),
     import('../src/player/look.js'), import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'), import('../src/ui/toast.js'), import('../src/ui/marks/track.js'),
   ]);
+  const { QuestTracker } = await import('../src/ui/tracker.js');
   const Q = QUEST.homecoming;
   const w = innerWidth * devicePixelRatio, h = innerHeight * devicePixelRatio;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -37,7 +39,7 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     hud.hidden = false;
     document.body.append(hud);
   }
-  const step = 0;
+  const step = arg === 'deliver' ? 2 : 0;
   const real = fetch;
   window.fetch = (url, o) => {
     const path = new URL(url, location.href).pathname;
@@ -55,12 +57,14 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     toastEl.hidden = false;
   };
   const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
+  if (me.tag) me.tag.visible = false;
   me.setVisible(true);
   scene.add(me.root);
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
-  const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, inside: () => false, state: () => 'play' }, { riders: [] });
-  quests.set(0);
+  const tracker = new QuestTracker();
+  const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, tracker, job: () => null, inside: () => false, state: () => 'play' }, { riders: [] });
+  quests.set(step);
 
   const ahead = 1.7, face = spot.face;
   player.pos.set(spot.x + Math.sin(face) * ahead, 0, spot.z + Math.cos(face) * ahead);
@@ -89,6 +93,7 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   const t = quests.target('<kbd>E</kbd>');
   if (!t) throw new Error('no giver target at nest-door');
   if (arg === 'meet') quests.out.talk(t.key);
+  else if (arg === 'deliver') quests.out.talk(t.key);
   else await t.act();
   for (let i = 0; i < 20 && quests.busy; i++) await new Promise((r) => setTimeout(r, 20));
   tick(1);
@@ -112,5 +117,5 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
     tc.update();
   }
   await frames(3);
-  return { prompt: t.prompt, said: t.key.bubble, toast: toasted, compiled };
+  return { prompt: t.prompt, said: t.key.bubble, toast: toasted, tracker: document.getElementById('tracker').hidden ? null : document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim(), compiled };
 }

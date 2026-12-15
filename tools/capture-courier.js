@@ -6,7 +6,8 @@
 // picked up there, then walked to the recipient (no target: the shot shows what is there, and stats say so); bag: the player and another player (through the 'cbag' message) walking with the bag, from the front and side.
 // The page carries the real prompt line (the touch action pill under touch). Materials are warmed first (Courier
 // .materials, the avatars'), and the shot fails if a frame afterwards compiles a program. stats: the prompt, the handoff
-// target's name, the line said and compiled (0).
+// target's name, the line said and compiled (0). &quest=1 adds the quest tracker on Homecoming's Courier step (the real
+// Quests and QuestTracker following this job), with the tracker's text in stats.
 import * as THREE from 'three';
 
 const DT = 1 / 60;
@@ -42,6 +43,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   }
   const handlers = {}, net = { on: (k, fn) => (handlers[k] = fn), send() {} };
   const me = new Avatar({ ...DEFAULT_LOOK, name: '', topColor: '#c8102e' });
+  if (me.tag) me.tag.visible = false;
   const peer = new Avatar({ ...DEFAULT_LOOK, name: 'Peer', topColor: '#1f8a8a', hair: 'long' });
   for (const av of [me, peer]) {
     av.setVisible(true);
@@ -54,6 +56,13 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     player, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
     scene, camera: cam, avatar: me, net, players: { entries: new Map([['peer', { avatar: peer }]]) }, stowed: () => false, play: () => true,
   });
+  let quests = null;
+  if (new URLSearchParams(location.search).has('quest')) {
+    const [{ Quests }, { QuestTracker }] = await Promise.all([import('../src/activities/quests/quests.js'), import('../src/ui/tracker.js')]);
+    window.fetch = ((real) => (url, o) => (new URL(url, location.href).pathname.startsWith('/api/quests') ? Promise.resolve(new Response('{"quests":[]}', { headers: { 'Content-Type': 'application/json' } })) : real(url, o)))(window.fetch);
+    quests = new Quests({ scene, camera: cam, player, toast: noop, tips: { show: noop }, tracker: new QuestTracker(), job: () => courier.job, inside: () => false, state: () => 'play' }, { riders: [] });
+    quests.set(2);
+  }
   const took = Date.now();
   courier.job = { id: '1996304.near.0', tier: 'near', from: 'bluechip', to: 'totem', dist: 900, pay: 640, par: 240e3, state: arg === 'recipient' || arg === 'bag' ? 'picked' : 'taken', took, picked: arg === 'recipient' || arg === 'bag' ? took : null };
 
@@ -86,6 +95,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     for (let i = 0; i < n; i++) {
       for (const av of [me, peer]) av.animate(DT, walking ? 'walk' : 'idle', walking ? 1.4 : 0, { vel: new THREE.Vector3(0, 0, walking ? 1.4 : 0), vy: 0 });
       courier.update(DT);
+      quests?.update(DT);
     }
     scene.updateMatrixWorld(true);
   };
@@ -100,7 +110,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   }
   step(2);
   courier.folk.cast.bodies.people.frustumCulled = false;
-  await warmUp(renderer, scene, cam, { shadows: false, materials: courier.materials });
+  await warmUp(renderer, scene, cam, { shadows: false, materials: [...courier.materials, ...(quests?.materials || [])] });
   renderer.render(scene, cam);
   const warmed = renderer.info.programs.length;
   step(arg === 'bag' ? 38 : 30);
@@ -134,5 +144,6 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     tc.update();
   }
   await frames(3);
-  return { prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
+  const tk = document.getElementById('tracker');
+  return { tracker: quests && !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
 }
