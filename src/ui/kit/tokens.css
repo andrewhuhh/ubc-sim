@@ -279,6 +279,7 @@
   --ui-z-top: 30;
   --ui-z-debug: 50;
 
+  --ui-press-scale: 0.965;
   --ui-dur-1: 70ms;
   --ui-dur-2: 120ms;
   --ui-dur-3: 180ms;

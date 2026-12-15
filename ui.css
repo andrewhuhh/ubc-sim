@@ -98,7 +98,14 @@ button, .ui-btn {
 a.ui-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-strong); text-decoration: none; }
 .ui-btn { font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 button:hover, .ui-btn:hover { background: var(--ui-raised-hover); }
-button:active, .ui-btn:active { transform: translateY(1px); }
+.ui-press-edge::before, .ui-press-after::after {
+  content: '';
+  position: absolute;
+  inset: calc((100% - 100% / var(--ui-press-scale)) / 2 - var(--ui-bw));
+  border-radius: inherit;
+  z-index: -1;
+}
+.ui-press-clip { overflow: visible !important; }
 button:disabled, .ui-btn:disabled { opacity: 0.6; cursor: default; }
 button.primary, .ui-btn.primary { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); box-shadow: none; }
 button.primary:hover, .ui-btn.primary:hover { background: var(--ui-gold-hi); border-color: var(--ui-gold-hi); }

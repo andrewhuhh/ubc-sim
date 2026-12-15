@@ -9,7 +9,7 @@ import { icon } from '../kit/icons.js';
 
 export const BUSY = new Set(['ride', 'sit', 'drive']);
 const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
-const REQUESTED = { label: 'Requested', undo: 'Cancel request', ask: 'Cancel?' };
+const REQUESTED = { label: 'Requested', undo: 'Cancel request' };
 /** The Requested button on an outgoing friend request (data-act="cancel"): Cancel request on hover, a confirming tap on touch. */
 export const requestedBtn = (code, cls = '', attrs = '') => undoBtn('cancel:' + code, REQUESTED, cls, ' data-act="cancel"' + attrs);
 /** For a click on requestedBtn: true when it should cancel now, false when the tap only armed it. */

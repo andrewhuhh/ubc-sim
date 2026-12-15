@@ -4,6 +4,7 @@
 // Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
+import { CONFIRM } from '../kit/confirm.js';
 import { stow, unstow } from '../../economy/home.js';
 import { UNIT, homeSite, unitTag } from '../../activities/residences/homedata.js';
 import { account } from '../../net/account.js';
@@ -665,7 +666,8 @@ export class Inventory {
       else if (q) acts.push('<button type="button" data-act="sell">Sell · ' + money(q.one) + '</button>' + (q.all ? '<button type="button" data-act="sellall">All · ' + money(q.all) + '</button>' : ''));
     }
     if (g.kind !== 'box') acts.push(this.lockButton(g));
-    acts.push('<button type="button" class="ghost' + (this.armed === 'drop' ? ' armed' : '') + '" data-act="drop"' + (free.length ? '' : ' disabled') + '>' + (this.armed === 'drop' ? 'Drop one?' : 'Drop') + '</button>');
+    const dropping = this.armed === 'drop';
+    acts.push('<button type="button" class="ghost' + (dropping ? ' armed' : '') + '" data-act="drop"' + (dropping ? ' aria-description="Drop one: ' + esc(g.name) + '"' : '') + (free.length ? '' : ' disabled') + '>' + (dropping ? CONFIRM : 'Drop') + '</button>');
     const msgs = it?.msgs ? '<div class="inv-msgs">' + g.list.slice(0, 6).map((x) => '<q>' + esc(it.msgs[x.m] ?? it.msgs[0]) + '</q>').join('') + '</div>' : '';
     const sizes = g.n > 1 && detail && g.kind !== 'box' ? '<ul class="inv-sizes">' + g.list.slice(0, 60).map((x) => '<li><span>' + esc(detailOf(x)) + '</span><span>' + money(price(x)) + '</span></li>').join('') + '</ul>' : '';
     return '<p class="inv-sub">' + sub + '</p>' + this.facts(g, g.n > 1 ? 'Best' : 'Value') + '<div class="inv-acts">' + acts.join('') + '</div>' + msgs + sizes;
