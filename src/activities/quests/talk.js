@@ -4,7 +4,8 @@ import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { face, paintFaces } from '../../ui/face.js';
 
 // A short conversation with a quest giver (quests.js starts it from the giver's E target). While it runs, the camera
-// frames the giver over the player's shoulder (a focus pose CameraRig blends to, like a held object's), each line shows
+// frames the giver over the player's shoulder (a focus pose CameraRig blends to, like a held object's; the other
+// shoulder or closer in where a wall or furniture would block it, and no move at all if every framing is blocked), each line shows
 // in one panel anchored low on the screen (the speaker's round portrait over its top edge and their name beside it;
 // the cast's floating bubble is never shown with it), and the conversation owns input: E, Enter or Space (or Next)
 // goes to the next line, and Skip (or Esc, through the game's Esc stack) fast-forwards to the last line, the one naming
@@ -40,18 +41,33 @@ function style() {
  * The framing for speaker `s` ({ x, y, z }) and player `p` ({ x, y, z }), as { eye, at }. The camera stands behind
  * the player on the far side from the speaker, offset to the side so the speaker sits off centre. Pure, so tools can check it.
  */
-export function frameOf(s, p, portrait = false) {
+export function frameOf(s, p, portrait = false, side = 1, back = 1) {
   const dx = s.x - p.x, dz = s.z - p.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
-  const f = portrait ? PORTRAIT : { back: BACK, side: SIDE, eye: EYE, aim: AIM };
-  const eye = new THREE.Vector3(p.x - fx * f.back + fz * f.side, (p.y ?? 0) + f.eye, p.z - fz * f.back - fx * f.side);
-  const at = new THREE.Vector3(s.x + fz * f.side * 0.3, (s.y ?? 0) + f.aim, s.z - fx * f.side * 0.3);
+  const f = portrait ? PORTRAIT : { back: BACK, side: SIDE, eye: EYE, aim: AIM }, b = f.back * back, o = f.side * side;
+  const eye = new THREE.Vector3(p.x - fx * b + fz * o, (p.y ?? 0) + f.eye, p.z - fz * b - fx * o);
+  const at = new THREE.Vector3(s.x + fz * o * 0.3, (s.y ?? 0) + f.aim, s.z - fx * o * 0.3);
   return { eye, at };
+}
+
+/** Framings tried in order until one sees both heads: over the near shoulder, then the other, then closer in. */
+const TRIES = [[1, 1], [-1, 1], [1, 0.7], [-1, 0.7], [1, 0.45], [-1, 0.45]];
+/** Head heights (m over the feet) the framing must see: the speaker's and the player's. */
+const HEADS = [1.6, 1.5];
+
+/** The first framing in TRIES whose eye sees both heads (\`sees(a, b)\`: nothing solid between), or null: then the camera stays as it is. */
+export function frameFor(s, p, portrait, sees = () => true) {
+  const hs = new THREE.Vector3(s.x, (s.y ?? 0) + HEADS[0], s.z), hp = new THREE.Vector3(p.x, (p.y ?? 0) + HEADS[1], p.z);
+  for (const [side, back] of TRIES) {
+    const f = frameOf(s, p, portrait, side, back);
+    if (sees(f.eye, hs) && sees(f.eye, hp)) return f;
+  }
+  return null;
 }
 
 export class Talk {
   /**
    * ctx: { host (the HUD element the panel goes in), touch: boolean, release() (lets go of every held key and touch),
-   * lock() (asks for the pointer back), speakers: { [who]: () => ({ name, look }) } ('giver' and 'me') }
+   * lock() (asks for the pointer back), sees(a, b) (nothing solid between two points), speakers: { [who]: () => ({ name, look }) } ('giver' and 'me') }
    */
   constructor(ctx) {
     style();
@@ -81,7 +97,8 @@ export class Talk {
     this.guard = this.hold = 0;
     this.locked = !!document.pointerLockElement;
     if (this.locked) unlockPointer();
-    this.focus = { ...frameOf(speaker, player, innerHeight > innerWidth), k: 0 };
+    const f = frameFor(speaker, player, innerHeight > innerWidth, this.ctx.sees);
+    this.focus = f && { ...f, k: 0 };
     this.ctx.release?.();
     pushEsc(this.onEsc);
     this.show();

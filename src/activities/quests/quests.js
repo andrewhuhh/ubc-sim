@@ -38,6 +38,7 @@ export class Quests {
    * ctx: { scene, camera, player, toast(text, ms, intent, track), tips, inside: () => boolean, state: () => string,
    * tracker: the quest tracker, job: () => the open Courier job or null, hud: the HUD element, touch: boolean,
    * look: () => the player's look, release() (clears held keys and touches), lock() (asks for the pointer back),
+   * sees(a, b) (nothing solid between two points, for the conversation's framing),
    * interrupts: () => why a conversation must end now ('held', 'knock') or null }, interiors: the Interiors system.
    */
   constructor(ctx, interiors) {
@@ -65,7 +66,7 @@ export class Quests {
     this.busy = false;
     this.t = 0;
     this.talk = new Talk({
-      host: ctx.hud, touch: ctx.touch, release: () => ctx.release?.(), lock: () => ctx.lock?.(),
+      host: ctx.hud, touch: ctx.touch, release: () => ctx.release?.(), lock: () => ctx.lock?.(), sees: (a, b) => ctx.sees?.(a, b) ?? true,
       speakers: { giver: () => ({ name: Q.giver.name, look: Q.giver.look }), me: () => ({ name: 'You', look: ctx.look?.() }) },
     });
   }

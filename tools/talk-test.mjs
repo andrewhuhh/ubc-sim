@@ -1,7 +1,9 @@
 // The Homecoming conversation (activities/quests/talk.js, quests.js) under real browser input, in Chromium: the isolated
 // talk capture (tools/capture-talk.js, talk=live) runs the real Quests, Talk, Esc stack, bindings, touch controls and
-// tips with a frame loop, and stands in for main.js's part (its E dispatcher, play keys and look, the CameraRig focus
-// blend and the Quests ctx; tools/talk-check.mjs ties those to main.js). Playwright keys and taps start the
+// tips with a frame loop, and main.js's own source for its part (the Quests ctx's release and interrupts, focused(),
+// the look listeners and every key handler, the E dispatcher among them), run with stand-in systems; still simulated:
+// resolveTarget (the giver is the only target), updatePrompt, the CameraRig blend and the systems behind
+// held.active and the knock screen (flags the test raises). Playwright keys and taps start the
 // conversation through the giver's E target (the touch action pill on phones), step it, skip it and end it; the game's
 // interruptions are raised the way main.js reports them (a held object such as the phone out, the knock screen,
 // leaving play, walking off, a hidden tab), never by calling end(). Checks no double advance from held or repeated
