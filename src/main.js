@@ -908,6 +908,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return setState('play');
   }
+  if (partyHud.onKey(e)) return e.preventDefault();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
@@ -1588,7 +1589,7 @@ const fightNudge = new FightNudge({ playing: () => state === 'play', free: () =>
 const homeNudge = residencesOn ? new HomeNudge({ units, tips, playing: () => state === 'play', free: () => atEase() && !notices.live, quiet: () => !!(tips.toast || tips.active), pos: () => P.pos, host: () => $('tip-stack'), track: trackOffer }) : null;
 const cinematic = new Cinematic({ hud, tips, player: P, fishing, drone, playing: () => state === 'play', busy: () => focused() || !!held.active || mp.chat.isOpen || !!notices.live || raceHud.racing, host: () => $('tip-stack'), close: () => held.close() });
 const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
-new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
+const partyHud = new PartyHud({ share: inviteFriend, warm: warmInvite, party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, invite: (code, name) => notices.post(partyNote(party, code, name)), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party'), free: () => state === 'play' && atEase() });
 const discordShout = new DiscordShout({ chat: mp.chat, store, playing: () => state === 'play' && phone.screen !== 'onboard' && !document.hidden, busy: () => state !== 'play' || phone.screen === 'onboard' || focused() || raceHud.live || raceHud.racing || meets.lobby || lines.lobby || !!clubs.competitive || busyWith('club', 'gear', 'fight', 'table', 'study', 'sport', 'held', 'hub')() });
 mp.onInvite = () => discordShout.offer();
 const socialLines = new SocialLines({ chat: mp.chat, social, party, safety: mp.safety, flip: coinFlip, visits });
@@ -2181,6 +2182,7 @@ function frame(now) {
   prof.lap('knockcam');
   held.update(dt);
   if (held.active === 'phone') phone.syncShortcuts(held.esc);
+  partyHud.syncShortcut();
   study.update(dt);
   prof.lap('held');
   courier.update(dt);

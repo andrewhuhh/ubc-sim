@@ -4,9 +4,14 @@
 // channel, the rest in Party), invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
+import { ACTIONS, bindings as K, keyName } from '../core/bindings.js';
+import { ownsEsc, WORLD_ESC } from '../core/escape.js';
+import { TOUCH } from '../core/quality.js';
+import { canShortcut } from './kit/shortcut.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const TALK_EVERY = 250;
+const OPEN = 'BracketRight';
 const NOTES = {
   busy: (n) => n + ' is in another party',
   full: () => 'Party is full',
@@ -51,6 +56,23 @@ export class PartyHud {
     });
   }
 
+  available() {
+    return !TOUCH && !!this.ctx.party.id && this.ctx.free?.() && document.hasFocus() && document.activeElement === document.body
+      && ownsEsc(WORLD_ESC) && K.live('weapon1') && !ACTIONS.some(({ id }) => K.is(OPEN, id));
+  }
+
+  syncShortcut() {
+    if (!this.hint) return;
+    const on = this.available();
+    if (this.hint.hidden === on) this.hint.hidden = !on;
+  }
+
+  onKey(e) {
+    if (e.code !== OPEN || !this.available() || !canShortcut(e, this.ctx.root, WORLD_ESC)) return false;
+    this.ctx.open();
+    return true;
+  }
+
   changed(was) {
     const { party, chat, tips } = this.ctx;
     const mine = this.ctx.me();
@@ -90,5 +112,13 @@ export class PartyHud {
     root.hidden = !next;
     if (next === this.html) return;
     root.innerHTML = this.html = next;
+    this.hint = null;
+    if (next && !TOUCH && this.ctx.free) {
+      this.hint = document.createElement('kbd');
+      this.hint.className = 'ui-key sm';
+      this.hint.textContent = keyName(OPEN);
+      this.hint.hidden = true;
+      root.firstElementChild.prepend(this.hint);
+    }
   }
 }
