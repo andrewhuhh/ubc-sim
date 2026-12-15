@@ -100,9 +100,10 @@ export class TableRail {
 
   owner() {
     const ctx = this.game.fest.ctx, phone = ctx.phoneEsc?.();
-    if (TOUCH || !K.live('tableGo') || ctx.chat?.isOpen || ctx.state() !== 'play' || !ownsEsc(this.leave, phone)) return null;
+    if (TOUCH || !K.live('tableGo') || ctx.chat?.isOpen || ctx.state() !== 'play') return null;
     if (!document.hasFocus() || (document.activeElement !== document.body && !this.body.contains(document.activeElement))) return null;
-    return phone || this.leave;
+    if (ownsEsc(this.leave)) return this.leave;
+    return phone && ownsEsc(this.leave, phone) ? phone : null;
   }
 
   canLeave(e) {

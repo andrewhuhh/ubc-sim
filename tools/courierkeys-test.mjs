@@ -144,7 +144,14 @@ async function check(touch) {
   assert.deepEqual(await caps(), ['G']);
   await page.evaluate(() => document.activeElement.blur());
   assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
-  await page.evaluate(() => rail.show({ b: { id: 'test' }, view: () => ({ rows: [[{ a: 'raise', label: 'Raise' }]] }) }));
+  await page.evaluate(async () => {
+    const { pushEsc } = await import('/src/core/escape.js');
+    const ctx = { state: () => 'play', phoneEsc: () => held.active === 'phone' ? held.esc : null };
+    pushEsc(rail.leave);
+    pushEsc(held.esc);
+    rail.show({ b: { id: 'test' }, fest: { ctx }, view: () => ({ rows: [[{ a: 'raise', label: 'Raise' }]] }) });
+    await Promise.all(rail.el.getAnimations().map((a) => a.finished));
+  });
   await page.evaluate(() => phone.syncShortcuts(held.esc));
   const track = page.locator('.cx [data-track]');
   assert.equal(await track.evaluate((b) => getComputedStyle(b, '::before').display), 'none');
@@ -153,7 +160,11 @@ async function check(touch) {
   assert.deepEqual(await actions(), ['raise']);
   await page.evaluate(() => courier.emit());
   assert.equal(await track.getAttribute('data-keycap'), null);
-  await page.evaluate(() => rail.hide());
+  await page.evaluate(async () => {
+    const { popEsc } = await import('/src/core/escape.js');
+    popEsc(rail.leave);
+    rail.hide();
+  });
   assert.deepEqual(await caps(), ['7', '8', '9', 'G', '5']);
   assert.equal(await track.getAttribute('data-keycap'), 'G');
   await page.evaluate(() => modal(true));
