@@ -3,7 +3,7 @@
 // tag, the E prompt and the first step's line; next, the line said after the first step passes (no toast: the host
 // says it) and the quest tracker showing that step; deliver, talking during the Courier step with no job open, the
 // tracker saying where to take one; with &pin=job the job is taken and the real Marks tracks its sender (Courier.track),
-// with &pin=other the player tracks an unrelated waypoint instead; &after shoots once the line has ended. Materials are warmed first, and the shot
+// with &pin=other the player tracks an unrelated waypoint instead; &checking, just after a confirmed drop with the server's answer still on its way; &after shoots once the line has ended. Materials are warmed first, and the shot
 // fails if a frame afterwards compiles a program. stats: the prompt, the line said, the toast and compiled (0).
 import * as THREE from 'three';
 
@@ -44,6 +44,7 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   const real = fetch;
   window.fetch = (url, o) => {
     const path = new URL(url, location.href).pathname;
+    if (path.startsWith('/api/quests') && o?.method === 'POST' && new URLSearchParams(location.search).has('checking')) return new Promise(() => {});
     if (path.startsWith('/api/quests')) return Promise.resolve(new Response(JSON.stringify(o?.method === 'POST' ? { id: Q.id, step: step + 1, done: step + 1 >= Q.steps.length, passed: step } : { quests: [{ id: Q.id, step, done: false }] }), { headers: { 'Content-Type': 'application/json' } }));
     return real(url, o);
   };
@@ -78,6 +79,7 @@ export async function questShot(arg = 'meet', SIZE, stage, frames) {
   }
   const quests = new Quests({ scene, camera: cam, player, toast, tips: { show() {} }, tracker, job: () => job, inside: () => false, state: () => 'play' }, { riders: [] });
   quests.set(step);
+  if (arg === 'deliver' && new URLSearchParams(location.search).has('checking')) quests.delivered();
 
   const ahead = 1.7, face = spot.face;
   player.pos.set(spot.x + Math.sin(face) * ahead, 0, spot.z + Math.cos(face) * ahead);

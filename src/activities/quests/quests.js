@@ -20,11 +20,16 @@ import { QuestBook } from './questbook.js';
 // the host shows in the quest tracker, and is a toast too only when the next step has a place (its Track chip). The
 // game reports what interrupts a conversation (ctx.interrupts) and reads its camera pose (`focus`). Once the player has met the giver,
 // the current step stays in the quest tracker unless untracked in the Notebook; on the Courier
-// step it follows the open job.
+// step it follows the open job. A drop the Courier server confirmed asks the server at once (delivered()), and the step
+// reads as checking until it answers, so it never falls back to taking a job before the server has said.
 
 const Q = QUEST.homecoming;
 /** Seconds between checks while a fact step is current, and while near a place step's point. */
 const FACT_S = 30, PLACE_S = 4;
+/** After a confirmed Courier drop on the delivery step: seconds between the quick checks, and how many before the fact check takes over. */
+const SETTLE_S = 3, SETTLE_TRIES = 3;
+/** The Courier step's stand-in job while the server is asked about a confirmed drop. */
+const CHECKING = { state: 'checking' };
 /** How high (m over the feet) the giver's name tag sits. */
 const TAG_Y = 2.25;
 /** The device's note that the quest was offered (store key 'quests'). */
@@ -72,6 +77,9 @@ export class Quests {
       host: ctx.hud, touch: ctx.touch, release: () => ctx.release?.(), lock: () => ctx.lock?.(), sees: (a, b) => ctx.sees?.(a, b) ?? true,
       speakers: { giver: () => ({ name: Q.giver.name, look: Q.giver.look }), me: () => ({ name: 'You', look: ctx.look?.() }) },
     });
+    this.settling = 0;
+    this.settleT = 0;
+    this.checking = false;
   }
 
   /** The camera's pose while a conversation runs ({ eye, at, k }, for CameraRig), else null. */
@@ -120,17 +128,22 @@ export class Quests {
     return p ? { name: Q.giver.name, x: p.x, z: p.z } : null;
   }
 
-  /** Asks the server to settle the current step; `talked` when the player asked in conversation, which then says what is next. Answers whether the step moved. */
+  /**
+   * Asks the server to settle the current step; `talked` when the player asked in conversation, which then says what is
+   * next. Answers the server's reply, or null when refused or offline.
+   */
   async ask(op, talked = false) {
-    if (this.busy || this.step == null || this.step >= Q.steps.length) return false;
+    if (this.busy || this.step == null || this.step >= Q.steps.length) return null;
     this.busy = true;
+    const after = this.checking;
     const r = await questAct(Q.id, op);
     this.busy = false;
-    if (!r || r.step === this.step) return false;
+    if (r && after) this.checking = false;
+    if (!r || r.step === this.step) return r;
     this.set(r.step);
     if (r.done) this.ctx.toast('Homecoming complete · Scarf added to your Closet', 5000, 'good');
     else if (r.passed != null && !talked && this.trackOf(r.step)) this.ctx.toast(Q.steps[r.step].name, 4000, null, this.trackOf(r.step));
-    return true;
+    return r;
   }
 
   /** The conversation for the current step: the one moving onto it (`moved`), or talking while it is current. */
@@ -145,7 +158,8 @@ export class Quests {
     if (this.pending || this.talk.active) return;
     this.pending = true;
     cast.say(n, '', 0);
-    const moved = await this.ask('talk', true);
+    const from = this.step;
+    const moved = !!(await this.ask('talk', true)) && this.step !== from;
     this.pending = false;
     if (this.ctx.state() !== 'play' || this.ctx.interrupts?.() || this.ctx.busy?.() || this.gone(n) || document.hidden) return;
     this.ended = null;
@@ -154,6 +168,22 @@ export class Quests {
       this.ended = why;
     });
     this.talker = [cast, n];
+  }
+
+  /** The Courier server confirmed a drop: on the delivery step, asks the server now rather than at the next fact check. */
+  delivered() {
+    if (Q.steps[this.step]?.fact !== 'del') return;
+    this.settling = SETTLE_TRIES;
+    this.settleT = 0;
+    this.checking = true;
+  }
+
+  /** One quick check after a confirmed drop; a refusal or no answer tries again, then leaves it to the fact check. */
+  async settle() {
+    this.settling--;
+    this.settleT = SETTLE_S;
+    this.t = 0;
+    if (await this.ask('check')) this.settling = 0;
   }
 
   /** The [cast, npc] showing now, if any. */
@@ -189,7 +219,9 @@ export class Quests {
   }
 
   update(dt) {
-    this.book.update(this.ctx.job?.());
+    if (Q.steps[this.step]?.fact !== 'del') this.settling = 0, this.checking = false;
+    if (this.settling && !this.busy && (this.settleT -= dt) <= 0) this.settle();
+    this.book.update(this.ctx.job?.() ?? (this.checking ? CHECKING : null));
     const inside = !!this.ctx.inside(), play = this.ctx.state() === 'play';
     for (const [, n, host] of Object.values(this.npcs)) {
       host.root.visible = n.shown && (n === this.npcs['nest-in'][1]) === inside;
