@@ -1,7 +1,7 @@
 // The Homecoming Courier step after a handoff (UBCS-622): the real Courier's confirmed drop asks the quest server at once,
 // the tracker reads "Delivered · checking" (never "Take a job") until the server answers, only the server's step moves
 // it, a slow answer sends no second ask, a refused or missing one retries and then leaves the fact check to it, a drop
-// the Courier server refused asks nothing, and main.js wires the drop to the quests. No map, no network: fetch is stubbed.
+// the Courier server refused asks nothing, a quest untracked in the Notebook stays untracked, and main.js wires the drop to the quests. No map, no network: fetch is stubbed.
 // node tools/questdelivery-check.mjs
 import fs from 'node:fs';
 import './browserish.mjs';
@@ -111,6 +111,20 @@ await at(DEL - 1);
 await handOver();
 await frames(5);
 check(posts.length === 0, 'off the delivery step a drop asks nothing', posts.length);
+
+await at(DEL);
+quests.book.load([{ id: Q.id, step: DEL, done: false }], 'acct');
+quests.book.toggle(Q.id);
+quest = (d) => { posts.held = d; };
+await handOver();
+await frames(1);
+check(el('tracker').hidden && posts.length === 1 && quests.book.selected === null, 'untracked in the Notebook: the drop still asks, and nothing shows while it checks', { hidden: el('tracker').hidden, posts: posts.length });
+posts.held.answer(reply(200, { id: Q.id, step: DEL + 1, done: false, passed: DEL }));
+await frames(1);
+check(el('tracker').hidden && quests.step === DEL + 1 && quests.book.selected === null, 'untracked: the answer moves the step and it stays untracked', { hidden: el('tracker').hidden, step: quests.step });
+quests.book.toggle(Q.id);
+await frames(0.5);
+check(!el('tracker').hidden && el('tk-list').innerHTML.includes(Q.steps[DEL + 1].name), 'tracked again, the new step shows');
 
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 check(/new Courier\(\{[^\n]*delivered: \(\) => quests\.delivered\(\)/.test(main), 'main.js hands the Courier\'s confirmed drop to the quests');
