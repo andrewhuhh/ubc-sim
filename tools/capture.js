@@ -1800,8 +1800,14 @@ const UI = {
     const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop });
     await courier.refresh();
     phone.addApp(courierApp({ courier }));
-    window.__courier = { phone, courier };
+    const { Held } = await import('../src/player/held.js');
+    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.open('phone');
+    root.classList.add('held-in');
+    window.__courier = { phone, courier, held };
     phone.openApp('courier');
+    phone.syncShortcuts(held.esc);
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },

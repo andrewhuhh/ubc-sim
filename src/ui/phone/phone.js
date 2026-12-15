@@ -1,4 +1,5 @@
 import { bindings as K, refresh as refreshKeys } from '../../core/bindings.js';
+import { ownsEsc } from '../../core/escape.js';
 import { dateLabel, gameAt, tideState, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
 import { shownBalance, onBalance, money } from '../../economy/wallet.js';
@@ -6,7 +7,7 @@ import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { placeholderName } from '../../net/protocol.js';
 import { icon } from '../kit/icons.js';
-import { pressShortcut } from '../kit/shortcut.js';
+import { pressShortcut, refreshShortcuts } from '../kit/shortcut.js';
 import { autoclose } from '../ui.js';
 import { hand, dressHand } from '../kit/hand.js';
 import { ICONS } from './icons.js';
@@ -79,7 +80,7 @@ export class Phone {
       '<div class="ph-lock-foot"><button type="button" class="ph-go" data-go="play"></button><div class="ph-wait"><i></i></div><p class="ph-keys"><kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd> move · <kbd data-act="map">M</kbd> map · <kbd data-act="phone">N</kbd> phone</p></div></section>',
       '<section class="ph-onboard" data-screen="onboard"></section>',
       '<section class="ph-home" data-screen="home"><div class="ph-pages"></div><div class="ph-pagedots" aria-hidden="true"></div><div class="ph-dock"></div></section>',
-      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-up">' + icon('chevron-left') + '<span>Home</span></button><h2 class="ph-title"></h2><div class="ph-tabs ui-tabs" role="tablist" hidden></div></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
+      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-up">' + icon('chevron-left') + '<span>Home</span> <kbd class="ui-key sm" hidden>Esc</kbd></button><h2 class="ph-title"></h2><div class="ph-tabs ui-tabs" role="tablist" hidden></div></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
       '<div class="ph-tray" aria-label="Notifications"><div class="ph-tray-body"><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol><p class="ph-empty">Nothing new</p></div><button type="button" class="ph-grip" aria-label="Close notifications"><i></i></button></div>',
       '</div>',
       hand('ph-hand'),
@@ -94,6 +95,7 @@ export class Phone {
     this.body = q('.ph-app-body');
     this.title = q('.ph-app-head .ph-title');
     this.upLabel = q('.ph-up span');
+    this.upEsc = q('.ph-up kbd');
     this.onboardEl = q('.ph-onboard');
     this.widgets = document.createElement('div');
     this.widgets.className = 'ph-widgets';
@@ -201,7 +203,9 @@ export class Phone {
 
   crumb() {
     const app = this.screen === 'app' && this.apps.get(this.app);
-    const label = (app && (app.up?.() || this.apps.get(PARENT[this.app])?.name)) || 'Home';
+    const inner = app && app.up?.(), parent = this.apps.get(PARENT[this.app]);
+    const label = inner || parent?.name || 'Home';
+    this.escGoesUp = !!(inner && app.back) || (!this.direct && !parent);
     if (this.upLabel.textContent !== label) this.upLabel.textContent = label;
   }
 
@@ -432,6 +436,8 @@ export class Phone {
     const app = this.apps.get(this.app);
     this.app = null;
     this.direct = false;
+    this.shortcutLive = null;
+    this.device.classList.remove('keys-busy');
     delete this.device.dataset.app;
     if (!app) return;
     app.el.hidden = true;
@@ -505,6 +511,23 @@ export class Phone {
     }).join('');
   }
 
+  shortcutsAvailable() {
+    return !this.trayOn && !this.drag.moved && K.live('weapon1') && !this.ctx.shortcutBusy?.();
+  }
+
+  syncShortcuts(escOwner) {
+    if (TOUCH || this.screen !== 'app') return;
+    const up = this.escGoesUp && !this.trayOn && !this.drag.moved && ownsEsc(escOwner) && document.hasFocus() && !document.activeElement?.matches('input, textarea, select, [contenteditable]');
+    if (this.upEsc.hidden === up) this.upEsc.hidden = !up;
+    const app = this.apps.get(this.app);
+    if (!app?.shortcutRoot) return;
+    const live = this.shortcutsAvailable();
+    if (live === this.shortcutLive) return;
+    this.shortcutLive = live;
+    this.device.classList.toggle('keys-busy', !live);
+    if (live) refreshShortcuts(app.shortcutRoot());
+  }
+
   onKey(e, escOwner) {
     if (this.screen === 'home' && !this.trayOn && ['ArrowLeft', 'ArrowRight'].includes(e.code) && this.pager.children.length > 1) {
       this.turn(this.page + (e.code === 'ArrowRight' ? 1 : -1));
@@ -512,7 +535,7 @@ export class Phone {
     }
     const app = this.apps.get(this.app);
     if (app?.onKey?.(e)) return true;
-    if (!app?.shortcutRoot || !escOwner || this.screen !== 'app' || this.trayOn || this.drag.moved || !K.live('weapon1') || this.ctx.shortcutBusy?.()) return false;
+    if (!app?.shortcutRoot || !escOwner || this.screen !== 'app' || !this.shortcutsAvailable()) return false;
     const root = app.shortcutRoot();
     if (!root) return false;
     const selected = app.shortcutSelection?.();

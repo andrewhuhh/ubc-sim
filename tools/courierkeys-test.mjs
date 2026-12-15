@@ -21,13 +21,11 @@ async function check(touch) {
   await page.waitForFunction(() => window.capture);
   await page.evaluate(async () => {
     if (!window.capture.ok) throw Error(window.capture.error);
-    const { phone, courier } = window.__courier;
-    const { Held } = await import('/src/player/held.js');
+    const { phone, courier, held } = window.__courier;
     const { bindings: K } = await import('/src/core/bindings.js');
     const { pushEsc, popEsc } = await import('/src/core/escape.js');
     const { TableRail } = await import('/src/activities/casino/rail.js');
     const noop = () => {};
-    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
     const actions = [], world = [];
     document.body.append(Object.assign(document.createElement('div'), { id: 'hud' }));
     const rail = new TableRail((action) => actions.push(action), noop);
@@ -40,9 +38,6 @@ async function check(touch) {
     };
     courier.track = () => actions.push('track');
     courier.cancel = () => actions.push('drop');
-    held.register({ id: 'phone', key: 'phone', root: phone.root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
-    held.open('phone');
-    phone.root.classList.add('held-in');
     addEventListener('keydown', (e) => {
       if (!held.keydown(e)) return;
       e.preventDefault();
@@ -55,8 +50,14 @@ async function check(touch) {
   const rows = page.locator('[data-take]');
   const ids = () => rows.evaluateAll((list) => list.map((row) => row.dataset.take));
   const tabs = page.locator('.cx-tabs .on');
+  const escHint = () => page.evaluate(() => {
+    phone.syncShortcuts(held.esc);
+    return !phone.upEsc.hidden;
+  });
   const first = (await ids())[0];
+  assert.equal(await escHint(), !touch);
   if (touch) {
+    assert.equal(await page.locator('.cx [data-keycap]').count(), 0);
     await press('8');
     await press('1');
     assert.equal(await tabs.getAttribute('data-tab'), 'jobs');
@@ -69,23 +70,31 @@ async function check(touch) {
   }
   assert.equal(await rows.count(), 6);
   assert.equal(await rows.last().isDisabled(), true);
+  assert.deepEqual(await rows.evaluateAll((list) => list.map((row) => row.dataset.keycap || null)), ['1', '2', '3', '4', '5', null]);
   for (const key of ['Enter', 'Tab', 'e', 'w', 'm', 'F2', '6']) await press(key);
   assert.deepEqual(await page.evaluate(() => world.splice(0)), ['Enter', 'Tab', 'KeyE', 'KeyW', 'KeyM', 'F2', 'Digit6']);
   await page.evaluate(() => phone.openTray(true));
+  assert.equal(await escHint(), false);
   await press('1');
-  await page.evaluate(() => { phone.openTray(false); modal(true); });
+  await press('Escape');
+  await page.evaluate(() => modal(true));
+  assert.equal(await escHint(), false);
   await press('1');
   await page.evaluate(() => { modal(false); phone.ctx.shortcutBusy = () => true; });
   await press('1');
   await page.evaluate(() => { phone.ctx.shortcutBusy = () => false; document.body.appendChild(document.createElement('input')).focus(); });
+  assert.equal(await escHint(), false);
   await press('1');
-  await page.evaluate(() => document.activeElement.blur());
+  await press('Escape');
+  assert.equal(await escHint(), true);
   assert.deepEqual(await actions(), []);
   await press('8');
   assert.equal(await tabs.getAttribute('data-tab'), 'active');
   await press('Numpad7');
   assert.equal(await tabs.getAttribute('data-tab'), 'jobs');
   await page.evaluate(() => { K.set('forward', 0, 'Digit4'); K.set('weapon1', 0, 'BracketLeft'); courier.emit(); });
+  assert.equal(await rows.first().getAttribute('data-keycap'), '[');
+  assert.equal(await rows.nth(3).getAttribute('data-keycap'), 'Num 4');
   for (const key of ['4', '1']) await press(key);
   assert.deepEqual(await actions(), []);
   await page.keyboard.down('BracketLeft');
@@ -93,14 +102,30 @@ async function check(touch) {
   await page.keyboard.up('BracketLeft');
   assert.deepEqual(await actions(), [first]);
   await page.evaluate(() => rail.show({ b: { id: 'test' }, view: () => ({ rows: [[{ a: 'raise', label: 'Raise' }]] }) }));
+  await page.evaluate(() => phone.syncShortcuts(held.esc));
+  const track = page.locator('.cx [data-track]');
+  assert.equal(await track.evaluate((b) => getComputedStyle(b, '::before').display), 'none');
   await press('g');
   await press('9');
   assert.deepEqual(await actions(), ['raise']);
-  await page.evaluate(() => { rail.hide(); modal(true); });
+  await page.evaluate(() => courier.emit());
+  assert.equal(await track.getAttribute('data-keycap'), null);
+  await page.evaluate(() => { rail.hide(); phone.syncShortcuts(held.esc); modal(true); });
+  assert.equal(await track.getAttribute('data-keycap'), 'G');
   await press('g');
   await press('9');
   assert.deepEqual(await actions(), []);
   await page.evaluate(() => modal(false));
+  await page.evaluate(async () => {
+    const { armButton } = await import('/src/ui/kit/arm.js');
+    armButton(document.querySelector('.cx [data-track]'), 'Track?');
+  });
+  await press('g');
+  assert.equal(await escHint(), false);
+  await press('Escape');
+  assert.equal(await escHint(), true);
+  assert.deepEqual(await actions(), []);
+  await page.evaluate(() => document.querySelector('.cx [data-track]').removeAttribute('data-arm'));
   await press('g');
   await page.keyboard.down('9');
   await page.keyboard.down('9');
@@ -113,12 +138,35 @@ async function check(touch) {
     courier.data.board.reverse();
   });
   await press('7');
+  await press('6');
+  assert.deepEqual(await actions(), []);
+  await page.evaluate(() => K.set('forward', 0, 'PageDown'));
+  await press('PageDown');
+  assert.equal(await page.evaluate(() => phone.body.scrollTop), 0);
+  await page.evaluate(() => K.reset());
+  await press('PageDown');
+  assert.ok(await page.evaluate(() => phone.body.scrollTop > 0));
+  await press('PageUp');
+  assert.equal(await page.evaluate(() => phone.body.scrollTop), 0);
   for (const [i, id] of (await ids()).entries()) {
+    if (i >= 4) await press('PageDown');
     await press((i % 2 ? 'Numpad' : 'Digit') + (i + 1));
     assert.deepEqual(await actions(), [id]);
     await page.evaluate(() => { courier.job = null; });
     await press('7');
   }
+  await press('Escape');
+  assert.equal(await page.evaluate(() => phone.screen), 'home');
+  await page.evaluate(() => {
+    phone.addApp({ id: 'settings', name: 'Settings' });
+    phone.addApp({ id: 'about', name: 'About' });
+    phone.openApp('about');
+  });
+  assert.equal(await escHint(), false);
+  await press('Escape');
+  assert.equal(await page.evaluate(() => phone.screen), 'home');
+  await page.evaluate(() => phone.openApp('courier', null, true));
+  assert.equal(await escHint(), false);
   await press('n');
   await press('1');
   assert.deepEqual(await actions(), []);

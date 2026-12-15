@@ -2175,6 +2175,7 @@ function frame(now) {
   knockcam.update(dt);
   prof.lap('knockcam');
   held.update(dt);
+  if (held.active === 'phone') phone.syncShortcuts(held.esc);
   study.update(dt);
   prof.lap('held');
   courier.update(dt);

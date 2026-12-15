@@ -4,9 +4,11 @@ import { COURIER } from '../../economy/prices.js';
 import { money } from '../../economy/format.js';
 import { serverNow } from '../../net/account.js';
 import { clock, formatDuration } from '../../core/realtime.js';
+import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
+import { canShortcut } from '../kit/shortcut.js';
 import { ICONS } from './icons.js';
-import { phoneShortcutAttr } from './shortcuts.js';
+import { phoneShortcutAttr, phoneShortcutReserved } from './shortcuts.js';
 
 const MODE = { near: 'footprints', mid: 'bike', far: 'bus' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -73,6 +75,13 @@ export function courierApp({ courier }) {
   return {
     id: 'courier', name: 'Courier', icon: ICONS.courier,
     shortcutRoot: () => el,
+    onShortcut(e, escOwner) {
+      if (tab !== 'jobs' || !['PageDown', 'PageUp'].includes(e.code)) return false;
+      const body = el.parentElement;
+      if (body.scrollHeight <= body.clientHeight || !canShortcut(e, el, escOwner) || phoneShortcutReserved(e.code).some((id) => K.is(e, id))) return false;
+      body.scrollTop += e.code === 'PageDown' ? body.clientHeight : -body.clientHeight;
+      return true;
+    },
     render(root) {
       el = root;
       root.innerHTML = '<div class="cx"><div class="ui-tabs cx-tabs" role="tablist"><button type="button" role="tab" data-tab="jobs"' + phoneShortcutAttr('7') + '>Jobs</button><button type="button" role="tab" data-tab="active"' + phoneShortcutAttr('8') + '>Active</button></div><div class="cx-pane"></div></div>';
