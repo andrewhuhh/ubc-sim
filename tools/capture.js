@@ -1636,16 +1636,28 @@ const UI = {
   },
   /**
    * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
-   * Tidewater boxes, none selected).
+   * Tidewater boxes, none selected) or keys (every type, ten copies of the selected Reserve).
    */
   async parcels(arg = 'empty') {
     localStorage.clear();
     const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
     const s = fresh();
     if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
+    if (arg === 'keys') {
+      const { TOUCH } = await import('../src/core/quality.js');
+      document.documentElement.classList.toggle('touch', TOUCH);
+      document.body.classList.toggle('touch', TOUCH);
+      const { BOX } = await import('../src/player/cosmeticdata.js');
+      const ids = [...Object.keys(BOX), ...Array(9).fill('tidewater-reserve')];
+      s.backpack = { ...s.backpack, next: ids.length + 1, items: ids.map((id, i) => ({ k: 'box', id, u: i + 1, at: 1 })) };
+    }
     store.set('ledger.base', { ...s, wallet: { cents: 9120, owned: [] } });
     const { Parcels } = await import('../src/ui/parcels/parcels.js');
     const parcels = new Parcels({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), avatar: null, sound: null, toast: () => {}, tips: null, net: null, settings: {}, chat: null, players: new Map(), shop: () => {} });
+    if (arg === 'keys') {
+      window.parcels = parcels;
+      parcels.select('tidewater-reserve');
+    }
     parcels.show(true);
     await new Promise((done) => setTimeout(done, 800));
     await frames(4);

@@ -1448,7 +1448,7 @@ held.props.parcels = parcels.prop;
 const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
 onBag(() => parcelNudge.refresh());
 saves.onReplace(SEEN_KEY, () => parcelNudge.refresh());
-held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
+held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e, held.esc), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
