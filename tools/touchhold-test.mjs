@@ -35,6 +35,15 @@ async function check(width, height, mobile) {
     console.log(`${width}×${height} ${arg}`);
   }
   const pill = page.locator('.t-pill[data-hold]');
+  const cancel = async () => {
+    await page.evaluate(() => {
+      window.cancelled = false;
+      addEventListener('pointercancel', () => { window.cancelled = true; }, { once: true, capture: true });
+    });
+    await touch('touchCancel');
+    await page.waitForFunction(() => window.cancelled, null, { timeout: 1000 });
+    assert.equal(await pill.evaluate((b) => getComputedStyle(b).transform), 'none');
+  };
   const down = async (key) => {
     if (!mobile) return page.keyboard.down(key);
     const point = await pill.evaluate((el) => {
@@ -76,7 +85,7 @@ async function check(width, height, mobile) {
       await frame(1);
       await down();
       await frame();
-      await touch('touchCancel');
+      await cancel();
       assert.equal((await frame(600)).leave, 0);
     }
     const point = await down('Backspace');
@@ -97,7 +106,7 @@ async function check(width, height, mobile) {
   if (mobile) {
     await down();
     assert.ok((await frame(70)).pressing);
-    await touch('touchCancel');
+    await cancel();
     const cancelled = await frame(900);
     assert.equal(cancelled.tap, 0, 'browser cancellation must not count as a tap');
     assert.equal(cancelled.hold, 0);

@@ -1,6 +1,7 @@
 import { POSTERS } from '../../net/protocol.js';
 import { account, serverNow } from '../../net/account.js';
 import { icon } from '../kit/icons.js';
+import { CONFIRM } from '../kit/confirm.js';
 import { ICONS } from './icons.js';
 import { listDrafts, deleteDraft, DRAFTS_MAX } from '../posters/drafts.js';
 
@@ -14,7 +15,7 @@ const soon = (ms) => (ms >= 86400e3 ? Math.floor(ms / 86400e3) + 'd ' + Math.flo
  */
 export function postersApp({ posters, phone, close, open }) {
   let el = null, drafts = [], urls = [], armed = null, gen = 0;
-  const act = (a, name, label, id, off = false, cls = '') => '<button type="button" class="ph-pst-act' + cls + '" data-act="' + a + '" data-id="' + id + '" aria-label="' + label + '" title="' + label + '"' + (off ? ' disabled' : '') + '>' + icon(name, 'sm') + '<span>' + label + '</span></button>';
+  const act = (a, name, label, id, off = false, cls = '') => '<button type="button" class="ph-pst-act' + cls + '" data-act="' + a + '" data-id="' + id + '" aria-label="' + label + '" title="' + (a === 'delete' ? 'Delete draft' : label) + '"' + (off ? ' disabled' : '') + '>' + icon(name, 'sm') + '<span>' + label + '</span></button>';
   const stock = (me) => {
     const wait = me.live >= POSTERS.live && me.next ? soon(me.next - serverNow()) : '';
     return '<div class="ph-pst-stock">'
@@ -36,7 +37,7 @@ export function postersApp({ posters, phone, close, open }) {
       + '<button type="button" class="ph-go" data-act="new"' + (drafts.length >= DRAFTS_MAX ? ' disabled' : '') + '>New poster</button>'
       + '<div class="ph-posters-grid">' + drafts.map((d, i) => '<div class="ph-posters-draft"><img src="' + urls[i] + '" alt="">'
         + '<div class="ph-pst-acts">' + act('edit', 'pencil', 'Edit', d.id) + act('place', 'poster', 'Put up', d.id, !!why)
-        + (armed === d.id ? act('delete', 'trash-2', 'Confirm', d.id, false, ' del armed') : act('arm', 'trash-2', 'Delete', d.id, false, ' del')) + '</div></div>').join('') + '</div>'
+        + (armed === d.id ? act('delete', 'trash-2', CONFIRM, d.id, false, ' del armed') : act('arm', 'trash-2', 'Delete', d.id, false, ' del')) + '</div></div>').join('') + '</div>'
       + '</div>';
   };
   const load = async () => {

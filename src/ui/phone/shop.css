@@ -34,6 +34,7 @@
 .ph-shop-heart[aria-pressed="true"] .ui-icon { fill: currentColor; }
 .ph-shop-acts { display: flex; gap: var(--ui-gap-sm); }
 .ph-shop-acts .ph-go { flex: 1; width: auto; }
+.ph-shop-acts button.armed { font-size: var(--ui-t-ml); padding-inline: var(--ui-inset-xs); }
 .ph-shop-try { flex: none; min-height: var(--ui-hit-touch); padding: 0 var(--ui-inset); border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r-sm); background: transparent; box-shadow: none; color: var(--ph-ink); font-size: var(--ui-t-lg); }
 @media (hover: hover) { .ph-shop-try:hover { background: var(--ui-line-soft); } }
 .ph-shop-pack { flex: 1; position: relative; overflow: hidden; white-space: nowrap; }

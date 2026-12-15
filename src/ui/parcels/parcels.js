@@ -16,6 +16,7 @@ import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
+import { canShortcut, pressShortcut, shortcutAttr } from '../kit/shortcut.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
@@ -29,6 +30,8 @@ const MANY = 10, DECK = 6;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64, LEGENDARY = BANDS.length - 1, SHOWN = 4;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
+const CHOICES = ['weapon1', 'weapon2', 'weapon3'];
+const RESERVED = ['parcels', 'feedback', 'voice', 'left', 'right', 'interact', 'jump', ...CHOICES];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const smooth = THREE.MathUtils.smoothstep;
 const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
@@ -159,7 +162,7 @@ export class Parcels {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'parcels';
-    root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div>'
+    root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"></div></div>'
       + '<div class="pc-panel"><b class="pc-title">Parcels</b><div class="pc-shelf"></div><section class="pc-preview"></section></div>'
       + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><span></span><button type="button" class="pc-back">' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Put away</button></div></div>'
       + '<div class="pc-over" hidden><div class="pc-got" hidden></div></div>'
@@ -182,8 +185,12 @@ export class Parcels {
     this.gotEl = root.querySelector('.pc-got');
     this.many = null;
     this.shelf.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-box]');
-      if (b && !this.local) this.select(b.dataset.box);
+      const b = e.target.closest('button');
+      if (!b || this.busy || this.ready) return;
+      if (b.dataset.page) {
+        this.shelfPage = b.dataset.page;
+        this.render();
+      } else if (b.dataset.box) this.select(b.dataset.box);
     });
     this.shelf.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
@@ -198,7 +205,10 @@ export class Parcels {
     this.over.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || !this.many) return;
-      if (b.dataset.many) this.openMany(b.dataset.many);
+      if (b.dataset.page) {
+        this.many.page = b.dataset.page;
+        this.doneMany();
+      } else if (b.dataset.many) this.openMany(b.dataset.many);
       else if (b.dataset.skip != null) this.skipMany();
       else if (b.dataset.done != null) this.closeMany();
     });
@@ -213,8 +223,11 @@ export class Parcels {
     });
     this.focusEl.querySelector('.pc-back').addEventListener('click', () => this.cancelReady());
     this.keys.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-act], button[data-next]');
-      if (b?.dataset.next) this.again(b.dataset.next);
+      const b = e.target.closest('button');
+      if (b?.dataset.page && this.local) {
+        this.local.page = b.dataset.page;
+        this.hint();
+      } else if (b?.dataset.next) this.again(b.dataset.next);
       else if (b?.dataset.act === 'again') this.again();
       else if (b) this.press();
     });
@@ -284,19 +297,34 @@ export class Parcels {
   }
 
   select(id) {
+    this.shelfPage = id;
     this.sel = this.sel === id ? null : id;
     this.render();
+  }
+
+  boxButtons(list, kind, anchor) {
+    const size = CHOICES.length, pages = TOUCH ? 1 : Math.ceil(list.length / size);
+    const page = Math.floor(Math.max(0, list.findIndex(([id]) => id === anchor)) / size);
+    const group = pages > 1 ? list.slice(page * size, (page + 1) * size) : list;
+    const buttons = group.map(([id, n], i) => {
+      const box = BOX[id], { theme, tier } = this.boxNames(id);
+      const pressed = kind === 'box' ? ' aria-pressed="' + (id === this.sel) + '"' : '';
+      const action = i > 0 || kind === 'box' ? CHOICES[i] : kind === 'many' ? 'interact' : 'jump';
+      const key = TOUCH ? '' : shortcutAttr(action);
+      const count = kind === 'many' && !TOUCH ? 'Open x' + Math.min(MANY, n) : 'x' + n;
+      return '<button type="button" class="pc-box" data-tier="' + esc(box.tier) + '" data-' + kind + '="' + esc(id) + '"' + pressed + key + ' title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small><em>' + count + '</em></span></button>';
+    }).join('');
+    if (pages <= 1) return buttons;
+    const next = list[((page + 1) % pages) * size][0];
+    return buttons + '<button type="button" class="pc-page" data-page="' + esc(next) + '" aria-label="Next group"' + shortcutAttr('4', RESERVED) + '><span>' + (page + 1) + '/' + pages + icon('chevron-right', 'sm') + '</span></button>';
   }
 
   render() {
     const list = this.owned();
     if (this.sel && !list.some(([id]) => id === this.sel)) this.sel = null;
-    this.shelf.innerHTML = list.map(([id, n]) => {
-      const box = BOX[id], tier = TIERS.find((k) => k.key === box.tier)?.name.trim() || '', theme = box.name.slice(0, box.name.length - tier.length).trim();
-      return '<button type="button" class="pc-box" data-tier="' + esc(box.tier) + '" data-box="' + esc(id) + '" aria-pressed="' + (id === this.sel) + '" title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small><em>x' + n + '</em></span></button>';
-    }).join('');
+    this.shelf.innerHTML = this.boxButtons(list, 'box', this.shelfPage || this.sel);
     this.shelf.classList.toggle('empty', !list.length);
-    const shop = this.ctx.shop ? '<button type="button" class="pc-open" data-act="shop">Shop boxes</button>' : '';
+    const shop = this.ctx.shop ? '<button type="button" class="pc-open" data-act="shop"' + shortcutAttr('5', RESERVED) + '>Shop boxes</button>' : '';
     this.preview.innerHTML = !list.length ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>No parcels</b><span>' + (shop ? 'Buy in the Shop or earn in study sessions.' : 'Buy from shopkeepers or earn in study sessions.') + '</span>' + shop + '</div>'
       : !this.sel ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>Select a parcel</b>' + shop + '</div>'
       : this.odds(this.sel);
@@ -325,19 +353,22 @@ export class Parcels {
     const rule = box.pity, n = economy().closet.pity?.[box.tier] || { e: 0, l: 0 }, left = rule && rule.epic - n.e;
     const pity = rule ? '<div><span class="ui-badge">' + (left > 1 ? 'Epic in ≤ ' + left : 'Epic next') + '</span> <span class="ui-badge">Legendary ' + n.l + '/' + rule.hard + '</span></div>' : '';
     const many = Math.min(MANY, this.count(id));
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><span>' + (many > 1 ? '<button type="button" class="pc-open pc-alt" data-act="many">Open x' + many + '</button>' : '') + '<button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></span></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
+    const batch = many > 1 ? '<button type="button" class="pc-open pc-alt" data-act="many"' + shortcutAttr('9', RESERVED) + '>Open x' + many + '</button>' : '';
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><span>' + batch + '<button type="button" class="pc-open" data-act="open"' + shortcutAttr('interact') + '>Open</button></span></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
   prepare(id) {
     if (this.local || this.many || !this.count(id)) return;
     this.cancelReady();
+    this.shelfPage = null;
     this.sel = id;
     this.ready = { box: id, parcel: makeParcel(id) };
     this.prop.clear();
     this.prop.add(this.ready.parcel.group);
     this.focusEl.querySelector('.pc-big').dataset.shot = 'box:' + id;
-    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap to open' : K.hint('interact') + ' or Click to open';
+    const action = K.bound('interact').length ? 'interact' : 'jump';
+    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap to open' : (K.bound(action).length ? K.hint(action) + ' or ' : '') + 'Click to open';
     this.focusEl.hidden = false;
     this.render();
   }
@@ -366,12 +397,12 @@ export class Parcels {
   }
 
   hint() {
-    const r = this.local, btn = (act, keys, text) => '<button type="button"' + (act === 'again' ? ' class="pc-open"' : '') + ' data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
+    const r = this.local;
     const up = this.lastBox && r?.phase === 'reveal', more = up ? this.count(this.lastBox) : 0, next = up && !more ? this.nextBoxes(this.lastBox) : [];
     let h = '';
-    if (r?.phase === 'reveal' && this.ctx.tryOn && r.got) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
-    if (more) h += btn('again', K.hint('jump'), 'Open another <i>x' + more + '</i>');
-    if (next.length) h += '<div class="pc-next">' + next.map(([id, n], i) => '<button type="button" class="pc-box" data-tier="' + esc(BOX[id].tier) + '" data-next="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(this.boxNames(id).theme) + '</b><small>' + esc(this.boxNames(id).tier) + '</small><em>' + (i || TOUCH ? '' : K.hint('jump') + ' ') + 'x' + n + '</em></span></button>').join('') + '</div>';
+    if (up && this.ctx.tryOn && r.got && (!r.tried || TOUCH)) h = '<button type="button" data-act="press"' + shortcutAttr('interact') + '>' + (r.tried ? 'Keep' : 'Try on') + '</button>';
+    if (more) h += '<button type="button" class="pc-open" data-act="again"' + shortcutAttr('jump') + '>Open another <i>x' + more + '</i></button>';
+    if (next.length) h += '<div class="pc-next">' + this.boxButtons(next, 'next', r.page) + '</div>';
     if (this.keysHtml === h) return;
     this.keysHtml = h;
     this.keys.innerHTML = h;
@@ -398,31 +429,34 @@ export class Parcels {
 
   /** Keep or put back the piece the avatar is trying on. */
   tryStage(on) {
+    if (on) this.stageEl.firstElementChild.innerHTML = '<button type="button" data-try="keep"' + shortcutAttr('interact') + '>Keep</button><button type="button" data-try="back"' + shortcutAttr('5', RESERVED) + '>Put back</button>';
     this.stageEl.hidden = !on;
   }
 
-  onKey(e) {
-    if (e.repeat) return false;
+  onKey(e, escOwner) {
+    if (!this.open || this.ctx.chat?.isOpen) return false;
+    const root = this.many ? this.many.view.foot : this.ready ? this.focusEl : this.local ? [this.stageEl, this.keys] : this.panel;
+    if (e.repeat) return pressShortcut(e, root, escOwner);
     if (this.many) {
-      if (!K.is(e, 'interact') && !K.is(e, 'jump')) return false;
-      if (this.many.phase !== 'done') this.skipMany();
-      else if (this.count(this.many.box)) this.openMany(this.many.box);
-      else if (this.nextBoxes(this.many.box).length) this.openMany(this.nextBoxes(this.many.box)[0][0]);
+      if (!K.is(e, 'jump')) return pressShortcut(e, root, escOwner);
+      const first = root.querySelector('[data-skip], [data-many]');
+      if (!first || !canShortcut(e, first, escOwner)) return false;
+      first.click();
       return true;
     }
-    if (this.ready) return K.is(e, 'interact') || K.is(e, 'jump') ? this.openReady() : false;
-    if (K.is(e, 'jump')) return this.again();
-    if (!K.is(e, 'interact')) {
-      const step = K.is(e, 'left') ? -1 : K.is(e, 'right') ? 1 : 0, list = this.owned();
-      if (!step || this.local || !list.length) return false;
-      const i = list.findIndex(([id]) => id === this.sel);
-      this.sel = list[(i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length)][0];
-      this.render();
-      this.shelf.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      return true;
-    }
-    if (!this.local && this.sel) this.prepare(this.sel);
-    else this.press();
+    if (this.ready) return (K.is(e, 'interact') || K.is(e, 'jump')) && canShortcut(e, this.focusEl, escOwner) && this.openReady();
+    if (this.local) return this.local.phase === 'reveal' && pressShortcut(e, root, escOwner);
+    if (K.is(e, 'jump')) return canShortcut(e, this.panel, escOwner) && this.again();
+    const step = K.is(e, 'left') ? -1 : K.is(e, 'right') ? 1 : 0;
+    if (!step) return pressShortcut(e, root, escOwner);
+    if (!canShortcut(e, this.shelf, escOwner)) return false;
+    const list = this.owned();
+    if (!list.length) return false;
+    const i = list.findIndex(([id]) => id === this.sel);
+    this.shelfPage = null;
+    this.sel = list[(i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length)][0];
+    this.render();
+    this.shelf.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return true;
   }
 
@@ -445,6 +479,7 @@ export class Parcels {
     const list = items().filter((e) => e.k === 'box' && e.id === id).slice(0, MANY);
     if (!list.length || this.local || (this.many && this.many.phase !== 'done')) return false;
     this.cancelReady();
+    this.shelfPage = null;
     this.lastBox = this.sel = id;
     const view = (this.strips ??= new MultiReel((cv, p, c) => this.thumb(cv, p, c)));
     const m = (this.many = { box: id, phase: 'roll', got: null, i: 0, view });
@@ -454,7 +489,7 @@ export class Parcels {
     this.over.classList.add('many');
     this.over.hidden = false;
     view.start(list.length, this.manyHead(id, list.length));
-    view.footer('<button type="button" class="pc-skip" data-skip>' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Skip</button>');
+    view.footer('<button type="button" class="pc-skip" data-skip' + shortcutAttr('interact') + '>Skip</button>');
     this.fx.unwrap(this.bodyAt(this.ctx.avatar, HANDS));
     this.primeFor(id);
     Promise.all(list.map((e) => request({ t: 'open', u: e.u }))).then((rs) => {
@@ -505,9 +540,8 @@ export class Parcels {
     const m = this.many, more = Math.min(MANY, this.count(m.box)), next = more ? [] : this.nextBoxes(m.box);
     m.phase = 'done';
     m.view.head.innerHTML = this.manyHead(m.box, m.got.length);
-    const key = (k) => (TOUCH ? '' : K.hint(k) + ' ');
-    let acts = more ? '<button type="button" class="pc-open" data-many="' + esc(m.box) + '">' + key('interact') + 'Open x' + more + '</button>' : '';
-    if (next.length) acts += '<div class="pc-next">' + next.map(([id, n]) => '<button type="button" class="pc-box" data-tier="' + esc(BOX[id].tier) + '" data-many="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(this.boxNames(id).theme) + '</b><small>' + esc(this.boxNames(id).tier) + '</small><em>x' + n + '</em></span></button>').join('') + '</div>';
+    let acts = more ? '<button type="button" class="pc-open" data-many="' + esc(m.box) + '"' + shortcutAttr('interact') + '>Open x' + more + '</button>' : '';
+    if (next.length) acts += '<div class="pc-next">' + this.boxButtons(next, 'many', m.page) + '</div>';
     acts += '<button type="button" class="pc-done" data-done>' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Done</button>';
     m.view.summary(acts);
     this.shoot();
