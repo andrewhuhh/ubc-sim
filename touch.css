@@ -183,6 +183,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #race-card[data-lobby], body.touch #hud:has(#party-hud:not([hidden])) #club-hud:has(.dz) { top: var(--t-a); max-width: var(--t-left-w); }
   body.touch:has(#club-hud:not([hidden]) .dz) #toast:has(.note-acts) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--tip-h, 0px)); left: var(--sl); max-width: var(--t-left-w); transform: none; }
   body.touch:has(#club-hud:not([hidden]) .dz) .t-ctx { flex-direction: row-reverse; right: var(--sr); left: auto; transform: none; }
+  body.touch:has(#touch.fish) #toast { top: min(calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)), calc(100dvh - var(--sb) - var(--ui-s7) * 3 - var(--t-toast-h, 0px))); }
   body.touch :is(.find-card, #garden-card) { bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4) + var(--t-ctx-h, 0px)); }
   #touch.pb .t-ctx, #touch.fight .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
@@ -191,7 +192,6 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 @media (orientation: portrait) and (max-height: 600px) {
   body.touch:has(#touch.fish) #tip-stack:not([data-at]) { top: calc(var(--st) + var(--ui-s7) * 2 + var(--ui-s2)); left: var(--sl); right: auto; width: var(--t-left-w); }
-  body.touch:has(#touch.fish) #toast { top: min(calc(var(--t-lane) + var(--t-ban-h, 0px)), calc(100dvh - var(--sb) - var(--ui-s7) * 3 - var(--t-toast-h, 0px) + min(var(--t-ctx-h, 0px), var(--ui-s7)))); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch {
