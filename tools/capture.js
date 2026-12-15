@@ -1943,7 +1943,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
+    const hud = arg === 'hud' || arg === 'call' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -1978,6 +1978,7 @@ const UI = {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       notices.post(partyNote(party, 'CODE002', 'maya.k'));
     } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'call') notices.post(callNote(calls, 'Priya is calling'));
     else if (arg === 'who' || arg === 'whotray') {
       const { FUNNEL } = await import('../src/net/protocol.js');
       if (arg === 'whotray') {

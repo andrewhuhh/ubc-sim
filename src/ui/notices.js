@@ -22,6 +22,7 @@ const OTHER = WORLD.filter((id) => id !== 'interact');
 const blocked = (code, reserved) => reserved.some((id) => id === code || K.is(code, id));
 const interact = (code) => !['Shift', 'Ctrl', 'Meta', 'Alt'].includes(code) && !blocked(code, OTHER);
 const enabled = (b) => !b.matches(':disabled') && !b.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]') && (document.activeElement === document.body || document.activeElement === b);
+const modified = (e) => e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
 
 function choice(button, digit, reserved) {
   const conflicts = reserved && enabled(button) ? ['Digit' + digit, 'Numpad' + digit].filter((code) => blocked(code, reserved)) : null;
@@ -100,7 +101,7 @@ export class Notices {
   /** The interact target for resolveTarget when nothing in the world shows a prompt: E answers the newest note, or null. */
   target() {
     const t = this.live;
-    return t && !t.note.ask && !t.note.stale?.() && enabled(t.box.children[0]) ? { key: 'notice', notice: t } : null;
+    return t && !t.note.ask && this.owner(t) && enabled(t.box.children[0]) ? { key: 'notice', notice: t } : null;
   }
 
   clearKeys() {
@@ -112,7 +113,7 @@ export class Notices {
 
   owner(t) {
     const { phone } = this.ctx;
-    if (!t || TOUCH || !document.hasFocus() || phone.ctx.shortcutBusy?.() || !K.live('weapon1') || t.note.stale?.()) return null;
+    if (!t || !document.hasFocus() || phone.ctx.shortcutBusy?.() || !K.live('weapon1') || t.note.stale?.()) return null;
     const banner = t.el !== this.ctx.el;
     if (banner !== this.ctx.out() || (banner && (phone.trayOn || phone.drag.moved || phone.bannerNote !== t.note))) return null;
     const owner = banner ? this.ctx.phoneEsc?.() : WORLD_ESC;
@@ -121,7 +122,7 @@ export class Notices {
 
   bannerActs(note, reserved) {
     const t = this.live;
-    if (!t || t.el === this.ctx.el) return null;
+    if (TOUCH || !t || t.el === this.ctx.el) return null;
     t.reserved = note === t.note && reserved && this.owner(t) ? WORLD.concat(reserved) : null;
     this.choices(t, t.reserved);
     return t.reserved ? t.box : null;
@@ -136,6 +137,7 @@ export class Notices {
   }
 
   arm(granted) {
+    if (TOUCH) return;
     const t = this.live, owner = this.owner(t);
     if (!owner) return this.clearKeys();
     this.choices(t, owner === WORLD_ESC ? WORLD : t.reserved);
@@ -149,16 +151,26 @@ export class Notices {
 
   onKey(e, target) {
     const t = this.live;
+    const native = t && (e.target?.closest?.('.note-acts') === t.box || e.target === t.body);
+    if (native && ['Enter', 'Space'].includes(norm(e.code)) && (modified(e) || !this.owner(t))) {
+      e.preventDefault();
+      return true;
+    }
     if (e.repeat) {
       if (!t || t.el !== this.ctx.el || norm(e.code) !== 'Enter') return false;
       if (pressShortcut(e, t.el, WORLD_ESC)) return true;
-      if (e.target?.closest?.('.note-acts') !== t.box && e.target !== t.body) return false;
+      if (!native) return false;
       e.preventDefault();
       return true;
     }
     if (target?.notice && K.is(e, 'interact')) {
       const b = t?.box.children[0];
-      if (target.notice === t && b?.dataset.keycap && interact(norm(e.code)) && canShortcut(e, b, this.owner(t))) {
+      if (target.notice !== t || !interact(norm(e.code))) return true;
+      const owner = this.owner(t);
+      const allowed = TOUCH
+        ? owner && !e.touch && !e.defaultPrevented && !modified(e) && enabled(b) && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        : b.dataset.keycap && canShortcut(e, b, owner);
+      if (allowed) {
         e.preventDefault();
         b.click();
       }

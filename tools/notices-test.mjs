@@ -30,6 +30,7 @@ async function mount(width, height, touch) {
     const { PressHold } = await import('/src/core/interact.js');
     const { pushEsc, popEsc } = await import('/src/core/escape.js');
     const { dismissable } = await import('/src/ui/ui.js');
+    const { TrackOffer } = await import('/src/ui/marks/track.js');
     const api = await import('/src/ui/notices.js');
     dismissable(el, undefined, false);
     mouseKeys();
@@ -50,6 +51,13 @@ async function mount(width, height, touch) {
       return (t) => { target = t; };`)(
       K, n, PressHold, 'play', () => false, (e) => e.target?.matches?.('input,textarea,select'));
     K.context(() => ({}));
+    const track = new TrackOffer({ marks: { track: record('track'), untrack: record('untrack') }, ready: () => !n.ctx.out(), resolve: (t) => t });
+    const chip = document.createElement('button');
+    chip.addEventListener('click', record('chip'));
+    addEventListener('keydown', (e) => {
+      if (K.is(e, 'phone') && !e.repeat && !n.ctx.out()) chip.click();
+    });
+    window.track = track;
     Object.assign(window, { api, K, n, phone, log, call, post, frame, esc, record, pushEsc, popEsc });
     frame();
   }, { listener, release });
@@ -92,6 +100,20 @@ try {
   assert.deepEqual(await caps(), ['9', '8']);
   await press('e');
   await expect('world');
+  await run(() => {
+    K.set('track', 0, 'Digit8');
+    K.set('phone', 0, 'Digit9');
+    track.attach(document.body, { name: 'Campus' });
+    frame({ act: record('world') });
+  });
+  assert.deepEqual(await caps(), ['Num 9', 'Num 8']);
+  await press('8');
+  await press('9');
+  await press('e');
+  await expect('track', 'chip', 'world');
+  await press('Numpad8');
+  await expect('decline');
+  await run(() => { K.reset(); post(call()); });
   await run(() => {
     frame({ act: record('tap'), hold: { act: record('hold') } });
     dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', repeat: true }));
@@ -275,12 +297,20 @@ try {
     await touch.addStyleTag({ content: ':root { --ui-safe-t: 40px; --ui-safe-b: 24px; }' });
     await touch.evaluate(() => post(call()));
     assert.equal(await touch.locator('#toast [data-keycap], #toast .note-open').count(), 0);
+    await touch.keyboard.press('8');
+    await touch.keyboard.press('e');
+    assert.deepEqual(await touch.evaluate(() => log.splice(0)), ['accept', 'call']);
+    await touch.evaluate(() => { K.set('interact', 0, 'Digit6'); post(call()); });
+    await touch.keyboard.press('e');
+    await touch.keyboard.press('Digit6');
+    assert.deepEqual(await touch.evaluate(() => log.splice(0)), ['accept', 'call']);
+    await touch.evaluate(() => post(call()));
     await touch.tap('#toast [data-i="1"]');
     assert.deepEqual(await touch.evaluate(() => log), ['decline']);
     await touch.close();
   }
   assert.deepEqual(errors, []);
-  console.log('notices: isolated HUD identity, priority, focus, remaps, ask and touch OK');
+  console.log('notices: isolated identity, priority, Track, focus, remaps, ask, banner, touch taps and hardware keys OK');
 } finally {
   await browser.close();
 }
