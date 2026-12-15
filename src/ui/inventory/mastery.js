@@ -28,7 +28,7 @@ export function masteryPage(root, send, back) {
       <div role="status">${skill.effect}</div>
       ${owned ? '' : need ? `<b>${need}${selected > rank ? ' · ' + cost : ''}</b>` : button('learn', 'Learn · ' + cost, 'Spend ' + cost + '?')}
       ${error || ''}
-      ${rank ? wait > 0 ? `Reset in ${formatDuration(wait, Math.ceil)}` : `<small>Clear Draw · Keep XP · Free every 7 days<br>Refund: ${Math.min(2, rank)} rod point${rank > 1 ? 's' : ''}${rank === 3 ? ' + 2 account points' : ''}</small>${button('reset', 'Reset rod', 'Reset Draw?')}` : ''}`);
+      ${rank ? wait > 0 ? `Reset in ${formatDuration(wait, Math.ceil)}` : `<small>Free · Keep XP · Once every 7 days<br>Refund: ${Math.min(2, rank)} rod point${rank > 1 ? 's' : ''}${rank === 3 ? ' + 2 account points' : ''}</small>${button('reset', 'Reset Draw', 'Reset Draw?')}` : ''}`);
   };
   async function run(op) {
     pending = true;
