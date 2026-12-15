@@ -382,7 +382,7 @@ export const ambushers = (zone, tags, tier = 4) => pool(zone, tags).filter(([it,
 /**
  * Rolls whether a predator ambushes the hooked `it` once it is won, for a player with `caught` catches in their
  * notebook: { id, kg, shiny } of the Epic or Legendary, or null. `p` is the chance and `epic` the Epic share of
- * ambushes on Common and Uncommon catches (a Predator rig raises the one and lowers the other), and `shiny` the
+ * ambushes on Common and Uncommon catches (a Predator rig raises both), and `shiny` the
  * ambusher's shiny chance (the cast's streak odds, economy/actions.js shinyOdds; `legend` a Legendary's). `force` skips
  * the chance and the first-catches rule (dev only).
  */

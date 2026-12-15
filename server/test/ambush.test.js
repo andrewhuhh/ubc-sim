@@ -26,7 +26,7 @@ describe('the ambush ladder', () => {
     expect(ambushers(tower, day, 3).every(([it]) => PREDATORS.has(it.id))).toBe(true);
   });
 
-  it('splits the Predator rig ambushes on small catches about 30:70 Epic to Legendary, and keeps the chance to the rod', () => {
+  it('splits the Predator rig ambushes on small catches about 60:40 Epic to Legendary, and keeps the chance to the rod', () => {
     const rand = seeded(7), A = ROD.predator.ambush;
     let epic = 0, legend = 0, none = 0;
     for (let i = 0; i < 40000; i++) {
@@ -35,8 +35,8 @@ describe('the ambush ladder', () => {
       else if (tierOf(am) === 3) epic++;
       else legend++;
     }
-    expect(epic / (epic + legend)).toBeGreaterThan(0.27);
-    expect(epic / (epic + legend)).toBeLessThan(0.33);
+    expect(epic / (epic + legend)).toBeGreaterThan(0.57);
+    expect(epic / (epic + legend)).toBeLessThan(0.63);
     expect((epic + legend) / 40000).toBeGreaterThan(A.p - 0.01);
     expect((epic + legend) / 40000).toBeLessThan(A.p + 0.01);
   });
