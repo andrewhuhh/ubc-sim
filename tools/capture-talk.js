@@ -89,7 +89,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   if (arg.startsWith('now-')) {
     cast.talk(giver);
   } else {
-    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, say: (n, text) => cast.say(n, text, 60000), hint: 'E' });
+    focus = new TalkFocus({ camera: cam, host: hud, touch: TOUCH, portrait: () => portrait, say: (n, text) => cast.say(n, text, 60000), hush: (n) => cast.say(n, '', 0), hint: 'E' });
     const lines = TALKS[Q.steps[step].id];
     focus.start(giver, player.pos, lines, (reason) => (ended = reason));
     tick(40, focus);
@@ -128,5 +128,5 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   }
   await frames(3);
   const restored = cam.position.distanceTo(follow.pos) < 1e-4 && cam.quaternion.angleTo(follow.quat) < 1e-4;
-  return { said: giver.bubble ?? null, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
+  return { said: giver.bubble || null, mapKey: getComputedStyle(document.getElementById('map-key')).visibility, active: !!focus?.active, locks: focus?.locks ?? null, reason: ended, restored: focus ? restored : null, compiled };
 }

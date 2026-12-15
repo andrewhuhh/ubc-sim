@@ -34,7 +34,7 @@ export function frameOf(s, p, portrait = false) {
 export class TalkFocus {
   /**
    * ctx: { camera, host (the HUD element the controls go in), touch: boolean, portrait: () => boolean,
-   * say(speaker, text) (the cast's speech bubble), hint: the interact key's label }
+   * say(speaker, text) (the cast's speech bubble), hush(speaker) (clears it), hint: the interact key's label }
    */
   constructor(ctx) {
     this.ctx = ctx;
@@ -86,6 +86,7 @@ export class TalkFocus {
   end(reason) {
     if (!this.active || this.out) return;
     this.reason = reason;
+    this.ctx.hush?.(this.speaker);
     if (CALM.has(reason)) {
       this.out = { t: 0, from: { pos: this.ctx.camera.position.clone(), quat: this.ctx.camera.quaternion.clone() } };
       this.hide();
@@ -166,7 +167,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 export const TALK_CSS = `
 .talk-focus { position: fixed; left: 50%; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); transform: translateX(-50%); display: flex; gap: var(--ui-gap-sm); align-items: center; z-index: 5; pointer-events: auto; }
 .talk-focus[hidden] { display: none; }
-.talk-on #touch, .talk-on #hud-btns, .talk-on #minimap, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt { visibility: hidden; }
+.talk-on #touch, .talk-on #hud-btns, .talk-on #minimap, .talk-on #map-key, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt { visibility: hidden; }
 .talk-focus .talk-next { min-height: var(--ui-hit); gap: var(--ui-gap-xs); }
 .talk-focus .talk-next small { opacity: 0.7; font-size: var(--ui-t-sm); }
 .touch .talk-focus { bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s7)); }
