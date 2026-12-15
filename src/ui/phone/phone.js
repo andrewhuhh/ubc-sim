@@ -536,7 +536,7 @@ export class Phone {
     const app = this.apps.get(this.app);
     if (app?.onKey?.(e)) return true;
     if (!app?.shortcutRoot || !escOwner || this.screen !== 'app' || !this.shortcutsAvailable()) return false;
-    const root = app.shortcutRoot();
+    const root = app.shortcutRoot(e);
     if (!root) return false;
     const selected = app.shortcutSelection?.();
     return !!app.onShortcut?.(e, escOwner, selected) || pressShortcut(e, root, escOwner, selected);

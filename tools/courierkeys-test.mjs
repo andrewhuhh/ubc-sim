@@ -73,6 +73,14 @@ async function check(touch) {
   assert.deepEqual(await rows.evaluateAll((list) => list.map((row) => row.dataset.keycap || null)), ['1', '2', '3', '4', '5', null]);
   for (const key of ['Enter', 'Tab', 'e', 'w', 'm', 'F2', '6']) await press(key);
   assert.deepEqual(await page.evaluate(() => world.splice(0)), ['Enter', 'Tab', 'KeyE', 'KeyW', 'KeyM', 'F2', 'Digit6']);
+  await page.evaluate(() => {
+    const app = phone.apps.get('courier');
+    app.shortcutRoot = (e) => e?.code === 'Digit1' ? null : app.el;
+  });
+  await press('1');
+  assert.deepEqual(await actions(), []);
+  assert.deepEqual(await page.evaluate(() => world.splice(0)), ['Digit1']);
+  await page.evaluate(() => { const app = phone.apps.get('courier'); app.shortcutRoot = () => app.el; });
   await page.evaluate(() => phone.openTray(true));
   assert.equal(await escHint(), false);
   await press('1');
