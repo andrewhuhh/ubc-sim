@@ -182,6 +182,9 @@ jobs:
       - name: Inline chips keep chat line padding
         if: matrix.part == 3
         run: node tools/chipline-test.mjs
+      - name: Homecoming conversation under real keys and taps
+        if: matrix.part == 3
+        run: node tools/talk-test.mjs
       - name: On my way takes a near-miss tap
         if: matrix.part == 1
         run: node tools/omwtap-test.mjs
