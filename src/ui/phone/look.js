@@ -14,6 +14,7 @@ import { CLOTHES, LOOK_FIRST, LOOK_PAGE, byRarity, clothesTile, lookFirstKeys } 
 import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
 import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
+import { shopLink } from './shoplink.js';
 
 const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras' };
@@ -67,6 +68,7 @@ function avatarShot(L, region) {
 export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light, drop }) {
   let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
+  let shop, visit, prior;
   let ctl = null, thumbs = null, big = null, portrait = null, open = false, onboard = false, base = null, peeked = null;
   const look = () => base || saved();
   const update = (patch) => {
@@ -100,14 +102,20 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
       new: (a, b) => !!a.ghost - !!b.ghost || (b.at ?? 0) - (a.at ?? 0),
     }[f.sort] || byRarity;
-    return out.sort((a, b) => !!a.ghost - !!b.ghost || by(a, b));
+    out.sort((a, b) => !!a.ghost - !!b.ghost || by(a, b));
+    if (visit?.id) {
+      const match = out.findIndex((x) => x.id === visit.id && (x.ghost || x.c === visit.c));
+      const item = match < 0 ? { id: visit.id, s: 0, ghost: true } : out.splice(match, 1)[0];
+      out.unshift({ ...item, c: visit.c, linked: true });
+    }
+    return out;
   };
 
   const tile = (x, fit) => {
     const p = PIECE[x.id], name = esc(pieceName(p, x.c));
     const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
-    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + '">'
-      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
+    return '<button type="button" class="' + cls + '" ' + (x.linked ? 'aria-current="true" ' : '') + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + '">'
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + (x.linked && x.ghost ? '<br>Not owned' : '') + '</span></button>';
   };
 
   /** The copy picker for one group: each copy in the order you got it, the worn one marked; picking one wears it. */
@@ -128,6 +136,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     const tiles = grid.querySelectorAll('.lk-tile');
     next.forEach((x, i) => {
       const cv = tiles[shown + i].querySelector('canvas');
+      if (visit?.id === x.id) return visit.paint(cv, x.c);
       const tile = clothesTile(x.id, x.c);
       if (tile) paintCell(cv, ...cellOf(tile));
       else put(cv, x.id + '|' + (x.c ?? '') + '|' + x.s, () => pieceShot(x.id, x.c, 0, x.s));
@@ -140,7 +149,8 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
   };
   const pager = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && more(), { rootMargin: '200px' });
 
-  const fill = () => {
+  const fill = (filtered = false) => {
+    if (filtered && visit) visit.id = null;
     if (f.owned === null) f.owned = owned().length > 0;
     el.querySelector('.lk-owned').classList.toggle('on', f.owned);
     for (const b of el.querySelectorAll('.lk-slots button')) {
@@ -240,7 +250,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       const k = e.target.dataset?.f;
       if (!k) return;
       f[k] = e.target.value;
-      fill();
+      fill(true);
     });
     el.addEventListener('click', (e) => {
       const fit = look().fit || {};
@@ -249,18 +259,19 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       const slot = e.target.closest('.lk-slots button');
       if (slot) {
         f.slot = slot.dataset.slot;
-        return fill();
+        return fill(true);
       }
       if (e.target.closest('.lk-owned')) {
         f.owned = !f.owned;
-        return fill();
+        return fill(true);
       }
       const off = e.target.closest('.cover');
       if (off) return update({ fit: takeOff(fit, off.dataset.off) });
       const ghost = e.target.closest('.lk-tile[data-id]');
       if (ghost) {
         const p = PIECE[ghost.dataset.id];
-        preview = preview?.[0] === p.id ? null : [p.id, p.chroma ? 0 : null, 0, 0];
+        const c = visit?.id === p.id ? visit.c : p.chroma ? 0 : null;
+        preview = preview?.[0] === p.id ? null : [p.id, c ?? null, 0, 0];
         return sync();
       }
       if (e.target.closest('.lk-x')) {
@@ -302,7 +313,15 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     name: 'Closet',
     icon: ICONS.look,
     sync,
-    render(root) { el = root; },
+    render(root, host) {
+      el = root;
+      shop = shopLink(host, 'shop', () => ({
+        slot: el.querySelector('[data-pane="closet"]').hidden ? 'all' : f.slot,
+        id: preview?.[0], c: preview?.[1],
+      }));
+    },
+    up: () => (visit ? 'Shop' : null),
+    back: () => visit?.back() ?? false,
     /** The pose the avatar holds while the app is up and it stands still. */
     get pose() {
       return open && !onboard ? ctl.pose : 'idle';
@@ -320,16 +339,37 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
         warming = open = false;
       }
     },
-    onOpen() {
+    onOpen(topic) {
       if (!thumbs) mount();
       open = true;
       onboard = !!el.closest('.ph-look-slot');
+      if (topic?.back) {
+        visit = topic;
+        prior ??= { filters: { ...f }, pane: el.querySelector('.lk-tabs .on').dataset.tab, picking, shown };
+        picking = null;
+        tab('closet');
+        const have = owned().some((x) => topic.id ? x.id === topic.id && x.c === topic.c : topic.slot === 'all' || PIECE[x.id].slot === topic.slot);
+        Object.assign(f, { slot: topic.slot, band: 'all', box: 'all', owned: have });
+        sig = null;
+      } else if (prior) {
+        Object.assign(f, prior.filters);
+        picking = prior.picking;
+        tab(prior.pane);
+        sig = null;
+      }
+      for (const field of el.querySelectorAll('[data-f]')) field.value = f[field.dataset.f];
       sync();
+      if (topic?.resume && prior) while (shown < Math.min(prior.shown, list.length)) more();
+      if (!visit) prior = null;
       if (onboard) return;
+      shop(!visit);
       ctl.show(true);
       selfie(ctl.frame);
+      if (visit?.id) grid.firstElementChild.scrollIntoView({ block: 'nearest' });
     },
     onLeave() {
+      shop(false);
+      visit = null;
       preview = null;
       if (!onboard) stageLook();
       open = false;
