@@ -14,9 +14,9 @@ const DT = 1 / 60;
 
 export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   if (!['sender', 'recipient', 'arrive', 'bag'].includes(arg)) throw new Error('courier=<sender|recipient|arrive|bag>');
-  const [{ Courier }, { handOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }] = await Promise.all([
+  const [{ Courier }, { handOf, distOf, parOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { QuestTracker }, { courierPay }] = await Promise.all([
     import('../src/activities/courier/courier.js'), import('../src/activities/courier/courierdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
-    import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'),
+    import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'), import('../src/ui/tracker.js'), import('../src/economy/prices.js'),
   ]);
   const w = innerWidth * devicePixelRatio, h = innerHeight * devicePixelRatio;
   const out = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -52,19 +52,22 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), riding: false, driving: null, swimming: false };
   const cam = new THREE.PerspectiveCamera(42, w / h, 0.05, 300);
   const noop = () => {};
+  const tracker = new QuestTracker(), params = new URLSearchParams(location.search);
   const courier = new Courier({
-    player, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
+    player, tracker, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
     scene, camera: cam, avatar: me, net, players: { entries: new Map([['peer', { avatar: peer }]]) }, stowed: () => false, play: () => true,
   });
   let quests = null;
-  if (new URLSearchParams(location.search).has('quest')) {
-    const [{ Quests }, { QuestTracker }] = await Promise.all([import('../src/activities/quests/quests.js'), import('../src/ui/tracker.js')]);
+  if (params.has('quest')) {
+    const { Quests } = await import('../src/activities/quests/quests.js');
     window.fetch = ((real) => (url, o) => (new URL(url, location.href).pathname.startsWith('/api/quests') ? Promise.resolve(new Response('{"quests":[]}', { headers: { 'Content-Type': 'application/json' } })) : real(url, o)))(window.fetch);
-    quests = new Quests({ scene, camera: cam, player, toast: noop, tips: { show: noop }, tracker: new QuestTracker(), job: () => courier.job, inside: () => false, state: () => 'play' }, { riders: [] });
+    quests = new Quests({ scene, camera: cam, player, toast: noop, tips: { show: noop }, tracker, job: () => courier.job, inside: () => false, state: () => 'play' }, { riders: [] });
     quests.set(2);
   }
-  const took = Date.now();
-  courier.job = { id: '1996304.near.0', tier: 'near', from: 'bluechip', to: 'totem', dist: 900, pay: 640, par: 240e3, state: arg === 'recipient' || arg === 'bag' ? 'picked' : 'taken', took, picked: arg === 'recipient' || arg === 'bag' ? took : null };
+  const dist = distOf('bluechip', 'totem'), par = parOf('mid', dist), took = Date.now() - 210e3;
+  const picked = arg === 'recipient' || arg === 'bag' ? Date.now() - (params.has('late') ? par + 20e3 : 45e3) : null;
+  courier.job = { id: '1996304.mid.0', tier: 'mid', from: 'bluechip', to: 'totem', dist, pay: courierPay('mid', dist), par, state: picked ? 'picked' : 'taken', took, picked };
+  if (params.has('pin')) tracker.show('track', { name: courier.next.name, icon: 'target', value: '125 m', dir: -0.4 });
 
   let heading = 0, walking = false;
   if (arg === 'bag') {
@@ -149,5 +152,5 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   courier.folk.cast.hud(true);
   await frames(2);
   const tk = document.getElementById('tracker');
-  return { tracker: quests && !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
+  return { tracker: !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
 }

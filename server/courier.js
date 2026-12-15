@@ -20,7 +20,7 @@ import { presence } from './social.js';
 
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', year: 'numeric', month: '2-digit', day: '2-digit' });
 const dayOf = (ms) => dayFmt.format(new Date(ms));
-const JOB = /^(\d{1,12})\.(near|mid|far)\.(\d)$/;
+const JOB = /^(\d{1,12})\.(near|mid|far)\.(\d+)$/;
 const OPEN = "state IN ('taken', 'picked')";
 /** No straight-line leg can beat the fastest thing a player may legally move in (a car; a bike downhill; a launch). */
 export const FASTEST = Math.max(TOP_SPEED, BIKE.sprint * BIKE.boost * BIKE.downhill, BOOST.zero);
@@ -43,17 +43,29 @@ function seeded(text) {
 export const windowOf = (now) => Math.floor(now / RULES.window);
 
 /** The jobs an account's board offers in window `w`: per tier, TIERS[t].slots pairs picked by a seed of the account, window and tier. */
-export function boardOf(accountId, w) {
+export function boardOf(accountId, w, taken = new Set()) {
   const out = [];
   for (const [tier, T] of Object.entries(TIERS)) {
     const rand = seeded(accountId + '|' + w + '|' + tier), pool = [...PAIRS[tier]];
-    for (let i = 0; i < T.slots && pool.length; i++) {
-      const [from, to] = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    const deck = [], visible = new Set(), slots = Math.min(T.slots, pool.length);
+    for (let i = 0; visible.size < slots; i++) {
+      if (pool.length) deck.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+      const pair = deck[i % deck.length], id = w + '.' + tier + '.' + i, used = taken.has(id);
+      if (!used) {
+        if (visible.has(pair)) continue;
+        visible.add(pair);
+      }
+      const [from, to] = pair;
       const dist = distOf(from, to);
-      out.push({ id: w + '.' + tier + '.' + i, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist) });
+      out.push({ id, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist), ...(used ? { taken: true } : {}) });
     }
   }
   return out;
+}
+
+async function offers(env, accountId, w) {
+  const { results } = await env.DB.prepare('SELECT job FROM deliveries WHERE account_id = ? AND job >= ? AND job < ?').bind(accountId, w + '.', w + '/').all();
+  return boardOf(accountId, w, new Set(results.map((r) => r.job)));
 }
 
 const jobView = (r) => ({ id: r.job, tier: r.tier, from: r.from_id, to: r.to_id, dist: r.dist, pay: courierPay(r.tier, r.dist), par: parOf(r.tier, r.dist), state: r.state, took: r.took_at, picked: r.picked_at });
@@ -155,11 +167,9 @@ export async function getCourier(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
   await settle(env, accountId, now);
   const [{ level }, job, day] = await Promise.all([syncCredits(env, accountId, now), openJob(env, accountId, now), todayOf(env, accountId, now)]);
-  const w = windowOf(now), board = boardOf(accountId, w);
-  const { results } = await env.DB.prepare('SELECT job FROM deliveries WHERE account_id = ? AND job LIKE ?').bind(accountId, w + '.%').all();
-  const taken = new Set(results.map((r) => r.job));
+  const w = windowOf(now), board = await offers(env, accountId, w);
   const modern = levelBoard(request);
-  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(taken.has(b.id) ? { taken: true } : {}) }));
+  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}) }));
   return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
 }
 
@@ -187,7 +197,7 @@ export async function postCourier(request, env, now = Date.now()) {
       const m = JOB.exec(String(body.id || ''));
       const w = m && +m[1];
       if (!m || (w !== windowOf(now) && w !== windowOf(now) - 1)) throw new HttpError(409, 'gone');
-      const b = boardOf(accountId, w).find((x) => x.id === body.id);
+      const b = (await offers(env, accountId, w)).find((x) => !x.taken && x.id === body.id);
       if (!b) throw new HttpError(409, 'gone');
       const [{ level }, day] = await Promise.all([creditedStanding(env, accountId), todayOf(env, accountId, now)]);
       const gate = TIERS[b.tier].level;

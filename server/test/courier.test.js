@@ -108,6 +108,32 @@ describe('courier data', () => {
 });
 
 describe('/api/courier', () => {
+  it('only opens replacement ids as the corresponding tier is consumed, including across a board turn', async () => {
+    const c = await player(), w = windowOf(T0);
+    const get = async (now) => (await call(c, getCourier, { now })).data.board.filter((b) => !b.taken);
+    const take = async (id, now) => call(c, postCourier, { body: { action: 'take', id }, now });
+    const start = await get(T0), initial = start.filter((b) => b.tier === 'near');
+    const replacement = w + '.near.3';
+    expect((await take(replacement, T0)).data.error).toBe('gone');
+    await picked(c, initial[1]);
+    const now = T0 + 60e3;
+    expect((await call(c, postCourier, { body: { action: 'drop' }, now, fix: atStop(initial[1].to, now) })).status).toBe(200);
+    const after = await get(now);
+    expect(after.filter((b) => b.id !== replacement)).toEqual(start.filter((b) => b.id !== initial[1].id));
+    expect(after.length).toBe(start.length);
+    expect((await take(initial[1].id, now)).data.error).toBe('gone');
+    expect((await take(w + '.near.4', now)).data.error).toBe('gone');
+    expect((await take(replacement, T0 + RULES.window)).data.job).toMatchObject(after.find((b) => b.id === replacement));
+  });
+
+  it('keeps all three nearby slots available beyond single-digit replacement ids', async () => {
+    const c = await player(), w = windowOf(T0);
+    await fill(c.id, 12, w + '.near.');
+    const open = (await call(c, getCourier, { now: T0 })).data.board.filter((b) => b.tier === 'near' && !b.taken);
+    expect(open.map((b) => b.id)).toEqual([12, 13, 14].map((i) => w + '.near.' + i));
+    expect((await call(c, postCourier, { body: { action: 'take', id: open[2].id }, now: T0 })).data.job).toMatchObject(open[2]);
+  });
+
   it('runs a job from take to an on-time drop, paid once, counted and credited', async () => {
     const c = await player(), b = near(c);
     const board = await call(c, getCourier, { now: T0 });

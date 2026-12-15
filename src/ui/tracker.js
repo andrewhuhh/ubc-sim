@@ -9,7 +9,7 @@
 // value; rows are { text | html, value?, cls? }; `foot` is HTML (the race's hold-to-quit).
 import { icon } from './kit/icons.js';
 
-const ORDER = ['race', 'track'];
+const ORDER = ['race', 'track', 'courier'];
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const GAP = 16;
@@ -59,10 +59,23 @@ export class QuestTracker {
 
   render() {
     const q = this.views.get('quest'), by = this.by || (q ? 'quest' : null);
-    const top = by && by !== 'quest' && this.views.get(by);
-    const v = by === 'quest' ? { name: q.name, rows: questRows(q, true) } : top && { ...top, ...(by === 'track' && q ? { rows: [...(top.rows || []), { text: q.name, cls: 'stage' }, ...questRows(q, q.at !== top.name)] } : {}) };
+    const c = by !== 'race' && this.views.get('courier');
+    let v = this.views.get(by);
+    if (by === 'quest') v = { name: q.name, rows: questRows(q, true) };
+    if ((by === 'track' || by === 'courier') && (c || q)) {
+      if (by === 'courier') v = { name: c.name, icon: 'package' };
+      const list = [...(v.rows || [])];
+      if (c) {
+        if (c.name !== v.name) list.push({ text: c.name, cls: 'stage' });
+        list.push({ text: c.text, value: c.value, cls: 'next courier' });
+      }
+      if (q) list.push({ text: q.name, cls: c && q.at === c.name ? 'stage delivery' : 'stage' }, ...questRows(q, q.at !== v.name && q.at !== c?.name));
+      v = { ...v, rows: list };
+    }
     set(this.el, 'hidden', !v);
     if (!v) return;
+    if (c && !this.el.dataset.courier) this.el.dataset.courier = 'on';
+    else if (!c && this.el.dataset.courier) delete this.el.dataset.courier;
     if (this.el.dataset.by !== by) this.el.dataset.by = by;
     set(this.name, 'innerHTML', (v.icon ? icon(v.icon, 'sm') : '') + '<span>' + esc(v.name) + '</span>');
     set(this.value, 'textContent', v.value ?? '');
