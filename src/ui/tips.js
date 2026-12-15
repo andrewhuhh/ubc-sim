@@ -21,7 +21,7 @@ const PACE_S = 120;
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 export const nudges = {
-  mastery: () => 'Land catches with this rod to earn rod points. Spend account points from levelling up on its final skill.',
+  mastery: () => 'One branch per rod. Reset to switch. Land catches for rod points and level up for account points.',
   cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '') + ' to charge. Release at full power for a perfect cast.') + ' The further out it lands, the rarer and bigger the fish.',
   perfect: () => 'Perfect cast! Rarer fish, less junk, and deep-water fish can bite.',
   nocommons: () => 'With a specialty rod, a perfect cast keeps Common fish off the line.',

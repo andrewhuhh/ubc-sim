@@ -28,7 +28,7 @@ export function masteryPage(root, send, back) {
       <div class="rod-paths">${Object.entries(labels).map(([id, label]) => `<button data-path="${id}" aria-pressed="${id === path}">${label}</button>`).join('')}</div>
       <div class="rod-steps">${steps.map((s, i) => `<button data-skill="${i}" aria-pressed="${i === selected}"><b>${s.name}</b><span>${i < learned ? i === 2 ? 'Equipped' : 'Owned' : other || i > rank ? 'Locked' : i === 2 ? 'Keystone' : 'Next'}</span></button>`).join('')}</div>
       <div role="status">${skill.effect}</div>
-      ${owned ? '' : need ? `<b>${need}${selected > rank ? ' · ' + cost : ''}</b>` : button('learn', 'Learn · ' + cost, 'Spend ' + cost + '?')}
+      ${owned ? '' : need ? `<b>${need}${selected > rank ? ' · ' + cost : ''}</b>` : button('learn', (rank ? 'Learn' : 'Choose ' + labels[path]) + ' · ' + cost, 'Spend ' + cost + '?')}
       ${error || ''}
       ${rank ? wait > 0 ? `Reset in ${formatDuration(wait, Math.ceil)}` : `<small>Free · Keep XP · Once every 7 days<br>Refund: ${Math.min(2, rank)} rod point${rank > 1 ? 's' : ''}${rank === 3 ? ' + 2 account points' : ''}</small>${button('reset', 'Reset ' + labels[view.path], 'Reset ' + labels[view.path] + '?')}` : ''}`);
   };

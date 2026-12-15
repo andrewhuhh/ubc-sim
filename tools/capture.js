@@ -11,6 +11,8 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
   async rodpractice(arg) {
+    const { bindings: K } = await import('../src/core/bindings.js');
+    K.context(() => ({ rod: true }));
     const [{ fishHud, paintReel, RAIL_FISH }, { catchOf, newFight, stepFight, seeded, TIER_COLORS }, { masteryRig, spendBurst }, { ROD }] = await Promise.all([
       import('../src/activities/fishing/fishhud.js'), import('../src/activities/fishing/fishloot.js'),
       import('../src/activities/fishing/mastery.js'), import('../src/activities/fishing/roddata.js'),
@@ -27,7 +29,7 @@ const UI = {
     el.reel.style.transform = `translate(${innerWidth / 2}px,${innerHeight * 0.55}px)`;
     let hold = false, last = 0;
     const paint = () => {
-      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' · Space');
+      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' · ' + K.text('jump'));
       el.alert.textContent = m.result || (m.run ? 'Ease off!' : '');
     };
     const step = (t) => {
@@ -40,10 +42,10 @@ const UI = {
     const burst = () => { if (spendBurst(m)) start(); };
     el.burst.onclick = burst;
     addEventListener('keydown', (e) => {
-      if (e.code === 'Space') { e.preventDefault(); burst(); }
-      if (e.code === 'KeyV') { hold = true; start(); }
+      if (K.is(e, 'jump')) { e.preventDefault(); burst(); }
+      if (K.is(e, 'cast')) { hold = true; start(); }
     });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyV') hold = false; });
+    addEventListener('keyup', (e) => { if (K.is(e, 'cast')) hold = false; });
     addEventListener('pointerdown', (e) => { if (e.target !== el.burst) { hold = true; start(); } });
     addEventListener('pointerup', () => { hold = false; });
     if (arg === 'early' || arg === 'saved') {

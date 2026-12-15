@@ -1009,8 +1009,9 @@ body.touch .sn-tile.lost::after { content: ''; width: var(--ui-s4); height: var(
 #chat-log li.fabled { font-style: normal; font-weight: var(--ui-w-bold); color: var(--ui-fabled-hi); }
 .nb-dex.t5 { --tier: var(--ui-fabled-ink); }
 .fr-alert:empty { display: none; }
-.fr-burst.ui-btn { position: absolute; top: var(--ui-s6); left: 0; transform: translateX(-50%); white-space: nowrap; min-height: var(--ui-hit-touch); pointer-events: auto; }
-.fr-burst.ui-btn:disabled { pointer-events: none; opacity: 1; background: var(--ui-ink); color: var(--ui-paper); }
+.fr-burst { position: absolute; top: var(--ui-s6); left: 0; transform: translateX(-50%); white-space: nowrap; }
+.fr-burst.ui-btn { min-height: var(--ui-hit-touch); pointer-events: auto; }
+.fr-burst.ui-hudtext { pointer-events: none; line-height: var(--ui-hit-touch); font-weight: var(--ui-w-bold); }
 .fr-alert small { display: block; margin-top: var(--ui-s0); font-family: var(--ui-font); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); letter-spacing: 0; text-transform: none; color: var(--ui-hud-ink); }
 .fr-alert.run { color: var(--ui-red); }
 .fr-alert.warn { color: var(--ui-gold-hi); }
