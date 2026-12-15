@@ -222,6 +222,9 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
   body.intro .ph-form { padding-bottom: calc(calc(var(--ui-s3) + var(--ui-s0)) + var(--ui-safe-b)); }
   body.intro .ph-lock { padding: calc(var(--ui-safe-t) + var(--ui-s7)) var(--ui-s5) calc(var(--ui-safe-b) + var(--ui-s6)); }
 }
+@media (orientation: landscape) and (min-width: 601px) {
+  body.touch.intro .ph-device { width: var(--ui-phone-w); aspect-ratio: auto; }
+}
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 @media (max-height: 500px) and (min-width: 601px) {
   body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
