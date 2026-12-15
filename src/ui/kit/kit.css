@@ -6,8 +6,8 @@
   Nesting: a surface sets --ui-r-outer and --ui-pad; anything inside its padding uses --ui-r-inner.
 
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
-               .ui-btn.undo: a state that offers its undo on hover, focus or .armed (three spans: state, undo, ask; ui/kit/undo.js)
-               .ui-btn[data-arm]: acts on the second press; .armed reads its ask in alert red over a draining bar (ui/kit/arm.js)
+               .ui-btn.undo: a state that offers its undo on hover or focus and arms on touch (ui/kit/undo.js)
+               .ui-btn[data-arm]: acts on the second press; .armed shows its action alongside a draining bar (ui/kit/arm.js)
   Confirm      .ui-confirm: an inline confirm for a long or permanent action: b title, small detail, optional reason .ui-input,
                .ui-confirm-foot with Cancel and a .danger Confirm (confirmSheet in ui/kit/arm.js)
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
@@ -51,8 +51,7 @@
 .ui-btn.danger:hover { background: var(--ui-red-fill); color: var(--ui-white); }
 .ui-btn.undo { display: inline-grid; place-items: center; }
 .ui-btn.undo > span { grid-area: 1 / 1; }
-.ui-btn.undo > span + span, .ui-btn.undo.armed > span:first-child { visibility: hidden; }
-.ui-btn.undo.armed > span:last-child { visibility: visible; }
+.ui-btn.undo > span + span { visibility: hidden; }
 .ui-btn.undo.armed { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
 @media (hover: hover) {
   .ui-btn.undo:is(:hover, :focus-visible):not(.armed) > span:first-child { visibility: hidden; }
@@ -60,6 +59,7 @@
   .ui-btn.undo:is(:hover, :focus-visible) { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
 }
 
+button.armed { text-transform: none; letter-spacing: normal; }
 .ui-btn[data-arm] { position: relative; overflow: hidden; }
 .ui-btn[data-arm].armed { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); white-space: nowrap; }
 .ui-btn[data-arm].armed::after { content: ''; position: absolute; inset: auto 0 0; height: var(--ui-bw-strong); background: var(--ui-white); transform-origin: left; animation: ui-drain var(--arm-ms) linear calc(-1 * var(--arm-gone)) forwards; }
@@ -97,6 +97,7 @@
 .ui-pop[data-side='top']::before { bottom: -7px; left: calc(var(--x) - 6px); transform: rotate(225deg); }
 .ui-pop[data-side='right']::before { left: -7px; top: calc(var(--y) - 6px); transform: rotate(-45deg); }
 .ui-pop[data-side='left']::before { right: -7px; top: calc(var(--y) - 6px); transform: rotate(135deg); }
+.ui-pop.ui-arm-context { position: fixed; z-index: var(--ui-z-top); width: max-content; padding: var(--ui-s1) var(--ui-inset-sm); border-radius: var(--ui-r-sm); font-weight: var(--ui-w-bold); pointer-events: none; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .ui-pop > :first-child { margin-top: 0; }
 .ui-pop > :last-child { margin-bottom: 0; }
 .ui-pop .ui-btns { margin: var(--ui-s3) 0 0; }
