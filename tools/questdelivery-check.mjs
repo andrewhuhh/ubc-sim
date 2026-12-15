@@ -63,7 +63,7 @@ await frames(10);
 check(posts.length === 1 && quests.step === DEL && detail() === 'Delivered · checking', 'a slow answer: no second ask, no advance, still checking', { posts: posts.length, step: quests.step, detail: detail() });
 posts[0]?.answer(reply(200, { id: Q.id, step: DEL + 1, done: false, passed: DEL }));
 await frames(0.5);
-check(quests.step === DEL + 1 && detail() === undefined && quests.view().step === Q.steps[DEL + 1].name, 'the server\'s answer moves it to the next step', { step: quests.step });
+check(quests.step === DEL + 1 && el('tk-list').innerHTML.includes(Q.steps[DEL + 1].name) && !el('tk-list').innerHTML.includes('checking'), 'the server\'s answer moves it to the next step', { step: quests.step });
 
 await at(DEL);
 quest = (d) => d.answer(reply(200, { id: Q.id, step: DEL, done: false }));
