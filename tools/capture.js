@@ -2708,15 +2708,17 @@ const UI = {
       quests.load([{ id: 'homecoming', step: 2 }], 'capture');
       quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
     }
-    const { pushEsc, popEsc } = await import('../src/core/escape.js');
+    const { Held } = await import('../src/player/held.js');
     const { bindings } = await import('../src/core/bindings.js');
     bindings.context(() => ({}));
-    const close = () => { popEsc(close); nb.show(false); };
+    const held = new Held({ player: {}, blocked: () => false, release() {}, lock() {} });
+    const close = () => held.close();
     const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close, name: () => 'Sam', look: () => null, photo: () => null });
-    nb.onCue = () => { pushEsc(close); nb.show(true, close); };
+    held.register({ id: 'notebook', root: nb.root, onKey: (e) => nb.onKey(e), onOpen: () => { nb.show(true, held.esc); nb.root.classList.add('held-in'); }, onClose: () => nb.show(false) });
+    nb.onCue = () => held.toggle('notebook');
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
-    window.notebook = { nb, report, cycle: [] };
+    window.notebook = { nb, held, report, cycle: [] };
     nb.onCue();
     window.notebook.cycle.push(report());
     close();

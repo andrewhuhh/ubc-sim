@@ -24,11 +24,22 @@ async function mount(target, width = 1280, height = 800) {
     Object.assign(window, await import('../src/core/escape.js'));
     window.K = (await import('../src/core/bindings.js')).bindings;
     window.book = window.notebook?.nb || window.guide.g;
+    book.keys.chat = document.body.appendChild(document.createElement('div'));
     if (window.notebook) {
+      const { opensChat } = await import('../src/core/chatkey.js');
+      const { held } = window.notebook;
+      book.cueOwner = () => !book.keys.chat.classList.contains('open') && (held.free ? held.esc : WORLD_ESC);
+      held.register({ id: 'other', root: document.createElement('div'), free: true });
       addEventListener('keydown', (e) => {
-        if (!book.open && book.openKey(e)) book.onCue();
-        else if (book.onKey(e)) e.preventDefault();
-      });
+        if (opensChat(e, true)) return e.stopImmediatePropagation();
+        if (e.target.matches?.('input, textarea, select')) return;
+        if (held.active) {
+          const used = held.keydown(e);
+          if (used || e.code === 'Tab') e.preventDefault();
+          if (used || !held.free) return e.stopImmediatePropagation();
+        }
+        if (K.is(e, 'handbook') && book.openKey(e)) book.onCue();
+      }, true);
     }
     window.cover = () => popEsc(cover);
     window.sync = () => book.open && book.keys.sync();
@@ -47,6 +58,12 @@ async function desktop() {
   const focus = () => page.evaluate(() => ({ ...document.activeElement.dataset }));
   const quest = page.locator('[data-quest]');
   assert.equal(await quest.getAttribute('data-keycap'), 'G');
+  await page.evaluate(() => { book.keys.chat.classList.add('open'); sync(); });
+  await key('g');
+  await key('j');
+  assert.equal(await selected(), 'homecoming');
+  assert.equal(await quest.getAttribute('data-keycap'), null);
+  await page.evaluate(() => { book.keys.chat.classList.remove('open'); sync(); });
   for (const enter of ['Enter', 'NumpadEnter']) {
     await page.keyboard.down(enter);
     await quest.focus();
@@ -189,11 +206,12 @@ async function desktop() {
   await key('j');
   assert.ok(await page.locator('#notebook').isHidden());
   assert.ok(await page.locator('#nb-cue kbd').isHidden());
-  await page.evaluate(() => { book.cueOwner = () => cover; book.cueSync(); });
+  await page.evaluate(() => { popEsc(cover); notebook.held.open('other'); book.cueSync(); });
   await key('j');
   assert.ok(await page.locator('#notebook').isVisible());
+  await page.waitForFunction(() => book.root.checkVisibility({ opacityProperty: true }));
   await key('j');
-  await page.evaluate(() => { popEsc(cover); book.cueOwner = () => WORLD_ESC; K.set('handbook', 0, 'KeyW'); });
+  await page.evaluate(() => K.set('handbook', 0, 'KeyW'));
   assert.ok(await page.locator('#nb-cue kbd').isHidden());
   await key('w');
   assert.ok(await page.locator('#notebook').isHidden());

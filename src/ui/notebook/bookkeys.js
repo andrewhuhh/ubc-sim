@@ -24,12 +24,13 @@ export class BookKeys {
     this.tabs = [...book.root.querySelectorAll('[data-sec]')];
     this.prev = book.root.querySelector('.prev');
     this.next = book.root.querySelector('.next');
+    this.chat = document.getElementById('chat');
     this.actions = new Map();
     K.on(() => this.refresh());
   }
 
   ownsKeys(focus) {
-    return ownsEsc(this.book.esc) && document.hasFocus?.() && K.live(this.closeKey) && !focus.isContentEditable
+    return ownsEsc(this.book.esc) && document.hasFocus?.() && !this.chat?.classList.contains('open') && K.live(this.closeKey) && !focus.isContentEditable
       && (focus === document.body || this.book.book.contains(focus) && focus.matches('button'));
   }
 
