@@ -56,11 +56,10 @@ function charter(i) {
   }
   for (const s of [-1, 1]) rod(k, [s * 0.3, y, CZ0 - 0.25], [s * 0.3, ROOF + 0.05, CZ0 - 0.05], 0.05, STEEL);
   for (let h = y + 0.35; h < ROOF; h += 0.35) rod(k, [-0.3, h, CZ0 - 0.25 + ((h - y) / (ROOF - y)) * 0.2], [0.3, h, CZ0 - 0.25 + ((h - y) / (ROOF - y)) * 0.2], 0.04, STEEL);
-  // The fighting chair and rod holders in the cockpit.
+  // The fighting chair in the cockpit.
   k.add(new THREE.CylinderGeometry(0.09, 0.14, 0.45, 8), STEEL, 0, y + 0.22, -4.2);
   k.add(box(), WHITE, 0, y + 0.5, -4.2, 0.6, 0.12, 0.55);
   k.add(box(), WHITE, 0, y + 0.8, -4.45, 0.6, 0.55, 0.1);
-  for (const [x, z] of [[-1.6, -5.6], [1.6, -5.6], [-1.75, -3.4], [1.75, -3.4]]) rod(k, [x, y + 0.6, z], [x * 1.25, y + 2.6, z - 0.6], 0.03, DARK);
   // Rails along the edge, open across the transom gate.
   const side = [];
   for (let z = -L / 2 + C.inset; z <= bowLimit(0) + 1e-6; z += 0.5) side.push(z);
