@@ -19,12 +19,33 @@ async function fixture({ enabled = true, owned = true, rank = 0, xp = 1200, leve
   await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, 1)').bind(id, JSON.stringify(data)).run();
   await env.DB.prepare('INSERT INTO activity_totals (account_id, xp) VALUES (?, ?)').bind(id, 120 * (level - 1)).run();
   let seq = 0;
-  return async (act, cid = 'rod', n = ++seq) => {
+  const send = async (act, cid = 'rod', n = ++seq) => {
     const r = await c.call('POST', '/api/econ', { body: { cid, acts: [{ t: 'mastery', op: 'read', rod: 'predator', path: 'risk', resetAt: 0, ...act, n }] } });
     expect(r.status).toBe(200);
     return r.data.results[0];
   };
+  return Object.assign(send, { client: c, saved: async () => JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first('data')) });
 }
+
+it('keeps gate-off lands uncredited and casts unmodified even with a saved build', async () => {
+  const send = await fixture({ enabled: false, rank: 3, hooked: true });
+  expect((await send({ t: 'land', won: true })).ok).toBe(true);
+  expect((await send.saved()).econ.mastery.predator.xp).toBe(1200);
+  const cast = await send({ t: 'cast', d: 16, zone: 'tower', rig: { path: 'risk', rank: 3 } });
+  expect(cast.ok).toBe(true);
+  expect(cast.line.rig).toBeUndefined();
+  expect((await send({ op: 'reset', rank: 3 })).err).toBe('closed');
+});
+
+it('keeps mastery private and preserves it across ordinary save writes', async () => {
+  const send = await fixture({ rank: 2 });
+  const save = await send.client.call('GET', '/api/save');
+  expect(save.data.data.econ).toBeUndefined();
+  const body = { v: 2, sections: save.data.data.sections, econ: { mastery: { predator: { rank: 3, xp: 99999 } } } };
+  const result = await send.client.call('PUT', '/api/save', { body, headers: { 'If-Match': '"' + save.data.version + '"' } });
+  expect(result.status).toBe(200);
+  expect((await send({})).mastery).toMatchObject({ rank: 2, xp: 1200, stack: { count: 2 } });
+});
 
 it('derives bound, valueless account points and weights all rods independently', () => {
   const rods = {};

@@ -29,7 +29,7 @@ const UI = {
     el.reel.style.transform = `translate(${innerWidth / 2}px,${innerHeight * 0.55}px)`;
     let hold = false, last = 0;
     const paint = () => {
-      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' · ' + K.text('jump'));
+      paintReel(el, m, '', undefined, matchMedia('(pointer: coarse)').matches ? '' : ' ' + K.hint('jump'));
       el.alert.textContent = m.result || (m.run ? 'Ease off!' : '');
     };
     const step = (t) => {
@@ -42,7 +42,7 @@ const UI = {
     const burst = () => { if (spendBurst(m)) start(); };
     el.burst.onclick = burst;
     addEventListener('keydown', (e) => {
-      if (K.is(e, 'jump')) { e.preventDefault(); burst(); }
+      if (!e.repeat && K.is(e, 'jump')) { e.preventDefault(); burst(); }
       if (K.is(e, 'cast')) { hold = true; start(); }
     });
     addEventListener('keyup', (e) => { if (K.is(e, 'cast')) hold = false; });
@@ -197,6 +197,7 @@ const UI = {
         }
         const { masteryAction } = await import('../src/activities/fishing/mastery.js');
         const rods = { predator: { xp: 1460, path: q.get('path') || 'momentum', rank: state === 'reset' ? 3 : 2 } };
+        if (state === 'new') rods.predator = { xp: 1460, rank: 0 };
         mastery = async (op, view) => masteryAction(rods, state === 'low' ? 1 : 2, Date.now(), { op, ...view });
       }
       const inv = new Inventory({ model: () => null, close() {}, tools: () => gear, mastery });
@@ -206,9 +207,22 @@ const UI = {
       if (state) inv.setTab('tools');
       inv.pick(inv.groups.find((g) => g.key === 'tool:rod-' + id));
       if (state) {
+        const { pushEsc } = await import('../src/core/escape.js');
+        pushEsc(() => inv.onEsc());
+        addEventListener('keydown', (e) => {
+          if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+          if (inv.onKey(e)) e.preventDefault();
+          e.stopImmediatePropagation();
+        }, true);
         inv.detail.querySelector('[data-act=mastery]').click();
         await frames(2);
-        if (state === 'reset') inv.detail.querySelector('[data-op=reset]').click();
+        if (state === 'reset') inv.detail.querySelector('[data-review]').click();
+        if (q.has('n')) inv.detail.querySelector(`[data-n="${Number(q.get('n'))}"]`)?.click();
+        if (q.has('armed')) {
+          await document.fonts.ready;
+          await frames(20);
+          inv.detail.querySelector('[data-op]')?.click();
+        }
       }
     } else {
       new RodPeek(hud).show(ROD[id]);

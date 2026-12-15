@@ -89,7 +89,12 @@ export function paintReel(el, m, phase = '', dir = { to: 0, ok: false }, burstKe
   if (show) {
     const node = ready ? el.burst : el.charge;
     const label = ready ? 'Burst' + burstKey : m.spent ? 'Burst active' : m.ready ? 'Wait for calm' : `Charge ${Math.floor(100 * (m.chain || 0) / m.R.charge)}%`;
-    if (label !== node.textContent) node.textContent = label;
+    if (ready) {
+      if (node.dataset.hint !== burstKey) {
+        node.dataset.hint = burstKey;
+        node.innerHTML = label;
+      }
+    } else if (label !== node.textContent) node.textContent = label;
   }
   r.classList.toggle('run', m.run > 0);
   r.classList.toggle('warn', !!m.warn);

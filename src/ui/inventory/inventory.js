@@ -717,7 +717,7 @@ export class Inventory {
 
   toolBody(g) {
     const why = g.tool.why?.();
-    const mastery = this.mastery && g.tool.id === 'rod-predator' ? '<button type="button" data-act="mastery">Mastery</button>' : '';
+    const mastery = this.mastery && g.tool.id === 'rod-predator' ? `<button type="button" data-act="mastery">Mastery${TOUCH ? '' : ' <kbd class="ui-key xs">M</kbd>'}</button>` : '';
     return (g.tool.card || '') + '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + mastery + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
   }
 
@@ -725,6 +725,7 @@ export class Inventory {
     if (this.masteryScroll == null) return false;
     const scroll = this.masteryScroll;
     this.masteryScroll = null;
+    this.masteryKey = null;
     this.ctx.tips?.hide('mastery');
     if (render) {
       this.render();
@@ -767,7 +768,7 @@ export class Inventory {
     if (what === 'mastery') {
       this.masteryScroll = this.detail.parentElement.scrollTop;
       this.detail.parentElement.scrollTop = 0;
-      masteryPage(this.detail, this.mastery, () => this.exitMastery());
+      this.masteryKey = masteryPage(this.detail, this.mastery, () => this.exitMastery());
       this.ctx.tips?.show('mastery', this.book);
       return;
     }
@@ -821,6 +822,12 @@ export class Inventory {
 
   /** Arrow keys (or the movement keys) move through the grid, number keys pick a tab, / searches. */
   onKey(e) {
+    if (this.mastery && (e.isComposing || e.target?.closest?.('input, textarea, select, [contenteditable]') || e.target?.closest?.('[role="dialog"]') && !this.root.contains(e.target))) return false;
+    if (this.masteryKey) return this.masteryKey(e);
+    if (e.code === 'KeyM' && this.mastery && this.sel?.key === 'tool:rod-predator' && !this.panel && !this.picking && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (!e.repeat) this.act('mastery');
+      return true;
+    }
     if (e.key === '/') {
       e.preventDefault();
       this.q.focus();

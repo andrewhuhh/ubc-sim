@@ -1795,7 +1795,7 @@ export class Fishing {
       if (now > this.alertUntil + (this.alertLive ? ALERT_LIVE : ALERT_FADE)) el.alert.textContent = '';
       else el.alert.classList.toggle('out', now > this.alertUntil);
     }
-    paintReel(el, m, m.phase ? (m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase]) : '', m.fab ? sweepTo(m) : undefined, m.ready && !TOUCH ? ' · ' + K.text('jump') : '');
+    paintReel(el, m, m.phase ? (m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase]) : '', m.fab ? sweepTo(m) : undefined, m.ready && !TOUCH ? ' ' + K.hint('jump') : '');
     this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
   }
 

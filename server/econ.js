@@ -225,7 +225,7 @@ export async function econ(request, env, now = Date.now()) {
       const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
       if (found) news.push(found);
       if (r.ok && a.t === 'land' && r.line) {
-        if (mastery) creditLand(book.mastery ??= {}, r.line);
+        if (mastery && r.line.rod === 'predator') creditLand(book.mastery ??= {}, r.line);
         landed.push(r.line);
         if (recordable(FISH[r.line.id])) fishReceipts.push(cid + ':' + a.n);
       }
