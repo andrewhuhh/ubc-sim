@@ -2,7 +2,7 @@ import { PIECE, BANDS, SLOTS, CATALOG, THEMES, TIERS, BOX, POOLS, pieceName } fr
 import { pieceModel } from '../../player/garments.js';
 import { pieceView } from '../parcels/pieceshot.js';
 import { Thumbs } from '../../render/dressroom.js';
-import { catalogue, todayDrop, onSale, bundlesOf, bundlePrice } from '../../economy/shopdrop.js';
+import { catalogue, dropDay, todayDrop, onSale, bundlesOf, bundlePrice } from '../../economy/shopdrop.js';
 import { BUNDLE } from '../../economy/bundledata.js';
 import { pieceShopPrice, boxPrice, boxesPrice, introLeft, bagCap, BOX_PACK } from '../../economy/prices.js';
 import { ITEMS, itemTile } from '../inventory/tiledata.js';
@@ -13,6 +13,7 @@ import { strip } from '../kit/strip.js';
 import { armAttr } from '../kit/arm.js';
 import { icon } from '../kit/icons.js';
 import { store } from '../../core/store.js';
+import { shopLink } from './shoplink.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -50,37 +51,52 @@ const frameBeside = (device) => {
  * backpack from anywhere (`boxbuy` with shop 'phone'), to open in Parcels.
  */
 export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, selfie = () => {}, now = Date.now }) {
-  let el = null, phone = null, tab = 'today', slot = 'all', wished = false, open = null, way = 0, busy = false, trying = null, tier = 'style', warming = false;
+  let el = null, phone = null, tab = 'today', slot = 'all', wishFrom = null, open = null, way = 0, busy = false, trying = null, tier = 'style', warming = false;
+  let closetLink, fromCloset, timer, stripLeft;
   const trail = [];
   const thumbs = new Thumbs({ size: 144 }), big = new Thumbs({ size: 288, cap: 24 });
   const boxSheets = sheets(ITEMS.index);
-  const wish = new Set(store.get('shopWish', []));
+  const saved = store.get('shopWish', []);
+  const wish = new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string' && Object.hasOwn(PIECE, id)) : []);
   const wallet = () => economy().wallet?.cents ?? 0;
   const owns = (id, c) => (economy().closet?.pieces || []).some((x) => x.id === id && x.c === c);
   const waysOf = (p) => p.ways || (p.src === 'shop' ? p.chroma : null);
   const cOf = (p, i) => (waysOf(p)?.length ? i : undefined);
   const shot = (p, c) => () => ({ object: pieceModel(p, { c, w: 0, s: 0 }), view: pieceView(p) });
+  const paint = (cache, cv, p, c) => {
+    const key = p.id + '|' + (c ?? ''), make = shot(p, c);
+    if (warming) cache.prime(key, make);
+    cache.want(cv, key, make);
+  };
   const ownedAll = (p) => (waysOf(p)?.length ? waysOf(p).every((_, i) => owns(p.id, i)) : p.chroma ? (economy().closet?.pieces || []).some((x) => x.id === p.id) : owns(p.id, undefined));
   const wayName = (p, c) => (c !== undefined && waysOf(p)?.[c] ? waysOf(p)[c][0] : '');
 
-  const card = (p) => '<button type="button" class="ph-shop-card" data-open="' + p.id + '"><canvas width="144" height="144" data-id="' + p.id + '"></canvas>'
-    + '<b>' + esc(pieceName(p)) + '</b><small>' + (ownedAll(p) ? icon('check', 'xs') + 'Owned' : onSale(p.id, now()) ? money(pieceShopPrice(p)) : p.box in THEME ? '<span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span>' : 'Not on sale') + (waysOf(p)?.length > 1 ? '<em>' + waysOf(p).length + ' colours</em>' : '') + '</small></button>';
+  const heart = (p) => '<button type="button" class="ui-btn icon ph-shop-heart" data-act="heart" data-piece="' + p.id + '" aria-pressed="' + wish.has(p.id) + '" aria-label="'
+    + (wish.has(p.id) ? 'Remove ' + esc(pieceName(p)) + ' from wishlist' : 'Add ' + esc(pieceName(p)) + ' to wishlist') + '">' + icon('heart') + '</button>';
+  const rarity = (p) => '<span class="ui-term" data-tier="' + p.band + '">' + BANDS[p.band].name + '</span>';
+  const card = (p) => '<div class="ph-shop-tile"><button type="button" class="ph-shop-card" data-open="' + p.id + '"><canvas width="144" height="144" data-id="' + p.id + '"></canvas>'
+    + '<b>' + esc(pieceName(p)) + '</b><small>' + (ownedAll(p) ? icon('check', 'xs') + 'Owned' : onSale(p.id, now()) ? money(pieceShopPrice(p)) : p.box in THEME && !wishFrom ? rarity(p) : 'Not on sale') + (waysOf(p)?.length > 1 ? '<em>' + waysOf(p).length + ' colours</em>' : '') + '</small></button>' + heart(p) + '</div>';
   const grid = (list, empty) => (list.length ? '<div class="ph-shop-grid">' + list.map(card).join('') + '</div>'
-    : '<div class="ui-empty">' + icon(wished ? 'heart' : 'shirt') + '<b>' + empty + '</b></div>');
-  const wishBtn = () => (wish.size ? '<button type="button" class="ph-shop-wishes" data-act="wishes">' + icon('heart', 'xs') + 'Wishlist · ' + wish.size + '</button>' : '');
+    : '<div class="ui-empty">' + icon(wishFrom ? 'heart' : 'shirt') + '<b>' + empty + '</b>' + (wishFrom ? 'Tap a heart to save a piece.' : '') + '</div>');
+  const wishBtn = () => '<button type="button" class="ph-shop-wishes" data-act="wishes">' + icon('heart', 'sm') + 'Wishlist' + (wish.size ? ' · ' + wish.size : '') + '</button>';
 
+  const featured = (p) => '<div class="ph-shop-tile"><button type="button" class="ph-shop-hero ph-shop-feature ph-shop-today' + (p.slot === 'outfit' ? ' outfit' : '') + '" data-open="' + p.id + '"><canvas width="288" height="288" data-big="' + p.id + '"></canvas>'
+    + '<span><small>Featured</small><b>' + esc(pieceName(p)) + '</b><em>' + rarity(p) + ' · ' + money(pieceShopPrice(p)) + (ownedAll(p) ? ' · Owned' : '') + '</em></span></button>' + heart(p) + '</div>';
   const today = () => {
-    const d = todayDrop(now()), next = new Set(todayDrop(d.ends).ids), same = d.ids.length === next.size && d.ids.every((id) => next.has(id));
-    return '<div class="ph-shop-head">' + (same ? '<span></span>' : '<p class="ph-shop-when">New drop ' + timeLeft(d.ends - now()) + '</p>') + wishBtn() + '</div>' + grid(d.ids.map((id) => PIECE[id]), 'Nothing on today\'s shelf');
+    const at = now(), d = todayDrop(at), next = new Set(todayDrop(d.ends).ids), same = d.ids.length === next.size && d.ids.every((id) => next.has(id));
+    const stock = d.ids.map((id) => PIECE[id]);
+    const hero = stock.reduce((best, p) => (!best || p.band > best.band ? p : best), null);
+    return '<div class="ph-shop-head">' + (same ? '<span></span>' : '<p class="ph-shop-when">' + icon('timer', 'sm') + '<span>New drop ' + timeLeft(d.ends - at) + '</span></p>') + wishBtn() + '</div>'
+      + (hero ? featured(hero) : '') + (stock.length === 1 ? '' : grid(stock.filter((p) => p !== hero), 'Nothing on today\'s shelf'));
   };
   const cat = () => {
     const all = catalogue(), slots = ['all', ...SLOTS, 'outfit'].filter((s) => s === 'all' || all.some((p) => p.slot === s));
     if (!slots.includes(slot)) slot = 'all';
-    const list = wished ? [...wish].map((id) => PIECE[id]).filter(Boolean) : all.filter((p) => slot === 'all' || p.slot === slot);
-    const chips = (wish.size || wished ? ['wish'] : []).concat(slots);
-    return '<div class="ui-strip lk-slots ph-shop-slots" role="tablist">' + chips.map((s) => '<button type="button" role="tab" data-slot="' + s + '"' + ((s === 'wish' ? wished : !wished && s === slot) ? ' class="on"' : '') + '>'
+    const list = wishFrom ? [...wish].map((id) => PIECE[id]) : all.filter((p) => slot === 'all' || p.slot === slot);
+    const chips = ['wish', ...slots];
+    return '<div class="ui-strip lk-slots ph-shop-slots" role="tablist">' + chips.map((s) => '<button type="button" role="tab" data-slot="' + s + '"' + ((s === 'wish' ? wishFrom : !wishFrom && s === slot) ? ' class="on"' : '') + '>'
       + (s === 'wish' ? icon('heart', 'xs') + 'Wishlist' : SLOT_NAMES[s]) + '</button>').join('') + '</div>'
-      + (list.length ? '<p class="ph-shop-when">' + list.length + (list.length === 1 ? ' piece' : ' pieces') + '</p>' : '') + grid(list, wished ? 'Nothing hearted yet' : 'Nothing in the Catalogue yet');
+      + (list.length ? '<p class="ph-shop-when">' + list.length + (list.length === 1 ? ' piece' : ' pieces') + '</p>' : '') + grid(list, wishFrom ? 'Your Wishlist is empty' : 'Nothing in the Catalogue yet');
   };
   const list = () => '<div class="ph-shop"><div class="ui-tabs ph-shop-seg" role="tablist"><button type="button" data-tab="today"' + (tab === 'today' ? ' class="on"' : '') + '>Today</button>'
     + '<button type="button" data-tab="catalogue"' + (tab === 'catalogue' ? ' class="on"' : '') + '>Catalogue</button>'
@@ -106,8 +122,8 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     const ways = waysOf(p)?.length > 1 ? '<div class="ph-shop-ways" role="radiogroup">' + waysOf(p).map(([name, c1, c2], i) => '<button type="button" role="radio" aria-checked="' + (i === way) + '" data-way="' + i + '"' + (i === way ? ' class="on"' : '')
       + ' style="--c1:' + c1 + ';--c2:' + c2 + '"><i></i>' + esc(name) + '</button>').join('') + '</div>' : '';
     return '<div class="ph-shop ph-shop-page"><div class="ph-shop-hero"><canvas width="288" height="288" data-big="' + p.id + '"></canvas>'
-      + '<button type="button" class="ui-btn icon ph-shop-heart" data-act="heart" aria-pressed="' + wish.has(p.id) + '" aria-label="' + (wish.has(p.id) ? 'Remove from wishlist' : 'Add to wishlist') + '">' + icon('heart') + '</button></div>'
-      + '<p class="ph-shop-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + SLOT_NAMES[p.slot] + '</p>' + ways
+      + heart(p) + '</div>'
+      + '<p class="ph-shop-sub">' + rarity(p) + ' · ' + SLOT_NAMES[p.slot] + '</p>' + ways
       + '<div class="ph-shop-acts">' + tryBtn('p:' + p.id) + buyBtn('buy', pieceShopPrice(p), { have: owns(p.id, c), sale }) + '</div>'
       + (outfit ? '<button type="button" class="ph-shop-outfit" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
   };
@@ -166,19 +182,34 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     selfie(phone?.device ? frameBeside(phone.device) : true);
   };
 
-  const titleOf = (key) => (!key ? 'Shop' : key.startsWith('o:') ? BUNDLE[key.slice(2)].name : key.startsWith('b:') ? THEME[key.slice(2)].name : pieceName(PIECE[key]));
+  const titleOf = (key) => (!key ? (wishFrom ? 'Wishlist' : 'Shop') : key.startsWith('o:') ? BUNDLE[key.slice(2)].name : key.startsWith('b:') ? THEME[key.slice(2)].name : pieceName(PIECE[key]));
 
+  const refreshAtDrop = (ends) => {
+    const left = ends - now();
+    if (left <= 0) return render();
+    const label = el.querySelector('.ph-shop-head .ph-shop-when span');
+    if (label) label.textContent = 'New drop ' + timeLeft(left);
+    timer = setTimeout(() => refreshAtDrop(ends), label ? Math.min(left, 60000) : left);
+  };
   const render = () => {
-    if (!el) return;
+    if (!el || (el.hidden && !warming)) return;
+    clearTimeout(timer);
     const b = open?.startsWith('o:') && BUNDLE[open.slice(2)], t = open?.startsWith('b:') && THEME[open.slice(2)], p = !b && !t && open && PIECE[open];
     el.innerHTML = b ? outfitPage(b) : t ? boxPage(t) : p ? page(p) : list();
+    if (!warming) {
+      closetLink(!fromCloset || !!trail.length || !!wishFrom);
+      refreshAtDrop(dropDay(now()).ends);
+    }
     if (phone) phone.title.textContent = titleOf(open);
     const row = el.querySelector('.ph-shop-slots');
-    if (row) strip(row);
+    if (row) {
+      if (stripLeft != null) row.scrollLeft = stripLeft;
+      strip(row, { reveal: stripLeft == null });
+      row.addEventListener('scroll', () => { stripLeft = row.scrollLeft; }, { passive: true });
+    }
     for (const cv of el.querySelectorAll('canvas[data-id]')) {
       const q = PIECE[cv.dataset.id], c = cv.dataset.c ? +cv.dataset.c : q.chroma ? 0 : cOf(q, 0);
-      if (warming) thumbs.prime(q.id + '|' + (c ?? ''), shot(q, c));
-      thumbs.want(cv, q.id + '|' + (c ?? ''), shot(q, c));
+      paint(thumbs, cv, q, c);
     }
     for (const cv of el.querySelectorAll('canvas[data-box]')) {
       const [sheet, key] = itemTile({ k: 'box', id: cv.dataset.box }) || ['boxes', 'box:' + cv.dataset.box];
@@ -187,15 +218,17 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     const hero = el.querySelector('canvas[data-big]');
     if (hero) {
       const h = PIECE[hero.dataset.big], hc = (h === p ? cOf(p, way) : cOf(h, 0)) ?? (h.chroma ? 0 : undefined);
-      big.want(hero, h.id + '|' + (hc ?? ''), shot(h, hc));
+      paint(big, hero, h, hc);
     }
   };
 
+  const position = () => ({ open, way, scroll: phone.body.scrollTop });
   const go = (to) => {
-    if (trying && trying !== to) stopTrying();
-    open = to;
+    stopTrying();
+    open = to.open;
+    way = to.way;
     render();
-    el.scrollTop = 0;
+    phone.body.scrollTop = to.scroll ?? 0;
   };
 
   const buy = (act) => {
@@ -217,25 +250,42 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   return {
     id: 'shop', name: 'Shop', icon: icon('shopping-bag'),
     back() {
-      if (!open) return false;
-      go(trail.pop() ?? null);
+      if (trail.length) go(trail.pop());
+      else if (wishFrom && !open) {
+        tab = wishFrom;
+        wishFrom = null;
+        stripLeft = null;
+        render();
+      } else return fromCloset?.() ?? false;
       return true;
     },
-    up: () => (!open ? null : titleOf(trail.at(-1) ?? null)),
+    up: () => (trail.length ? titleOf(trail.at(-1).open) : wishFrom ? 'Shop' : fromCloset ? 'Closet' : null),
     render(root, host) {
       el = root;
       phone = host;
+      closetLink = shopLink(phone, 'look', () => {
+        const p = PIECE[open];
+        if (!p) return { slot: tab === 'catalogue' && !wishFrom ? slot : 'all' };
+        const c = cOf(p, way) ?? (p.chroma ? 0 : undefined);
+        return { slot: p.slot, id: open, c, paint: (cv, variant) => paint(big, cv, p, variant) };
+      });
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b || b.disabled) return;
+        if (b.dataset.tab || b.dataset.slot || b.dataset.act === 'wishes') stripLeft = null;
         if (b.dataset.tab) {
           tab = b.dataset.tab;
-          wished = false;
+          wishFrom = null;
+          return render();
+        }
+        if (b.dataset.slot === 'wish' || b.dataset.act === 'wishes') {
+          wishFrom ??= tab;
+          tab = 'catalogue';
           return render();
         }
         if (b.dataset.slot) {
-          wished = b.dataset.slot === 'wish';
-          if (!wished) slot = b.dataset.slot;
+          wishFrom = null;
+          slot = b.dataset.slot;
           return render();
         }
         if (b.dataset.way) {
@@ -249,16 +299,14 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           return render();
         }
         if (act === 'buy' || act === 'outfitbuy' || act === 'boxbuy' || act === 'boxpack') return buy(act);
-        if (act === 'wishes') {
-          tab = 'catalogue';
-          wished = true;
-          return render();
-        }
         if (act === 'heart') {
-          if (wish.has(open)) wish.delete(open);
-          else wish.add(open);
+          const id = b.dataset.piece;
+          if (wish.has(id)) wish.delete(id);
+          else wish.add(id);
           store.set('shopWish', [...wish]);
-          return render();
+          render();
+          el.querySelector('[data-piece="' + id + '"]')?.focus({ preventScroll: true });
+          return;
         }
         if (act === 'try') {
           if (trying) stopTrying();
@@ -266,9 +314,8 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           return render();
         }
         if (b.dataset.open) {
-          trail.push(open);
-          way = b.dataset.wayOpen ? +b.dataset.wayOpen : 0;
-          go(b.dataset.open);
+          trail.push(position());
+          go({ open: b.dataset.open, way: +b.dataset.wayOpen || 0 });
         }
       });
     },
@@ -287,12 +334,23 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       }
     },
     onOpen(topic) {
-      if (topic === 'boxes') tab = 'boxes';
-      open = null;
-      trail.length = 0;
+      if (!topic?.resume) {
+        stripLeft = null;
+        fromCloset = topic?.back;
+        open = topic?.id ?? null;
+        way = topic?.c ?? 0;
+        trail.length = 0;
+        if (topic === 'boxes' || fromCloset) {
+          wishFrom = null;
+          slot = topic.slot || 'all';
+          tab = topic === 'boxes' ? 'boxes' : slot !== 'all' && catalogue().some((p) => p.slot === slot) ? 'catalogue' : 'today';
+        }
+      }
       render();
     },
     onLeave() {
+      clearTimeout(timer);
+      closetLink(false);
       stopTrying();
     },
   };
