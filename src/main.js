@@ -1454,7 +1454,7 @@ const fishWhy = () => fishing.rodWhy() || (engaged.realm() ? 'Not in your room' 
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
-  sound, toast, tips, parcelNew: () => parcelNudge.on,
+  sound, toast, tips, escOwner: held.esc, parcelNew: () => parcelNudge.on,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
@@ -1480,7 +1480,7 @@ const inventory = new Inventory({
     { id: 'notebook', name: 'Notebook', verb: 'Open', shot: toolShot(() => held.props.book.clone()), use: () => held.swap('notebook') },
   ],
 });
-held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
+held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => !mp.chat.isOpen && inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
 parcelNudge.watch(() => inventory.dots());
 held.open("phone");
 onEconomy((s) => {

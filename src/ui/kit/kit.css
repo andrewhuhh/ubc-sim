@@ -70,7 +70,7 @@
 .ui-confirm-foot { display: flex; justify-content: flex-end; gap: var(--ui-gap-sm); }
 .ui-confirm-foot .ui-btn.danger { border-color: var(--ui-red-fill); background: var(--ui-red-fill); color: var(--ui-white); }
 
-.ui-key.sm, .ui-legend kbd, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
+.ui-key.sm, .ui-legend kbd, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd, button[data-keycap]::before { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.xs, .tr-chip kbd { min-width: 16px; height: 16px; padding: 0 3px; border-width: var(--ui-bw-hair); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.ink { background: var(--ui-surface-hud); }
 

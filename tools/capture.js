@@ -113,6 +113,7 @@ const UI = {
     let fit = (q.get('wear') || '').split(',').filter(Boolean).map((id) => pieces.find((x) => x.id === id)).filter(Boolean).reduce((f, x) => wearPiece(f, [x.id, null, 0, x.s, x.u]), {});
     const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, fit: () => fit, wear: (f) => { fit = f; }, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
+    if (q.has('shortcuts')) window.inventory = inv;
     inv.root.hidden = false;
     inv.show(true);
     if (award) inv.pick(inv.groups.find((g) => g.kind === 'award' && g.list[0].id === (arg === 'badge' ? 'badge' : 'trophy')));
