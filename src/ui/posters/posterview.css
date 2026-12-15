@@ -43,3 +43,4 @@
 .ph-pst-act.del { border-left: var(--ui-bw) solid var(--ph-line); color: var(--ui-red); }
 .ph-pst-act.del:not(.armed) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ph-pst-act.del.armed { background: var(--ui-red-fill); color: var(--ui-white); }
+.ph-pst-act.del.armed span { text-wrap: balance; line-height: var(--ui-lh-tight); }

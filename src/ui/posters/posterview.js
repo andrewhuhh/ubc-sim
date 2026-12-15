@@ -1,5 +1,6 @@
 // The bar under a poster: Cancel (and Place on touch) while placing one; Close plus Take down (your own) or Report while looking at one.
 import { icon } from '../kit/icons.js';
+import { CONFIRM, guardRepeat } from '../kit/confirm.js';
 import { TOUCH } from '../../core/quality.js';
 
 const styles = document.createElement('link');
@@ -22,7 +23,10 @@ export class PosterBar {
       const fn = this.acts?.[b.dataset.act];
       if (b.dataset.act !== 'down' || this.armed) return fn?.();
       this.armed = true;
-      b.innerHTML = icon('trash-2', 'sm') + '<span>Confirm</span>';
+      b.classList.add('armed');
+      b.addEventListener('keydown', guardRepeat);
+      b.setAttribute('aria-description', 'Take down poster');
+      b.querySelector('span').textContent = CONFIRM;
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.armed && this.show(this.mode, this.acts), ARM_MS);
     });

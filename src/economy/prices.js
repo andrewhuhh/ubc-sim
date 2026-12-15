@@ -29,7 +29,7 @@ export const bagPrice = (up = 0) => (up < BAG_UPS ? BAG.price + BAG.rise * up : 
 /** Categories no shop buys back on purpose: boxes are only opened, and a residence key and an event award are bound to their holder. */
 export const KEPT = new Set(['boxes', 'keys', 'awards']);
 /** Kinds bound to the account: worth nothing, never sold, dropped, stowed or handed in (economy/actions.js). */
-export const BOUND = new Set(['key', 'award']);
+export const BOUND = new Set(['key', 'award', 'accountpoint']);
 
 const FISH_TIER = [1.5, 4, 10, 25, 80];
 const GARDEN_TIER = [22, 44, 75, 125];
