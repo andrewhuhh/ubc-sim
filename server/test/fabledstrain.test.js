@@ -35,12 +35,28 @@ const landed = (rod, bot, n, seed) => {
 
 describe('the Predator rig baseline (pinned from main before the strain change)', { timeout: 60000 }, () => {
   it('keeps its data, the ambush ladder and the shared odds', () => {
-    expect(ROD.predator).toEqual({ id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.3, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } });
+    expect(ROD.predator).toEqual({ id: 'predator', name: 'Predator Live-Bait Rig', short: 'Predator Rig', shop: 'landsend', price: 69900, colors: ['#3d4a2c', '#c8783a'], salt: true, reach: 1.5, ambush: { p: 0.13, epic: 0.6, hidden: 1.2, tension: 0.35, runs: 0.7, small: 2.4 }, tackle: { lure: 'livebait', wander: 1.4 } });
     expect(AMBUSH).toEqual({ p: 0.01, after: 10, beat: 1600, epic: 0.5 });
     expect([...PREDATORS]).toEqual(['lingcod', 'bluelingcod', 'chinook', 'halibut', 'yelloweye', 'sablefish', 'tiger', 'vermilion', 'sevengill', 'soupfin', 'albacore', 'blueshark']);
     expect(FABLED_ODDS).toEqual({ p: 0.01, treasure: 0.02, rod: 'predator' });
     expect(SHINY_ODDS).toBe(1 / 128);
     for (const sk of [0, 3, 8]) expect(shinyOdds(ROD.predator, sk)).toBe(SHINY_ODDS);
+  });
+
+  it('splits only Common and Uncommon ambushes at 60% and keeps the 13% trigger', () => {
+    const { p, epic } = ROD.predator.ambush;
+    const tierOf = (tier, chance, share) => {
+      const rolls = [chance, share];
+      const am = ambushOf(ZONES.tower, new Set(['night']), { kind: 'fish', tier }, AMBUSH.after, () => rolls.shift() ?? 0, false, p, epic);
+      return am && FISH[am.id].tier;
+    };
+    for (const tier of [0, 1, 2, 3]) {
+      expect(tierOf(tier, 0.13, 0)).toBe(null);
+      expect(tierOf(tier, 0.12999, 0.59999)).toBe(tier <= 1 ? 3 : 4);
+      expect(tierOf(tier, 0.12999, 0.6)).toBe(4);
+    }
+    expect(tierOf(4, 0, 0)).toBe(null);
+    for (const rod of OFF) expect(rod?.ambush).toBeUndefined();
   });
 
   it('rolls exactly the same bites, ambushes and shinies on a seeded run', () => {
@@ -54,7 +70,7 @@ describe('the Predator rig baseline (pinned from main before the strain change)'
       const am = ambushOf(ZONES.tower, tags, c.item, 99, rand, false, rod.ambush.p, rod.ambush.epic, shinyOdds(rod, 5));
       if (am) { ambushes[FISH[am.id].tier]++; if (am.shiny) ambushShiny++; }
     }
-    expect({ bites, ambushes, shiny, ambushShiny }).toEqual({ bites: [10194, 5208, 2916, 1505, 177, 0], ambushes: [0, 0, 0, 493, 1875, 0], shiny: 162, ambushShiny: 16 });
+    expect({ bites, ambushes, shiny, ambushShiny }).toEqual({ bites: [10194, 5208, 2916, 1505, 177, 0], ambushes: [0, 0, 0, 1050, 1318, 0], shiny: 162, ambushShiny: 16 });
   });
 
   it('fights an ambushing Legendary exactly as before', () => {
