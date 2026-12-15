@@ -42,6 +42,7 @@ function econItem(it) {
   }
   if (typeof it.err !== 'string') return null;
   const parts = [it.src ? words(it.src) : ''];
+  if (it.t === 'drop' && it.err === 'early' && num(it.attempts)) parts.push(it.attempts + ' refused on one cast, no recovery recorded');
   if (it.zone !== undefined || it.fix !== undefined) {
     const mode = it.fix?.mode ? MODE[it.fix.mode] || words(it.fix.mode) : '';
     parts.push([zone(it.zone), it.boat ? 'on a boat' : 'from shore', mode].filter(Boolean).join(', '));
