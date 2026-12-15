@@ -22,6 +22,9 @@ for (let r = 0; r < 3; r++) {
 ['1st 12', '2nd 12', '3rd 12'].forEach((text, k) => CELLS.push({ bet: 'd' + (k + 1), text, x: 1 + k * 4, y: 3, w: 4, h: 1 }));
 OUTSIDE.forEach(([bet, text], k) => CELLS.push({ bet, text, x: 1 + k * 2, y: 4, w: 2, h: 1 }));
 const uvOf = (c) => [c.x / COLS, 1 - (c.y + c.h) / ROWS, (c.x + c.w) / COLS, 1 - c.y / ROWS];
+const SPOTS = Array.from({ length: ROWS }, (_, y) => CELLS.filter((c) => c.y === y).map(({ bet, text }) => ({
+  label: bet.startsWith('c') ? 'Column ' + bet[1] : text || (bet === 'red' ? 'Red' : 'Black'), d: { b: bet },
+})));
 
 export class Roulette {
   constructor(fest, b) {
@@ -33,6 +36,7 @@ export class Roulette {
     this.spin = null;
     this.msg = this.note = '';
     this.hint = 'Tap the felt to bet';
+    this.spots = SPOTS;
     this.cam = { at: [0.3, 0.22, 1.03], eye: [0.3, 1.35, 2.4] };
     this.build();
     this.layout();

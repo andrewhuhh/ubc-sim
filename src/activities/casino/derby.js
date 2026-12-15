@@ -116,6 +116,9 @@ export class Derby {
     this.round = new SharedRound(this, 'hr', { race: true, watch: WATCH, reveal: RACE_REVEAL });
     this.msg = this.note = '';
     this.hint = 'Tap W, P or S beside a horse';
+    this.spots = HORSES.map((h, i) => SPOTS.map((s) => ({
+      label: (i + 1) + ' · ' + h.name + ' · ' + KIND_NAMES[s], d: { b: s + (i + 1) },
+    })));
     this.cam = { at: [0, -0.05, 1.03], eye: [0, 1.2, 2.3] };
     this.fit = b.fit;
     this.shot = { eye: new THREE.Vector3(), at: new THREE.Vector3(), on: false };

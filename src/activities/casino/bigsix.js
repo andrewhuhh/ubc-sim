@@ -33,6 +33,7 @@ export class BigSix {
     this.result = null;
     this.msg = this.note = '';
     this.hint = 'Tap a symbol to bet';
+    this.spots = [SPOTS.map((s) => ({ label: name(s), d: { s } }))];
     this.cam = { at: [0, -0.8, 1.4], eye: [0, 3.1, 2.9] };
     this.materials = [];
     this.centre = fest.at(b, 0, -1.9, 2.05);

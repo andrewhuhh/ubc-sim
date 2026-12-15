@@ -27,6 +27,7 @@ export class Clubs {
     this.heard = new Map();
     addEventListener('keydown', (e) => {
       if (!K.is(e, 'interact') || e.repeat || isTyping(e) || ctx.state() !== 'play' || ctx.yields?.()) return;
+      if (this.table && !this.festival.rail.canLeave(e)) return;
       if (this.list.some((c) => c.press())) e.stopImmediatePropagation();
     });
     ctx.net?.on('clubscore', (d, id, peer) => this.remote(d, id, peer));
