@@ -12,7 +12,7 @@ import { category, nameOf, detailOf, gradeName, price, itemOf, piecePrice, piece
 import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
 import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
-import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
+import { grouped, wearPiece, takeOff, fitKey } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { masteryRequest } from '../../activities/fishing/masteryclient.js';
 import { masteryPage } from './mastery.js';
@@ -804,7 +804,7 @@ export class Inventory {
     if (what === 'wear') {
       const fit = ctx.fit?.() || {}, x = g.list.find((c) => c.u === u);
       if (!x) return;
-      ctx.wear?.(this.worn(fit, x) ? takeOff(fit, g.p.slot) : wearPiece(fit, [x.id, x.c ?? null, x.w, x.s, x.u]));
+      ctx.wear?.(this.worn(fit, x) ? takeOff(fit, fitKey(g.p)) : wearPiece(fit, [x.id, x.c ?? null, x.w, x.s, x.u]));
       return this.fill();
     }
     if (what === 'sellpc' || what === 'spares') {

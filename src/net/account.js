@@ -3,7 +3,7 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, BAN, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
+import { API, PROTOCOL, BAN, SIGNIN_PARAM, FIT_KEYS, cleanName, cleanLook, placeholderName } from './protocol.js';
 import { nameVerdict } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 import { pageArrival } from './arrival.js';
@@ -83,7 +83,7 @@ export function saveProfile(look) {
   const name = placeholderName(account.name) && !placeholderName(look?.name) && cleanName(look?.name), clean = cleanLook(look);
   if (!name && !clean) return;
   store.set('profile', { ...store.get('profile', null), dirty: true });
-  profileBody = { ...(name ? { name } : {}), ...(clean ? { look: clean } : {}) };
+  profileBody = { ...(name ? { name } : {}), ...(clean ? { look: clean, fitKeys: FIT_KEYS.length } : {}) };
   if (!profileTimer) profileTimer = setTimeout(pushProfile, 1000);
 }
 

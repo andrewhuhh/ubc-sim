@@ -87,6 +87,7 @@ const UI = {
    * '&bag=<k:id,...>&pick=<id>': a backpack of just those items (k defaults to catch, a trailing * is shiny), with one picked.
    * '&pieces=<piece id>[*n],...': closet pieces (n copies each); '&pick=piece' picks the first one's stack. A piece id
    * 'quest' is a stand-in bound quest scarf (src 'quest', granted with a q key) added to the catalog for the capture.
+   * '&wear=<piece id>,...' wears those closet pieces in that order (economy/closet.js wearPiece); '&pick=<piece id>' picks that piece's stack.
    */
   async inventory(arg) {
     localStorage.clear();
@@ -108,7 +109,9 @@ const UI = {
     const [{ Inventory }, { bagItemModel }, { PIECE }, { pieceModel }, { pieceView }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/ui/inventory/itemmodel.js'),
       import('../src/player/cosmeticdata.js'), import('../src/player/garments.js'), import('../src/ui/parcels/pieceshot.js')]);
     const pieceShot = (id, c, w, s) => ({ object: pieceModel(PIECE[id], { c, w, s }), view: pieceView(PIECE[id]) });
-    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
+    const { wearPiece } = await import('../src/economy/closet.js');
+    let fit = (q.get('wear') || '').split(',').filter(Boolean).map((id) => pieces.find((x) => x.id === id)).filter(Boolean).reduce((f, x) => wearPiece(f, [x.id, null, 0, x.s, x.u]), {});
+    const nudged = arg === 'parcelnudge', inv = new Inventory({ model: (e) => bagItemModel(e, null), pieceShot, close() {}, fit: () => fit, wear: (f) => { fit = f; }, ...(nudged ? { parcelNew: () => true, tools: () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip' }, { id: 'parcels', name: 'Parcels', verb: 'Open' }, { id: 'notebook', name: 'Notebook', verb: 'Open' }] } : {}) });
     document.body.append(inv.root);
     inv.root.hidden = false;
     inv.show(true);
@@ -120,6 +123,7 @@ const UI = {
     }
     else if (arg) inv.pick(inv.groups.find((g) => g.kind === 'key'));
     else if (q.get('pick') === 'piece') inv.pick(inv.groups.find((g) => g.kind === 'piece'));
+    else if (q.get('pick') && PIECE[q.get('pick')]) inv.pick(inv.groups.find((g) => g.kind === 'piece' && g.p?.id === q.get('pick')));
     else if (q.get('pick')) inv.pick(inv.groups.find((g) => g.list[0].id === q.get('pick').replace('*', '') && g.shiny === q.get('pick').endsWith('*')));
     await frames(4);
   },
@@ -2658,6 +2662,7 @@ const UI = {
    */
   async notebook(arg = 'full') {
     localStorage.clear();
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
     const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
@@ -2673,7 +2678,13 @@ const UI = {
     }
     const { Notebook } = await import('../src/ui/notebook/notebook.js');
     if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
-    const nb = new Notebook({ player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    const { QuestBook } = await import('../src/activities/quests/questbook.js');
+    const quests = new QuestBook();
+    if (save === 'quests') {
+      quests.load([{ id: 'homecoming', step: 2 }], 'capture');
+      quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
+    }
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
     window.notebook = { nb, report, cycle: [] };

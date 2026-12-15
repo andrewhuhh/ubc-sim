@@ -15,6 +15,7 @@ import { COSTUME_HEADS, COSTUME_EYES, COSTUME_BAGS, COSTUME_TOPS, COSTUME_BOTTOM
 import { MERCH_TOPS, MERCH_HEADS, MERCH_EXTRAS, HOMECOMING_ACCS, HOMECOMING_TOPS, HOMECOMING_EXTRAS } from './merchgarments.js';
 import { WEAR_FX, avatarMaterial, tickWear } from '../render/wear.js';
 import { GFX } from '../render/gfxdata.js';
+import { normalizeFit, fitKey, FIT_SLOTS } from '../economy/closet.js';
 
 export const BONE_GROUP = [0, 0, 0, 0, 1, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 3, 3, 3, 3];
 
@@ -92,9 +93,10 @@ function chromaColour(p, c, hex) {
  * Sorts a look's fit ({ slot: [id, c, w, s] }) into the styles each slot draws: a worn legendary fills every slot
  * its parts list and brings its extras; other slots take their own piece. Unknown or misplaced entries are skipped.
  */
-export function resolveFit(fit) {
+export function resolveFit(raw) {
   const out = { extra: [], outfit: null, covers: [] };
-  if (!fit || typeof fit !== 'object') return out;
+  if (!raw || typeof raw !== 'object') return out;
+  const fit = normalizeFit(raw);
   const entry = (e) => (Array.isArray(e) ? [PIECE[e[0]], Number.isInteger(e[1]) ? e[1] : null, num(e[2], 0, 1, 0), Math.round(num(e[3], 0, 999, 0))] : [null]);
   const [lp0, lc, lw, ls] = entry(fit.outfit), lp = lp0 || (Array.isArray(fit.outfit) ? CAST[fit.outfit[0]] : null);
   if (lp?.slot === 'outfit') {
@@ -108,11 +110,11 @@ export function resolveFit(fit) {
     const sig = lp.chroma ? (Number.isInteger(lc) && lp.chroma[lc] ? lp.chroma[lc] : lp.chroma[0]).slice(1) : Object.values(lp.parts).find((x) => Array.isArray(x)).slice(2, 4);
     out.extra = (lp.parts.extra || []).map((name) => [name, style('acc', name, 'solid', sig[0], sig[1], null, prism, lw, ls)]);
   }
-  for (const slot of SLOTS) {
-    if (out[slot]) continue;
-    const [p, c, w, s] = entry(fit[slot]), way = p?.ways?.[c];
-    if (p?.slot !== slot) continue;
-    out[slot] = style(slot, p.base, way?.[4] || p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
+  for (const key of FIT_SLOTS) {
+    if (key === 'outfit' || out[key]) continue;
+    const [p, c, w, s] = entry(fit[key]), way = p?.ways?.[c];
+    if (!p || fitKey(p) !== key) continue;
+    out[key] = style(p.slot, p.base, way?.[4] || p.pattern, way ? way[1] : p.c[0], way ? way[2] : p.c[1], p.trim, p.fx, w, s, way?.[3] || p.gfx);
     for (const f of p.fills || []) if (SLOTS.includes(f) && !out.covers.includes(f)) out.covers.push(f);
   }
   for (const f of out.covers) delete out[f];
@@ -632,6 +634,7 @@ export function topSleeve(st) {
 /** Adds every worn piece of a resolved fit (resolveFit) to the body's parts; bags go to the pack mesh. */
 export function dressFit(av, F, skin, parts, pack) {
   for (const slot of SLOTS) if (F[slot]) drawSlot(av, slot, F[slot], slot === 'bag' ? pack : parts, skin);
+  for (const key of ['wrist', 'hands']) if (F[key]) drawSlot(av, 'acc', F[key], parts, skin);
   for (const [name, st] of F.extra) EXTRAS[name]?.(kit(av, st, parts, skin));
 }
 
@@ -662,7 +665,7 @@ export function displayMaterial() {
 export function pieceModel(piece, { c = null, w = 0, s = 0 } = {}) {
   const p = typeof piece === 'string' ? PIECE[piece] : piece;
   if (!p?.id || !PIECE[p.id]) return null;
-  const F = resolveFit({ [p.slot]: [p.id, c, w, s] });
+  const F = resolveFit({ [fitKey(p)]: [p.id, c, w, s] });
   const parts = [];
   dressFit(DISPLAY, F, null, parts, parts);
   if (!parts.length) return null;

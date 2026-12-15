@@ -44,7 +44,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), name = target.replace(/^(ui|model|fp|interior|unit|home|sky)=/, '$1-').replace(/[^\w.-]+/g, '-') + '.png';
+    const t0 = Date.now(), slug = target.replace(/^(ui|model|fp|interior|unit|home|sky)=/, '$1-').replace(/[^\w.-]+/g, '-'), name = (slug.length > 180 ? slug.slice(0, 160) + '-' + [...slug].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36) : slug) + '.png';
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(TOUCH ? { hasTouch: true, isMobile: true } : {}), ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));

@@ -1,4 +1,6 @@
-import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
+import { PROTOCOL, FIT_KEYS, cleanLook } from '../src/net/protocol.js';
+import { PIECE } from '../src/player/cosmeticdata.js';
+import { fitKey } from '../src/economy/closet.js';
 import { HttpError, json, readJson, randomToken } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes, deviceIds, deviceBan, deviceCookie, requestAsn, ipBlockable, emailOnDevice } from './session.js';
 import { setName } from './names.js';
@@ -98,11 +100,16 @@ async function session(request, env) {
   return res;
 }
 
+/** Fit keys an older client doesn't know: kept from the saved look when it writes one. */
+const OLD_FIT_UNKNOWN = ['wrist', 'hands'];
+
 /**
  * PUT /api/profile: { name?, look?, bio?, tint?, showcase?, dry?, draft? }. A name goes through setName (filter and cooldown,
  * server/names.js) before the look is touched; { name, dry: true } only checks it and answers { name }; { name, draft: true }
  * (the onboarding's pick before the player starts) saves it as a draft name and answers { account }. The look's fit
- * keeps only pieces the closet holds, with the closet's wear and seed. bio, tint and showcase go through setCard
+ * keeps only pieces the closet holds, with the closet's wear and seed, and nothing in conflict (economy/closet.js
+ * fitFromCloset). A client from before the watch and gloves had their own keys (no fitKeys, or fewer than FIT_KEYS) never
+ * sends them, so the saved ones are kept rather than taken off. bio, tint and showcase go through setCard
  * (server/card.js), and the answer then carries the profile's { card } as others see it.
  */
 async function profile(request, env) {
@@ -117,6 +124,11 @@ async function profile(request, env) {
   if ('look' in body) {
     const look = cleanLook(body.look);
     if (!look) throw new HttpError(400, 'bad_look');
+    if (look.fit && !(Number(body.fitKeys) >= FIT_KEYS.length)) {
+      const was = JSON.parse((await env.DB.prepare('SELECT look FROM accounts WHERE id = ?').bind(accountId).first('look')) || 'null')?.fit;
+      const has = new Set(Object.values(look.fit).map((e) => fitKey(PIECE[e[0]])));
+      for (const k of OLD_FIT_UNKNOWN) if (was?.[k] && !has.has(k)) look.fit[k] = was[k];
+    }
     if (look.fit) {
       look.fit = await closetFit(env, accountId, look.fit);
       if (!Object.keys(look.fit).length) delete look.fit;
