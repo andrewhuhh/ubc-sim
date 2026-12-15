@@ -8,8 +8,7 @@ import { stats, stat, best, onStat } from '../../core/stats.js';
 import { ACTIONS, bindings as K, keyHtml, keyName, norm } from '../../core/bindings.js';
 import { ownsEsc, WORLD_ESC } from '../../core/escape.js';
 import { TOUCH } from '../../core/quality.js';
-import { canShortcut } from '../kit/shortcut.js';
-import { BookKeys, restoreBookFocus } from './bookkeys.js';
+import { BookKeys, canUseBookKey, restoreBookFocus } from './bookkeys.js';
 import { icon } from '../kit/icons.js';
 import { worthHtml } from '../kit/worth.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
@@ -232,18 +231,18 @@ export class Notebook {
   }
 
   openCode(playing, code) {
-    if (TOUCH || !playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
+    if (!playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
       || (document.activeElement !== document.body && document.activeElement !== this.cue)) return;
     return this.cueCodes.find((c) => (!code || c.code === code) && !c.conflicts.some(K.live))?.code;
   }
 
   openKey(e) {
-    return !!this.openCode(true, norm(e.code)) && canShortcut(e, this.cue, this.cueOwner());
+    return !!this.openCode(true, norm(e.code)) && canUseBookKey(e, this.cue, this.cueOwner());
   }
 
   cueSync(playing = true) {
     this.cue.classList.toggle('on', this.data.unread.length > 0);
-    const code = this.cueCode = this.openCode(playing), cap = this.cue.querySelector('kbd');
+    const code = this.cueCode = !TOUCH && this.openCode(playing), cap = this.cue.querySelector('kbd');
     cap.hidden = !code;
     cap.innerHTML = code ? keyHtml(code) : '';
     this.cue.title = 'Notebook' + (code ? ' (' + keyName(code) + ')' : '') + (this.data.unread.length ? ' · something new' : '');
@@ -499,6 +498,7 @@ export class Notebook {
     this.esc = escOwner;
     this.root.hidden = !on;
     if (!on) {
+      if (this.root.contains(document.activeElement)) document.activeElement.blur();
       this.wet.clear();
       this.cueSync();
       return;

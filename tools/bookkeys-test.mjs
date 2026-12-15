@@ -269,6 +269,17 @@ try {
       if (target.startsWith('notebook')) {
         await page.tap('[data-quest]');
         assert.equal(await page.evaluate(() => book.quests.selected), null);
+        const hardwareJ = () => page.evaluate(() => {
+          for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyJ', key: 'j', bubbles: true }));
+        });
+        await hardwareJ();
+        assert.ok(await page.locator('#notebook').isHidden(), 'J puts away the notebook on a touch device with a keyboard');
+        await hardwareJ();
+        assert.ok(await page.locator('#notebook').isVisible(), 'J opens the notebook on a touch device with a keyboard');
+        await page.keyboard.press('3');
+        await settled(page);
+        assert.equal(await page.evaluate(() => book.pages[book.page].key), 'dex');
+        assert.equal(await page.locator('[data-keycap], .nb-hint kbd').count(), 0);
       }
       await page.tap('.nb-turn.next');
       await settled(page);
