@@ -284,9 +284,20 @@ try {
   for (const target of ['bank', 'market&arg=mine']) {
     const t = await mount(target, true);
     if (target === 'bank') {
+      await t.locator('[name="memo"]').focus();
+      await key(t, '9', 'Enter');
+      assert.equal(await t.locator('.bk-form button[type="submit"]').textContent(), 'Click to confirm');
+      await check(t);
       await t.locator('.ph-up').tap();
       await t.locator('[data-act="pay"]').first().tap();
       await check(t, ['pay', 'first']);
+    } else {
+      await key(t, 'PageDown', '9');
+      assert.equal(await t.locator('.money-selected, .armed').count(), 0);
+      await t.locator('[data-delist="m1"]').focus();
+      await key(t, 'NumpadEnter');
+      assert.equal(await t.locator('[data-delist="m1"]').textContent(), 'Click to confirm');
+      await check(t);
     }
     assert.equal(await t.locator('.ph-view [data-keycap], .money-steps').count(), 0);
     await t.close();
