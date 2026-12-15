@@ -7,6 +7,8 @@ import { PHASES, BY_ID, LOOT, PREDATORS, TEMPERS, AMBUSH, catchOf, lengthOf, nam
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
+import { drawRank, masteryRequest } from './masteryclient.js';
+import { drawWindow } from './mastery.js';
 import { QuickSwap } from '../../ui/kit/quickswap.js';
 import { FindCard } from '../../ui/kit/findcard.js';
 import { catchFind, catchPrice, gradeLine } from './catchfind.js';
@@ -438,7 +440,7 @@ export class Fishing {
       case 'idle':
         if (TOUCH) return !this.stowed && RODS.some((r) => owns(r.id)) ? K.hint('rod') + ' ' + (this.rod?.short ?? 'Starter Rod') + ' · Switch' : '';
         return (this.rod?.deep ? 'Press ' : 'Hold ') + castKeys() + ' to cast';
-      case 'charge': return 'Release to cast';
+      case 'charge': return this.redirect ? 'Turn to aim · Tap to cast' : 'Release to cast';
       case 'wait': {
         const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
         if (TOUCH) return '';
@@ -521,6 +523,7 @@ export class Fishing {
       if (clubGear?.active && clubGear.toggle(false) === false) return;
       this.zone = zone;
       this.equipped = true;
+      if (this.rod?.id === 'predator') masteryRequest?.('read');
       pushEsc(this.esc);
       this.setState('idle');
       const L = look();
@@ -569,6 +572,16 @@ export class Fishing {
     if (TOUCH && s === 'wait' && this.castRod) this.ctx.tips.show(this.castRod.id);
   }
 
+  redirectCast(wet, flying) {
+    if (this.redirect || this.rod?.id !== 'predator') return false;
+    const duration = drawWindow(drawRank(), wet, flying);
+    if (!duration) return false;
+    this.redirect = flying ? 'flight' : 'shore';
+    this.setState('charge');
+    this.aimUntil = duration;
+    return true;
+  }
+
   cast() {
     const { cam, player: P } = this.ctx, rod = (this.castRod = this.rod);
     this.perfect = !rod?.deep && this.power >= (rod?.cast?.perfect ?? PERFECT);
@@ -607,7 +620,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), dr: 1, ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(this.redirect ? { redirect: this.redirect } : {}), ...(boat ? { boat: 1 } : {}), dr: 1, ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -1216,6 +1229,7 @@ export class Fishing {
     if (why) return this.ctx.toast(why, 1200);
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
+    if (id === 'predator') masteryRequest?.('read');
     this.dressRig();
     if (this.rod) this.ctx.tips.show(this.rod.id);
     this.sendRod();
@@ -1429,6 +1443,7 @@ export class Fishing {
         else if (pressed && this.shallow()) this.ctx.toast(this.shallow(), 2200);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
         else if (pressed) {
+          this.redirect = null;
           if (this.gear !== 'bait') {
             this.gear = 'bait';
             this.dressRig();
@@ -1443,7 +1458,7 @@ export class Fishing {
         }
         break;
       case 'charge':
-        this.power = pingPong(t * (this.rod?.cast?.speed ?? 1), 0.9);
+        if (!this.redirect) this.power = pingPong(t * (this.rod?.cast?.speed ?? 1), 0.9);
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
         {
@@ -1455,10 +1470,11 @@ export class Fishing {
           this.aim.visible = true;
           if (hot && !this.aimHot) this.tone('triangle', 1318.5, 1318.5, 0.12, 0.05);
           this.aimHot = hot;
+          if (playing && (this.redirect ? pressed || t >= this.aimUntil : !hold && !this.redirectCast(wet, false))) this.cast();
         }
-        if (!hold && playing) this.cast();
         break;
       case 'flight': {
+        if (pressed && t < this.flight && this.redirectCast(this.wet, true)) break;
         tilt = t < 0.15 ? 1.5 : 1.1;
         rate = 20;
         const u = Math.min(1, t / this.flight);

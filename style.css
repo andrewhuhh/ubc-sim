@@ -1941,6 +1941,18 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-copy .inv-lkb.on { color: var(--inv-blue); }
 .inv-empty { margin: 30px 0; color: var(--inv-soft); text-align: center; }
 .inv-back { display: none; }
+.inv-right:has(.rod-mastery) .inv-back { display: none; }
+.rod-mastery { display: grid; gap: var(--ui-s3); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); }
+.rod-mastery button, .inv-acts button[data-act="mastery"] { min-height: var(--ui-hit-touch); }
+.rod-mastery .rod-return, .rod-steps button { font: inherit; border: none; color: var(--ui-ink); background: none; cursor: pointer; text-align: left; }
+.rod-mastery .rod-return { font-weight: bold; padding: 0; }
+.inv-detail .rod-mastery h2 { margin: 0; font-size: var(--ui-t-xl); }
+.rod-bank { display: grid; grid-template-columns: 1fr auto; gap: var(--ui-s2); padding: var(--ui-s3); background: var(--ui-paper-3); border-radius: var(--ui-r); }
+.rod-bank span, .rod-steps span { font-size: var(--ui-t-sm); text-align: right; }
+.rod-steps { display: grid; gap: var(--ui-s1); }
+.rod-steps button { display: flex; align-items: center; justify-content: space-between; background: var(--ui-paper); border-radius: var(--ui-r); padding: var(--ui-s2) var(--ui-s3); }
+.rod-steps button[aria-pressed="true"] { background: var(--ui-ink); color: var(--ui-paper); }
+.rod-mastery small { border-top: thin solid var(--ui-paper-edge); padding-top: var(--ui-s3); font-size: var(--ui-t-sm); }
 .inv-hero { position: relative; display: grid; place-items: center; width: min(100%, 230px); aspect-ratio: 1; margin: 0 auto; border-radius: var(--ui-r-lg); background: radial-gradient(circle at 50% 45%, var(--ui-white), var(--ui-paper-3)); box-shadow: inset 0 0 0 1px rgba(120, 100, 60, 0.18), 0 4px 12px rgba(0, 0, 0, 0.12); transform: rotate(-1.5deg); }
 .inv-hero canvas { width: 100%; height: 100%; }
 .inv-detail h2 { display: inline-block; margin: calc(var(--ui-s3) + var(--ui-s0)) 0 0; border-bottom: 3px solid var(--band, transparent); color: var(--inv-blue); font: 700 var(--ui-t-3xl)/1.05 'Caveat', cursive; }

@@ -14,6 +14,8 @@ import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
+import { masteryRequest } from '../../activities/fishing/masteryclient.js';
+import { masteryPage } from './mastery.js';
 import { PIECE, BANDS, THEMES, pieceName } from '../../player/cosmeticdata.js';
 import { SETS } from '../../player/statdata.js';
 import { gearOf, statText } from '../../economy/gear.js';
@@ -119,6 +121,13 @@ class Virtual {
 
 export class Inventory {
   constructor(ctx) {
+    const send = ctx.mastery ?? masteryRequest;
+    if (send) this.mastery = async (...args) => {
+      const r = await send(...args);
+      this.pointStack = r.mastery?.stack;
+      if (this.open) this.gearStrip();
+      return r;
+    };
     this.ctx = ctx;
     this.open = false;
     this.pref = { tab: 'all', sort: 'value', ...store.get('inv', {}) };
@@ -177,7 +186,7 @@ export class Inventory {
       if (b && !b.disabled) this.barAct(b.dataset.bar);
     });
     $('.inv-x').addEventListener('click', () => this.ctx.close());
-    $('.inv-back').addEventListener('click', () => this.unpick());
+    $('.inv-back').addEventListener('click', () => this.exitMastery() || this.unpick());
     this.tabs.addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
       if (b) this.setTab(b.dataset.tab);
@@ -269,12 +278,14 @@ export class Inventory {
     this.armed = null;
     this.confirm = null;
     if (!on) {
+      this.exitMastery();
       this.q.blur();
       this.setPicking(false, true);
       this.only.here = false;
       return;
     }
     this.sortEl.value = this.pref.sort;
+    this.mastery?.('read');
     this.root.classList.remove('picked');
     if (this.narrow) this.sel = null;
     this.fill();
@@ -592,6 +603,11 @@ export class Inventory {
 
   /** The worn fit's stats and active set bonuses, above the Clothing tab's grid. */
   gearStrip() {
+    if (this.pref.tab === 'tools' && this.pointStack?.count) {
+      this.gear.hidden = false;
+      this.gear.innerHTML = `<b>${icon('lock', 'sm')} Account points × ${this.pointStack.count}</b><span>Bound</span>`;
+      return;
+    }
     const gear = gearOf(this.ctx.fit?.() || {}), lines = Object.entries(gear.stats).map(([k, v]) => statText(k, v));
     this.gear.hidden = this.pref.tab !== 'clothing' || !lines.length;
     if (this.gear.hidden) return;
@@ -601,6 +617,8 @@ export class Inventory {
 
   render() {
     const g = this.sel;
+    if (this.masteryScroll != null && g?.key === 'tool:rod-predator') return;
+    this.exitMastery(false);
     this.gearStrip();
     if (!g) {
       this.detail.innerHTML = '';
@@ -699,7 +717,20 @@ export class Inventory {
 
   toolBody(g) {
     const why = g.tool.why?.();
-    return (g.tool.card || '') + '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
+    const mastery = this.mastery && g.tool.id === 'rod-predator' ? '<button type="button" data-act="mastery">Mastery</button>' : '';
+    return (g.tool.card || '') + '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + mastery + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
+  }
+
+  exitMastery(render = true) {
+    if (this.masteryScroll == null) return false;
+    const scroll = this.masteryScroll;
+    this.masteryScroll = null;
+    this.ctx.tips?.hide('mastery');
+    if (render) {
+      this.render();
+      this.detail.parentElement.scrollTop = scroll;
+    }
+    return true;
   }
 
   /** Each copy of a piece: its value and Wear or Take off, with Sell at a shopkeeper. Virtualised, since copies can run to hundreds. */
@@ -733,6 +764,13 @@ export class Inventory {
     if (what === 'hold') return ctx.hold?.(g.list[0]);
     if (what === 'open') return ctx.openBox?.(g.list[0].id);
     if (what === 'use') return g.tool.use();
+    if (what === 'mastery') {
+      this.masteryScroll = this.detail.parentElement.scrollTop;
+      this.detail.parentElement.scrollTop = 0;
+      masteryPage(this.detail, this.mastery, () => this.exitMastery());
+      this.ctx.tips?.show('mastery', this.book);
+      return;
+    }
     if (what === 'recall') return ctx.recall?.()?.go();
     if (what === 'stow' || what === 'stowall' || what === 'unstow' || what === 'unstowall') {
       const us = (what.endsWith('all') ? g.list : g.list.slice(-1)).map((x) => x.u), r = what.startsWith('un') ? unstow(us) : stow(us);
@@ -804,6 +842,7 @@ export class Inventory {
 
   /** Esc on a phone-sized screen goes back from the detail page to the grid before it closes. */
   onEsc() {
+    if (this.exitMastery()) return true;
     if (this.confirm) {
       this.confirm = null;
       this.drawBar();

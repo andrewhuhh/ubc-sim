@@ -1,4 +1,5 @@
 // Feature switches. Pure, so tools and the Worker can import them.
+export const MASTERY_OPEN = false;
 
 // Residences (activities/residences/): the lobby noticeboards, mailboxes and unit interiors. Off hides them; the
 // economy's acts run either way. `?residences` on localhost shows them while off.

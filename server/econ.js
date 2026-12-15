@@ -17,6 +17,9 @@ import { CARS_OPEN, shopOpen } from '../src/core/flags.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
+import { MASTERY_OPEN } from '../src/core/flags.js';
+import { creditLand, masteryAction } from '../src/activities/fishing/mastery.js';
+import { creditedStanding } from './standing.js';
 import { schoolAt, seedOf } from '../src/activities/fishing/schools.js';
 import { trackDrop, dropRecord } from './dropflags.js';
 
@@ -155,6 +158,8 @@ export async function econ(request, env, now = Date.now()) {
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const fix = acts.some((a) => a.t === 'cast' || a.t === 'carkeys' || (a.t === 'mktbuy' && a.car !== undefined)) ? await whereIs(env, body.room, accountId) : null;
   await forcedSky(env, now);
+  const mastery = MASTERY_OPEN || env.MASTERY_OPEN === '1';
+  const standing = mastery && acts.some((a) => a.t === 'mastery') ? await creditedStanding(env, accountId) : null;
   const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
@@ -199,6 +204,18 @@ export async function econ(request, env, now = Date.now()) {
         continue;
       }
       const before = book.meter.line;
+      if (a.t === 'mastery') {
+        const result = standing && a.rod === 'predator' && (a.op === 'read' || s.wallet.owned.includes(a.rod))
+          ? masteryAction(book.mastery ??= {}, standing.level, now, a)
+          : { ok: false, err: 'closed' };
+        results.push({ n: a.n, ...result });
+        continue;
+      }
+      if (a.t === 'cast' && a.redirect && (!mastery || a.rod !== 'predator' || !s.wallet.owned.includes(a.rod) ||
+          !(book.mastery?.predator?.rank >= (a.redirect === 'shore' ? 1 : 3)))) {
+        results.push({ n: a.n, ok: false, err: 'locked' });
+        continue;
+      }
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear, tel: (t) => tels.push(t) });
       const fb = fabledEvent(accountId, a, before, r, s.fishbook);
       if (fb) news.push(fb);
@@ -212,6 +229,7 @@ export async function econ(request, env, now = Date.now()) {
       const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
       if (found) news.push(found);
       if (r.ok && a.t === 'land' && r.line) {
+        if (mastery) creditLand(book.mastery ??= {}, r.line);
         landed.push(r.line);
         if (recordable(FISH[r.line.id])) fishReceipts.push(cid + ':' + a.n);
       }

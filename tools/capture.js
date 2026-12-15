@@ -138,12 +138,30 @@ const UI = {
       store.set('ledger.base', { ...fresh(), wallet: { cents: 4250, owned: RODS.map((r) => r.id) } });
       const [{ Inventory }, { rodWhy }] = await Promise.all([import('../src/ui/inventory/inventory.js'), import('../src/activities/fishing/offshore.js')]);
       const aboard = q.get('aboard'), why = aboard == null ? undefined : () => rodWhy({ boat: true, driving: true, speed: +aboard }) || null;
-      const tools = () => [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
-      const inv = new Inventory({ model: () => null, close() {}, tools });
+      const gear = [{ id: 'rod', name: 'Fishing rod', verb: 'Equip', card: rodCard(null), why, use() {} }, ...RODS.map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', card: rodCard(r), why, use() {} }))];
+      const state = q.get('mastery');
+      let mastery;
+      if (state) {
+        for (const tool of gear) {
+          const shot = await MODEL.rod(tool.id.split('-')[1] || 'starter');
+          shot.object.rotation.z = Math.PI / 4;
+          tool.shot = () => shot;
+        }
+        const { masteryAction } = await import('../src/activities/fishing/mastery.js');
+        const rods = { predator: { xp: 1460, rank: state === 'reset' ? 3 : 2 } };
+        mastery = async (op, view) => masteryAction(rods, state === 'low' ? 1 : 2, Date.now(), { op, ...view });
+      }
+      const inv = new Inventory({ model: () => null, close() {}, tools: () => gear, mastery });
       document.body.append(inv.root);
       inv.root.hidden = false;
       inv.show(true);
+      if (state) inv.setTab('tools');
       inv.pick(inv.groups.find((g) => g.key === 'tool:rod-' + id));
+      if (state) {
+        inv.detail.querySelector('[data-act=mastery]').click();
+        await frames(2);
+        if (state === 'reset') inv.detail.querySelector('[data-op=reset]').click();
+      }
     } else {
       new RodPeek(hud).show(ROD[id]);
     }

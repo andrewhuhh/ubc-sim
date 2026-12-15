@@ -486,6 +486,7 @@ function buyCar(s, a, now, fix, cars) {
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null, schools = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
+    case 'mastery': return { ok: false, err: 'server_only' };
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
       if (!def) return { ok: false, err: 'bad_source' };
