@@ -1,6 +1,7 @@
 // Courier's sender and recipient (courier.js): one person standing at each end of the open job, at the stop's `hand`
 // spot (courierdata.js). The one the job heads to is the handoff: a small talk target for the E pick. The other end
-// lingers in place until the player is LINGER m away, so nobody vanishes in front of them. Two cast bodies in one
+// lingers in place until the player is LINGER m away, so nobody vanishes in front of them; the recipient, gone while the
+// player walked to the pickup, stands again once the order is picked up. Two cast bodies in one
 // instanced batch (npc/cast.js), plus the sender's bag.
 import * as THREE from 'three';
 import { Cast, castLook } from '../../npc/cast.js';
@@ -44,13 +45,10 @@ export class CourierFolk {
       return;
     }
     const seed = seedOf(id), to = STOPS[job.to];
-    if (fresh) {
-      this.stand(this.sender, job.from, seed, STOPS[job.from].name, ['Order for ' + to.name + '?']);
-      this.stand(this.recipient, job.to, seed + 1, NAMES[seed % NAMES.length], ['Is that my order?']);
-    }
-    this.sender.post.live = state === 'taken';
-    this.recipient.post.live = state === 'picked';
-    this.sender.post.bag = state === 'taken';
+    if (fresh || (state === 'taken' && !this.sender.post)) this.stand(this.sender, job.from, seed, STOPS[job.from].name, ['Order for ' + to.name + '?']);
+    if (fresh || (state === 'picked' && !this.recipient.post)) this.stand(this.recipient, job.to, seed + 1, NAMES[seed % NAMES.length], ['Is that my order?']);
+    if (this.sender.post) Object.assign(this.sender.post, { live: state === 'taken', bag: state === 'taken' });
+    if (this.recipient.post) this.recipient.post.live = state === 'picked';
   }
 
   stand(n, stop, seed, name, lines) {

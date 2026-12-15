@@ -359,7 +359,8 @@ export class Sports {
     if (b) this.nudge(b, d[1] ? NUDGE.basket : NUDGE.goal);
   }
 
-  nudge(b, text) {
+  nudge(b, text, own = false) {
+    if (!own && !this.ctx.nearbyScores()) return;
     const P = this.ctx.player.pos;
     if (Math.hypot(b.x - P.x, b.z - P.z) < NET.near) this.ctx.toast(text, NUDGE.ms);
   }
@@ -480,7 +481,7 @@ export class Sports {
           this.ring.tick(true);
         }
         if (!hoop) b.goalT = RESET.goal;
-        this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal);
+        this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal, b.owner === 'self');
         if (b.owner === 'self') {
           this.ctx.net.send('sportgoal', [b.id, hoop ? 1 : 0]);
           stat(hoop ? 'sports.basket' : 'sports.goal');
