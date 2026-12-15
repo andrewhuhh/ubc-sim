@@ -11,7 +11,8 @@ import { face, paintFaces } from '../../ui/face.js';
 // goes to the next line, and Skip (or Esc, through the game's Esc stack) fast-forwards to the last line, the one naming
 // what to do. Skip only moves through the lines: it never ends a conversation early or touches a quest step, and for
 // GUARD_MS after it the last line can't be closed, so a double press still leaves it read; on that line Skip hides and
-// Esc closes, like OK. Every other key, tap, click and look is held back from play; a held key's repeats are ignored.
+// Esc closes, like OK. Every other key press, tap, click and look is held back from play (releases still reach it, so
+// held keys, drags and voice let go); a held key's repeats are ignored.
 // Any end (the last line, a move key, or an interruption quests.js reports from the game's state: the phone or another
 // held object, the fight's knock screen, leaving play, the giver gone; a hidden tab is caught here) is synchronous:
 // the camera pose, HUD, pointer and held inputs are back before end() returns. For GUARD_MS after it, taps and every
@@ -27,6 +28,8 @@ const BACK = 2.7, SIDE = 0.85, EYE = 1.72, AIM = 1.35;
 const PORTRAIT = { back: 3.3, side: 0.95, eye: 1.8, aim: 1.25 };
 /** Move keys end the conversation and still reach play, so the step the player asked for happens. */
 const MOVE = ['forward', 'back', 'left', 'right'];
+/** Releases always reach play, so a key, drag or touch held from before a conversation lets go (hold-to-talk voice, drag look). */
+const RELEASE = ['pointerup', 'mouseup', 'touchend'];
 const POINTER = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'contextmenu', 'mousemove', 'wheel'];
 
 let styled = false;
@@ -146,9 +149,9 @@ export class Talk {
     return !this.active && performance.now() < this.guard;
   }
 
-  /** The one owner of keys while active: E, Enter or Space for Next; Esc reaches skip() through the Esc stack; a fresh move key ends it and goes on to play; everything else (and, during the guard, everything but the move keys) is held back. */
+  /** The one owner of key presses while active: E, Enter or Space for Next; Esc reaches skip() through the Esc stack; a fresh move key ends it and goes on to play; every other press (and, during the guard, every press but the move keys) is held back. Key releases always reach play. */
   key(e) {
-    if (!this.active && !this.guarded) return;
+    if ((!this.active && !this.guarded) || e.type === 'keyup') return;
     const move = MOVE.some((id) => K.is(e, id));
     if (this.active && move && e.type === 'keydown' && !e.repeat) return void this.end('move');
     if (this.guarded && move) return;
@@ -158,9 +161,9 @@ export class Talk {
     if (this.active && next && e.type === 'keydown' && !e.repeat) this.next();
   }
 
-  /** Taps, clicks and looks: the panel's buttons work while active; everything else, and every tap during the guard, never reaches play. */
+  /** Taps, clicks and looks: the panel's buttons work while active; every other press, click and look, and every tap during the guard, never reaches play. Releases (RELEASE) always do. */
   pointer(e) {
-    if (!this.active && !this.guarded) return;
+    if ((!this.active && !this.guarded) || RELEASE.includes(e.type)) return;
     if (this.active && this.el?.contains(e.target) && e.target.closest?.('button')) return;
     if (!this.active && (e.type === 'mousemove' || e.type === 'wheel')) return;
     if (e.cancelable && e.type !== 'mousemove') e.preventDefault();

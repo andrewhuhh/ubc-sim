@@ -56,6 +56,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     if (!path.startsWith('/api/quests')) return real(url, o);
     if (o?.method === 'POST') {
       posts++;
+      if (window.game.delay && !o.delayed) { posts--; return new Promise((r) => setTimeout(r, window.game.delay)).then(() => window.fetch(url, { ...o, delayed: true })); }
       const from = at;
       if (moves && window.game.moves) at = Math.min(Q.steps.length, at + 1);
       return Promise.resolve(Response.json({ id: Q.id, step: at, done: at >= Q.steps.length, ...(at !== from ? { passed: from } : {}) }));
@@ -70,7 +71,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
   const cam = new THREE.PerspectiveCamera(portrait ? 60 : 50, w / h, 0.05, 300);
   const keys = new Set();
   let tc = null, state = 'play', toggles = 0, crouches = 0, turned = 0;
-  const game = (window.game = { held: { active: null }, knock: false, moves: true, keys, look: { yaw: 0, pitch: 0 }, played: [] });
+  const game = (window.game = { held: { active: null }, knock: false, moves: true, keys, look: { yaw: 0, pitch: 0 }, played: [], chat: false, feedback: false, voice: false, delay: 0 });
   const tracker = new QuestTracker();
   // main.js's own source for its part, run with stand-in systems (fx): the Quests ctx's release and interrupts, focused(),
   // the look listeners and the whole key block (the chat key, held objects, the E dispatcher, dismiss, the play keys and
@@ -90,26 +91,26 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     get state() { return state; }, get target() { return target; }, get quests() { return quests; },
     get touch() { return tc; }, get held() { return heldFx; }, get knockcam() { return { active: game.knock }; },
     set jumpPressed(v) {}, get jumpPressed() { return false; }, set crouchPressed(v) { if (v) crouches++; }, get crouchPressed() { return false; },
-    engaged: new Proxy({}, { get: () => off }), mp: { chat: { isOpen: false }, openChat: off }, phone: { app: null, screen: 'home' },
+    engaged: new Proxy({}, { get: (t, k) => (k === 'feedback' ? () => game.feedback : off) }), mp: { chat: { get isOpen() { return game.chat; } }, openChat: () => (game.chat = true) }, phone: { app: null, screen: 'home' },
     busStops: { open: false, act: off, prompt: null }, posters: { viewing: null }, lobbies: { open: false }, fishing: { busy: false, equipped: false, state: null, board: { open: false }, refuseJump: none },
     study: { active: false }, quick: { free: false, relock: none }, turnCamera: () => { turned++; game.look.yaw += 0.01; },
     dismiss: off, dismissedAt: () => 0, tips: { dismiss: off }, openGuide: none, openPhone: () => game.played.push('phone'),
     P: player, drive: { press: () => toggles++, swap: none, ride: none, horn: none }, vehicleFirst: off, bikeDist: () => 99, toggleBike: () => toggles++,
     interiors: { act: off }, shops: { act: off }, farming: { act: off, plantSeed: none }, seats: { sitting: false }, clubs: { busy: false, table: null }, clubGear: { active: false }, fight: { active: false },
-    garage: { down: none, up: none }, rig: { indoors: false }, toast: none, meets: { locked: false }, setOption: none, nextView: none, raceMode: { set: off }, voice: { press: none, release: none },
+    garage: { down: none, up: none }, rig: { indoors: false }, toast: none, meets: { locked: false }, setOption: none, nextView: none, raceMode: { set: off }, voice: { press: () => (game.voice = true), release: () => (game.voice = false) },
     openMap: none, minimap: {}, store: { set: none }, devPanel: {}, trav: { unstuck: none }, flashlight: { lights: off, toggle: none }, carry: { toggle: none }, toggleReady: off, setState: none,
     lockPointer: none, physics: { segmentBlocked: () => 1 },
   };
   const heldFx = { get active() { return game.held.active; }, free: true, objs: new Map(), keydown: off, open: off, close: none };
   const run = (src) => new Function('fx', 'with (fx) { return (() => {\n' + src + '\n})(); }')(new Proxy(fx, { has: (t, k) => k in t }));
   const expr = (src) => run('return ' + src + ';');
-  const release = ctxOf('release'), interrupts = ctxOf('interrupts'), sees = ctxOf('sees');
-  if (!release || !interrupts || !sees) throw new Error('main.js\'s Quests ctx has no release, interrupts or sees');
+  const release = ctxOf('release'), interrupts = ctxOf('interrupts'), sees = ctxOf('sees'), busy = ctxOf('busy');
+  if (!release || !interrupts || !sees || !busy) throw new Error('main.js\'s Quests ctx has no release, interrupts, sees or busy');
   let quests = null;
   quests = new Quests({
     scene, camera: cam, player, toast() {}, tips: window.talkTips, tracker, job: () => null, inside: () => false, state: () => state,
     hud: document.getElementById('hud'), touch: TOUCH, look: () => ({ ...DEFAULT_LOOK, topColor: '#c8102e' }), lock() {},
-    release: expr(release), interrupts: expr(interrupts), sees: expr(sees),
+    release: expr(release), interrupts: expr(interrupts), sees: expr(sees), busy: expr(busy),
   }, { riders: [] });
   fx.focused = expr(cut('const focused = () => ', ';\n').slice('const focused = '.length));
   const focused = fx.focused;
@@ -177,6 +178,16 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     });
     addEventListener('keydown', (e) => { if (e.touch && K.is(e, 'crouch')) game.crouchTaps = (game.crouchTaps || 0) + 1; });
   }
+  const rect = (sel, face) => {
+    const el = document.querySelector(sel);
+    if (!el || el.hidden || !el.getClientRects().length) return null;
+    const r = el.getBoundingClientRect(), f = face && el.querySelector('.face')?.getBoundingClientRect(), w = face && el.querySelector('.talk-who')?.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: Math.min(r.top, f?.top ?? r.top, w?.top ?? r.top), bottom: r.bottom };
+  };
+  const heads = () => [[giver, 1.6], [player.pos, 1.5]].map(([p, y]) => {
+    const v = new THREE.Vector3(p.x, (p.y ?? 0) + y, p.z).project(cam);
+    return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
+  });
   const view = () => {
     const panel = document.querySelector('.talk-panel'), t = quests.talk;
     return {
@@ -184,7 +195,8 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
       said: giver.bubble && performance.now() < giver.until ? giver.bubble : null, reason: quests.ended ?? null, restored: restored(), focus: !!quests.focus,
       step: quests.step, posts, tracker: tracker.el && !tracker.el.hidden ? tracker.el.innerText.replace(/\s+/g, ' ').trim() : document.getElementById('tracker')?.hidden === false ? document.getElementById('tracker').innerText.replace(/\s+/g, ' ').trim() : null,
       skip: document.querySelector('.talk-skip') ? getComputedStyle(document.querySelector('.talk-skip')).visibility : null, hud: getComputedStyle(document.getElementById('minimap')).visibility,
-      keys: [...keys], played: game.played.slice(-4), toggles, crouches, turned, yaw: game.look.yaw, target: !!target,
+      keys: [...keys], played: game.played.slice(-4), toggles, crouches, turned, yaw: game.look.yaw, voice: game.voice, chat: game.chat,
+      panel: rect('.talk-panel', true), trackerBox: rect('#tracker'), heads: heads(), target: !!target,
     };
   };
   const press = async () => {

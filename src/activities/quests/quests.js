@@ -39,7 +39,8 @@ export class Quests {
    * tracker: the quest tracker, job: () => the open Courier job or null, hud: the HUD element, touch: boolean,
    * look: () => the player's look, release() (clears held keys and touches), lock() (asks for the pointer back),
    * sees(a, b) (nothing solid between two points, for the conversation's framing),
-   * interrupts: () => why a conversation must end now ('held', 'knock') or null }, interiors: the Interiors system.
+   * interrupts: () => why a conversation must end now ('held', 'knock') or null, busy: () => something else took the
+   * player while the server answered (a focused view, chat), so the conversation doesn't start }, interiors: the Interiors system.
    */
   constructor(ctx, interiors) {
     this.ctx = ctx;
@@ -135,14 +136,14 @@ export class Quests {
     return (moved ? s.talk : s.again || s.talk) || [s.say];
   }
 
-  /** Talking to giver n of `cast`: settles the step with the server, then the conversation starts if the player is still there to hear it. */
+  /** Talking to giver n of `cast`: settles the step with the server, then the conversation starts if the player is still there to hear it and nothing else took them meanwhile. */
   async converse(cast, n) {
     if (this.pending || this.talk.active) return;
     this.pending = true;
     cast.say(n, '', 0);
     const moved = await this.ask('talk', true);
     this.pending = false;
-    if (this.ctx.state() !== 'play' || this.ctx.interrupts?.() || this.gone(n) || document.hidden) return;
+    if (this.ctx.state() !== 'play' || this.ctx.interrupts?.() || this.ctx.busy?.() || this.gone(n) || document.hidden) return;
     this.ended = null;
     this.talk.start(n, this.ctx.player.pos, this.lines(moved), (why) => {
       this.talker = null;

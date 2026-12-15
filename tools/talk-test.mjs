@@ -9,7 +9,8 @@
 // leaving play, walking off, a hidden tab), never by calling end(). Checks no double advance from held or repeated
 // keys, that Skip only fast-forwards (no step moves or posts), that nothing reaches play during the conversation or
 // from the press that ended it (Crouch included), that the camera, keys, look and HUD come back exactly, and that only
-// still-applicable tips come back.
+// still-applicable tips come back. Releases held from before it (hold-to-talk voice, a drag look) still let go; a
+// late server reply never opens it over chat or Feedback; on short landscape phones it clears the tracker and both heads.
 // node tools/talk-test.mjs [--out dir]   (writes the live touch layout at 390x844 and 360x740 there)
 import fs from 'node:fs';
 import http from 'node:http';
@@ -142,6 +143,48 @@ const center = async (page, sel) => { const b = await page.locator(sel).first().
   await page.waitForTimeout(GUARD);
 
   await reset();
+  await page.keyboard.down('KeyQ');
+  check((await view()).voice, 'desktop: hold-to-talk voice is on while Q is held');
+  await page.keyboard.press('KeyE');
+  check(await started(), 'desktop: E while Q is held starts it');
+  await page.keyboard.up('KeyQ');
+  check(!(await view()).voice, 'desktop: releasing Q during the conversation still stops the voice', await view());
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(GUARD);
+
+  await reset();
+  await page.evaluate(() => (window.talk.still = false));
+  const turned0 = (await view()).turned;
+  await page.mouse.move(600, 400);
+  await page.mouse.down();
+  await page.mouse.move(610, 400);
+  await page.keyboard.press('KeyE');
+  check(await started(), 'desktop: E during a drag look starts it');
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(GUARD);
+  const turned1 = (await view()).turned;
+  await page.mouse.move(700, 420); await page.mouse.move(760, 430);
+  check((await view()).turned === turned1 && turned1 - turned0 <= 1, 'desktop: a drag released during the conversation never keeps turning the camera after it', { turned0, turned1, now: (await view()).turned });
+  await page.evaluate(() => (window.talk.still = true));
+
+  for (const [what, open, close] of [
+    ['chat opened with T', () => page.keyboard.press('KeyT'), () => page.evaluate(() => (window.game.chat = false))],
+    ['Feedback opened', () => page.evaluate(() => (window.game.feedback = true)), () => page.evaluate(() => (window.game.feedback = false))],
+  ]) {
+    await reset();
+    await page.evaluate(() => (window.game.delay = 600));
+    await page.keyboard.press('KeyE');
+    await open();
+    await page.waitForTimeout(900);
+    v = await view();
+    check(!v.active && v.posts >= 1, 'desktop: a server reply landing after ' + what + ' never opens the conversation over it', v);
+    await close();
+    await page.evaluate(() => (window.game.delay = 0));
+    await page.waitForTimeout(GUARD);
+  }
+
+  await reset();
   await page.keyboard.down('KeyW');
   await page.keyboard.press('KeyE');
   check(await started(), 'desktop: E while W is held starts it');
@@ -170,6 +213,14 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
   if (!pill) { await ctx.close(); continue; }
   await page.touchscreen.tap(pill.x, pill.y);
   check(await started(), tag + 'tapping the action pill starts the conversation');
+  const painted = await page.waitForFunction(() => {
+    const c = document.querySelector('.talk-panel canvas.face');
+    if (!c?.width) return false;
+    const t = Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }), g = t.getContext('2d');
+    g.drawImage(c, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height).data.some((x, i) => i % 4 === 3 && x > 0);
+  }, null, { timeout: 5000 }).then(() => true, () => false);
+  check(painted, tag + 'the speaker\'s portrait paints');
   if (OUT) { fs.mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: path.join(OUT, 'talk-live-' + w + '.png') }); }
   await page.evaluate(() => (window.talk.still = true));
   const next = await center(page, '.talk-next'), skip = await center(page, '.talk-skip');
@@ -209,6 +260,31 @@ for (const [w, h] of [[390, 844], [360, 740]]) {
     await page.touchscreen.tap(crouch.x, crouch.y);
     check((await view()).crouches === 1, tag + 'after the guard, Crouch works again');
   }
+  check(!errors.length, tag + 'no page errors', errors);
+  await ctx.close();
+}
+
+// Short landscape phones, with the safe insets of a notched phone: the panel clears the tracker and both heads.
+for (const [w, h] of [[844, 390], [740, 360]]) {
+  const { ctx, page, view, frames, started, errors } = await open({ width: w, height: h }, true, 1);
+  const tag = 'landscape ' + w + 'x' + h + ': ';
+  await page.evaluate(() => { const s = document.documentElement.style; s.setProperty('--ui-safe-min-t', '12px'); s.setProperty('--ui-safe-min-x', '40px'); s.setProperty('--ui-safe-min-b', '24px'); window.game.moves = true; });
+  await page.waitForSelector('.t-pill[data-key="KeyE"]', { timeout: 5000 }).catch(() => {});
+  const pill = await center(page, '.t-pill[data-key="KeyE"]');
+  if (pill) await page.touchscreen.tap(pill.x, pill.y);
+  check(await started(), tag + 'the action pill starts it');
+  await page.touchscreen.tap(...Object.values(await center(page, '.talk-skip')));
+  await page.waitForTimeout(700);
+  await frames();
+  const v = await view();
+  const over = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const covers = (r, p) => r && p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
+  if (OUT) await page.screenshot({ path: path.join(OUT, 'talk-landscape-' + w + '.png') });
+  check(v.line === 2 && !over(v.panel, v.trackerBox), tag + 'on the Courier step\'s last line the panel clears the tracker', { panel: v.panel, tracker: v.trackerBox });
+  check(v.heads.every((p) => !covers(v.panel, p)), tag + 'and both heads', { panel: v.panel, heads: v.heads });
+  const next = await center(page, '.talk-next');
+  await page.touchscreen.tap(next.x, next.y);
+  check((await view()).reason === 'done', tag + 'OK closes it');
   check(!errors.length, tag + 'no page errors', errors);
   await ctx.close();
 }
