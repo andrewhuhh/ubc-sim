@@ -717,7 +717,9 @@ body.touch .ph-keys { display: none; }
 .ph-tray-body .ui-h:has(.ph-note-nav:not([hidden])) { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1; background: var(--ui-surface); }
 .ph-note-nav { display: inline-flex; gap: var(--ui-gap-xs); }
 .ph-note-nav button { display: inline-flex; align-items: center; padding: 0 var(--ui-s1); }
-.ph-notes .key-row { background: var(--ui-line-soft); }
+.ph-notes .key-row::before { background: var(--ui-line-soft); }
+.ph-notes .key-row:active::before { background: var(--ui-line); }
+@media (hover: hover) { .ph-notes .key-row:hover::before { background: var(--ui-line); } }
 body:not(.touch) .ph-notes .ui-row { scroll-margin-block: var(--ui-hit); }
 body:not(.touch) .ph-notes .ui-row:has(.note-acts) { flex-wrap: wrap; }
 body:not(.touch) .ph-notes .ui-row .note-acts { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-start; }
