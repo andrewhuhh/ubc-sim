@@ -87,7 +87,8 @@
 .ph-choice-nav button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-s1); min-width: 0; padding-inline: var(--ui-s1); background: var(--ph-card); border: 0; box-shadow: none; }
 .ph-choice-nav small { flex: none; width: calc(var(--ui-s7) + var(--ui-s6)); text-align: center; color: var(--ph-ink-2); font-size: var(--ui-t-sm); font-variant-numeric: tabular-nums; }
 .ph-choice { scroll-margin-block: var(--ui-s7); }
-.ph-choice:is(.ph-shop-card, .ph-shop-feature, .lk-tile), .ph-shop-pieces button.ph-choice { outline: var(--ui-focus); outline-offset: var(--ui-s0); }
+.ph-choice-off[data-keycap]::before { visibility: hidden; }
+.ph-choice:is(.ph-shop-card, .ph-shop-feature, .ph-shop-outfit, .lk-tile), .ph-shop-pieces button.ph-choice { outline: var(--ui-focus); outline-offset: var(--ui-s0); }
 .ph-choice:is(.ph-shop-card, .ph-shop-feature, .lk-tile), .lk-opts .ph-choice, .swatches .ph-choice, #look-ctl .ph-choice { position: relative; }
 .ph-choice:is(.ph-shop-card, .ph-shop-feature, .lk-tile)[data-keycap]::before, .lk-opts button.ph-choice[data-keycap]::before { position: absolute; top: var(--ui-s2); left: var(--ui-s2); z-index: 1; }
 button.ph-shop-heart[data-keycap]::before { position: absolute; bottom: 0; right: calc(-1 * var(--ui-s1)); }

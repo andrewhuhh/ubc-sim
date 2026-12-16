@@ -34,11 +34,11 @@ async function check(touch) {
     const root = Object.assign(document.createElement('div'), { id: 'phone' });
     root.append(doc.querySelector('#phone > [data-app="look"]'));
     document.body.append(root);
-    const noop = () => {}, modal = () => popEsc(modal), clicks = [];
+    const noop = () => {}, modal = () => popEsc(modal), clicks = [], renames = [];
     const phone = new Phone({ root, name: () => 'Sam', isOut: () => true, place: 'UBC', buzz: noop });
     const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
     const look = { ...DEFAULT_LOOK, name: 'Sam' };
-    const closet = lookApp({ look: () => look, update(p) { Object.assign(look, p); closet.sync(); }, rename: noop, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: copies }), wearLocal: noop, light: noop, drop: noop });
+    const closet = lookApp({ look: () => look, update(p) { Object.assign(look, p); closet.sync(); }, rename: async (v) => { renames.push(v); look.name = v; return { ok: true }; }, selfie: noop, wardrobe: { owns: () => true }, closet: () => ({ pieces: copies }), wearLocal: noop, light: noop, drop: noop });
     phone.addApp(closet);
     phone.addApp(shopApp({ toast: noop, now: () => Date.UTC(2026, 11, 15, 20) }));
     held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
@@ -46,7 +46,7 @@ async function check(touch) {
     root.classList.add('held-in');
     K.context(() => ({}));
     phone.openApp('shop');
-    Object.assign(window, { phone, held, K, clicks, look, modal: () => pushEsc(modal) });
+    Object.assign(window, { phone, held, K, clicks, renames, look, modal: () => pushEsc(modal) });
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-arm]');
       if (b) {
@@ -156,6 +156,55 @@ async function check(touch) {
     await b.blur();
     await caps();
   }
+  const outfit = page.locator('.ph-shop-outfit'), title = () => page.evaluate(() => phone.title.textContent);
+  const reach = (b) => b.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    return [getComputedStyle(b, '::before').visibility === 'visible', b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
+  });
+  for (const piece of ['campus.wordmark-hoodie', 'campus.knit-scarf']) {
+    while (!(await page.locator('.ph-shop-seg').isVisible())) await press('Escape');
+    await page.click('[data-tab="catalogue"]');
+    await page.click(`[data-open="${piece}"]`);
+    if (piece === 'campus.knit-scarf') await page.setViewportSize({ width: 1280, height: 600 });
+    await page.evaluate(() => { phone.body.scrollTop = 0; });
+    await caps();
+    assert.deepEqual(await reach(outfit), [false, false], piece);
+    await press('8');
+    assert.equal(await title(), piece === 'campus.knit-scarf' ? 'Knit Scarf' : 'UBC Wordmark Hoodie');
+    for (let i = 0; i < 8 && !(await outfit.evaluate((b) => b.classList.contains('ph-choice') && !b.classList.contains('ph-choice-off'))); i++) await press('BracketRight');
+    await caps();
+    assert.deepEqual(await reach(outfit), [true, true]);
+    assert.equal(await outfit.getAttribute('data-keycap'), '8');
+    await press('8');
+    assert.equal(await title(), 'Game Day');
+    await press('Escape');
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => phone.openApp('look'));
+  await page.click('[data-tab="basics"]');
+  const name = page.locator('#char-name'), save = page.locator('#char-save');
+  await page.evaluate(() => document.activeElement.blur());
+  await caps();
+  assert.equal(await save.getAttribute('data-keycap'), '8');
+  await name.click();
+  await name.fill('Sam');
+  assert.equal(await save.getAttribute('data-keycap'), '8');
+  await name.fill('Maxine');
+  assert.equal(await save.getAttribute('data-keycap'), 'Enter');
+  assert.equal(await save.getAttribute('data-shortcut'), null);
+  await press('8');
+  assert.equal(await name.inputValue(), 'Maxine8');
+  for (const key of ['Enter', 'NumpadEnter']) {
+    await name.focus();
+    await name.fill(key);
+    for (let i = 0; i < 4; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await caps();
+    assert.equal(await save.getAttribute('data-keycap'), '8');
+    assert.equal(await page.evaluate(() => [document.activeElement === document.body, phone.app].join()), 'true,look');
+  }
+  assert.deepEqual(await page.evaluate(() => renames), ['Enter', 'NumpadEnter']);
+  assert.deepEqual(await clicks(), []);
 }
 
 try {
