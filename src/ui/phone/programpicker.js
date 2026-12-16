@@ -87,6 +87,7 @@ export function mountProgramPicker(root) {
     if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.key === 'Enter' && e.repeat) return;
     if (e.key === 'Escape') return close();
     show();
     if (e.key === 'Enter') return choose(active);

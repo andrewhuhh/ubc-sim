@@ -5,6 +5,7 @@ import { icon } from '../kit/icons.js';
 import { BACKDROPS, BOOTH_POSES, CARD_SHOT } from '../../player/boothdata.js';
 import { boothShot } from '../../render/boothshot.js';
 import { add, available } from './photos.js';
+import { setPhoneShortcut } from './shortcuts.js';
 
 const THUMB_W = 240;
 const TAG_FONT = '"Barlow Condensed"';
@@ -43,9 +44,10 @@ export function paintCard(canvas, shot, drop, name) {
 }
 
 export function boothApp({ look, toast, open }) {
-  let el = null, card = null, pose = BOOTH_POSES[0], drop = BACKDROPS[0], shot = null, run = 0, saveable = true, busy = false, kept = false;
+  let el = null, card = null, pose = BOOTH_POSES[0], drop = BACKDROPS[0], shot = null, run = 0, saveable = false, busy = false, kept = false;
   const { w, h, tile } = CARD_SHOT;
   const paint = () => paintCard(card, shot, drop, look()?.name);
+  const selection = () => el.contains(document.activeElement) && document.activeElement.matches('button.on') ? document.activeElement : null;
 
   const shoot = async () => {
     const mine = ++run, L = look();
@@ -56,35 +58,46 @@ export function boothApp({ look, toast, open }) {
     shot = next;
     paint();
     card.classList.remove('wait');
+    sync();
   };
 
   const sync = () => {
     for (const b of el.querySelectorAll('[data-pose]')) b.classList.toggle('on', b.dataset.pose === pose.id);
-    for (const b of el.querySelectorAll('[data-drop]')) {
+    const drops = el.querySelectorAll('[data-drop]'), i = BACKDROPS.indexOf(drop);
+    for (const [n, b] of drops.entries()) {
       b.classList.toggle('on', b.dataset.drop === drop.id);
       b.setAttribute('aria-checked', String(b.dataset.drop === drop.id));
+      if (run && !el.hidden) {
+        const offset = (n - i + drops.length) % drops.length;
+        setPhoneShortcut(b, offset === 1 ? 'BracketRight' : offset === drops.length - 1 ? 'BracketLeft' : null);
+      }
     }
     const b = el.querySelector('.bo-save');
-    b.disabled = !saveable;
+    b.disabled = busy || !saveable || !shot || card.classList.contains('wait');
     b.dataset.act = kept ? 'photos' : 'save';
     b.textContent = kept ? 'Open Photos' : 'Save to Photos';
+    if (run && !el.hidden) setPhoneShortcut(b, b.disabled ? null : kept ? '9' : '8');
   };
 
   const save = async () => {
-    if (busy || !shot || !saveable) return;
+    if (busy || !shot || !saveable || card.classList.contains('wait')) return;
     busy = true;
+    const current = run, backdrop = drop;
+    sync();
     const thumb = Object.assign(document.createElement('canvas'), { width: THUMB_W, height: Math.round((h * THUMB_W) / w) });
     thumb.getContext('2d').drawImage(card, 0, 0, thumb.width, thumb.height);
     const blob = await new Promise((done) => card.toBlob(done, 'image/jpeg', 0.92));
     const saved = blob && (await add({ blob, thumb: thumb.toDataURL('image/jpeg', 0.8), w, h, at: Date.now(), where: 'Photobooth' }));
     busy = false;
-    kept = !!saved;
+    kept = !!saved && current === run && backdrop === drop;
     sync();
     toast(saved ? 'Saved to Photos' : 'Photos is full', 1400);
   };
 
   return {
     id: 'booth', name: 'Photobooth', icon: icon('camera'), hidden: true,
+    shortcutRoot: () => el,
+    shortcutSelection: selection,
     render(root) {
       el = root;
       el.classList.add('bo');
@@ -96,11 +109,12 @@ export function boothApp({ look, toast, open }) {
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button');
         if (!b) return;
+        if (!e.detail && selection()) b.focus({ preventScroll: true });
         if (b.dataset.pose) {
           pose = BOOTH_POSES.find((p) => p.id === b.dataset.pose) || pose;
           kept = false;
-          sync();
           card.classList.add('wait');
+          sync();
           return shoot();
         }
         if (b.dataset.drop) {
@@ -117,9 +131,13 @@ export function boothApp({ look, toast, open }) {
     },
     onOpen() {
       kept = false;
-      sync();
+      for (const [i, b] of el.querySelectorAll('[data-pose]').entries()) {
+        setPhoneShortcut(b, i < 3 ? 'weapon' + (i + 1) : String(i + 1));
+      }
       paint();
-      return shoot();
+      const pending = shoot();
+      sync();
+      return pending;
     },
     onLeave() {
       run++;

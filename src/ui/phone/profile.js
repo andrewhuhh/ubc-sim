@@ -35,6 +35,7 @@ import { PIECE, BANDS, pieceName } from '../../player/cosmeticdata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { CLOTHES, ITEMS, clothesTile, itemTile } from '../inventory/tiledata.js';
 import { statsSection } from './profilestats.js';
+import { profileKeys } from './profilekeys.js';
 import { levelText } from '../../net/levelrule.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -78,6 +79,7 @@ const btn = (act, text, cls = '', extra = '') => '<button type="button" class="u
 export function profileApp({ social, wave = null, safety, flip, people, message, call, marks, ping, toast, done, open, me, transcript }) {
   let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, duelNext = false, card = null, mine = null, edit = null;
   const actions = [];
+  const keys = profileKeys(social, flip);
   const mod = modActs({ toast });
   const identity = identityEditor(() => redraw(), (tags) => { mine = { ...mine, identity: tags }; loadMine(true); });
   const paint = (tags) => {
@@ -107,9 +109,9 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       const open = tintOpen(t, closet);
       return '<button type="button" class="pf-tint' + (edit.tint === t.id ? ' on' : '') + (open ? '' : ' locked') + '" data-tint="' + t.id + '" style="--pf-a: ' + t.a + '; --pf-b: ' + t.b + '" aria-label="' + esc(t.name) + '"' + (open ? '' : ' disabled') + '>' + (open ? '' : icon('lock')) + '</button>';
     }).join('');
-    const picks = '<button type="button" class="pf-pick none' + (!edit.pick ? ' on' : '') + '" data-pick="" aria-label="None"><span class="pf-pthumb">' + icon('x') + '</span></button>' + edit.picks.map((s, i) => {
+    const picks = '<button type="button" class="pf-pick none' + (!edit.pick ? ' on' : '') + '" data-pick="" aria-label="None"><span class="pf-pthumb">' + icon('x') + '</span></button>' + edit.picks.map((s) => {
       const info = showInfo(s);
-      return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + i + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.label || info.sub.split(', ').pop()) + '</small></button>';
+      return '<button type="button" class="pf-pick' + (edit.pick === pickKey(s) ? ' on' : '') + '" data-pick="' + esc(pickKey(s)) + '" title="' + esc(info.name) + '">' + thumb(info, 'pf-pthumb') + '<small>' + esc(s.k === 'piece' ? info.name : info.label || info.sub.split(', ').pop()) + '</small></button>';
     }).join('');
     return '<div class="ui-group"><button type="button" class="ui-row pf-link" data-act="identity"><b>Campus identity</b>' + icon('chevron-right', 'sm') + '</button></div><h3 class="ui-h">Tint</h3><div class="pf-tints">' + tints + '</div><h3 class="ui-h">Showcase</h3><div class="pf-picks">' + picks + '</div>' +
       '<div class="pf-btns pf-save">' + btn('discard', 'Cancel') + btn('save', 'Save', ' primary', edit.busy ? ' disabled' : '') + '</div>';
@@ -180,10 +182,10 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
   const draw = () => {
     if (!who) return;
     if (who.self) {
-      if (edit && !identity.active && document.activeElement?.matches?.('.pf-bio-in')) return;
+      if (edit && document.activeElement?.matches?.(identity.active ? '.program-field input, select[data-identity]' : '.pf-bio-in')) return;
       const next = selfPage();
       if (next === html) return;
-      el.innerHTML = html = next;
+      keys.replace(el, html = next);
       paint(mine?.identity);
       return;
     }
@@ -220,9 +222,9 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     const next = head({ look, name, code, bio: card?.bio, tint: card?.tint, show: card?.showcase, level: card?.level, subs: [esc(sub || since), sub && since ? esc(since) : ''], btns: row }) + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '') + (modRow ? '<div class="pf-staff">' + modRow + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
-    if (typing) return;
+    if (typing && keys.active()) return;
     if (html && el.querySelector('.ui-confirm input')?.value) return;
-    el.innerHTML = html = next;
+    keys.replace(el, html = next, { code, name, cents: wager, reported: safety.reported.has(code) });
     paint(card?.identity);
     if (duelNext && card) {
       duelNext = false;
@@ -256,9 +258,13 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
     name: 'Profile',
     icon: ICONS.friends,
     hidden: true,
+    shortcutRoot: keys.active,
+    shortcutSelection: keys.selection,
+    onShortcut: keys.onShortcut,
     redraw,
     /** Shows this player ({ code, name, look, wager? }, or { self: true } for yours) the next time the app opens, a wager filling in the coin flip stake; back returns to `back` ({ id, name } of the app it came from), else home. */
     show(person, back = null) {
+      keys.reset();
       if (who?.self !== person.self || who?.code !== person.code) {
         note = '';
         card = null;
@@ -288,17 +294,21 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       open(to);
       return true;
     },
-    up: () => from?.name || null,
+    up: () => identity.active ? 'Profile' : from?.name || null,
     render(root) {
       el = root;
+      el.addEventListener('pointerdown', keys.pointer);
       el.addEventListener('change', (e) => { if (e.target.dataset.identity) identity.change(e.target.dataset.identity, e.target.dataset.value ?? e.target.value); });
       el.addEventListener('input', (e) => {
         if (e.target.matches('.pf-bio-in')) return void (edit && (edit.bio = e.target.value));
         if (!e.target.matches('.pf-wager input')) return;
         wager = Math.round(Number(e.target.value) * 100) || 0;
+        keys.wager(wager);
         for (const b of el.querySelectorAll('[data-chip]')) b.classList.toggle('on', Number(b.dataset.chip) === wager);
       });
       el.addEventListener('click', async (e) => {
+        const step = e.target.closest('[data-step]');
+        if (step) return keys.move(Number(step.dataset.step));
         const chip = e.target.closest('[data-chip]');
         if (chip) {
           wager = Number(chip.dataset.chip);
@@ -306,12 +316,15 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
         }
         const tint = e.target.closest('[data-tint]'), pick = e.target.closest('[data-pick]');
         if (edit && (tint || pick)) {
+          keys.choose(tint || pick);
           if (tint) edit.tint = tint.dataset.tint || null;
-          else edit.pick = pick.dataset.pick ? pickKey(edit.picks[Number(pick.dataset.pick)]) : '';
-          return redraw();
+          else edit.pick = pick.dataset.pick;
+          redraw();
+          if (!e.detail) keys.selection()?.scrollIntoView({ block: 'nearest' });
+          return;
         }
         const b = e.target.closest('[data-act]'), act = b?.dataset.act;
-        if (!act || !who) return;
+        if (!act || !who || !keys.current(b, e, who, wager)) return;
         if (who.self && act === 'identity') return identity.open();
         if (who.self && act === 'identitySave') return identity.save();
         if (act === 'identityClose') { identity.close(); return redraw(); }
@@ -345,7 +358,9 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
           return redraw();
         }
         if (act === 'ext') {
-          const msg = await actions.find((a) => a.id === b.dataset.ext)?.run(code);
+          const a = actions.find((a) => a.id === b.dataset.ext), p = people.find(code);
+          if (!a || a.show?.(code, { rel: social.relation(code), online: social.online.has(code) || (p && !p.where), here: !!p?.here }) === false) return redraw();
+          const msg = await a.run(code);
           if (typeof msg === 'string' && msg) toast(msg, 1800);
           return redraw();
         }
@@ -373,6 +388,7 @@ export function profileApp({ social, wave = null, safety, flip, people, message,
       timer = setInterval(draw, 1000);
     },
     onLeave() {
+      keys.reset();
       clearInterval(timer);
       identity.close();
       edit = null;
