@@ -86,7 +86,7 @@ export async function phonehome(arg = 'new', frames) {
       await add({ blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8)), thumb: c.toDataURL('image/jpeg', 0.8), w: 240, h: 160, at: now - (3 - i) * 3600e3, where, x: 0, z: 0 });
     }
   }
-  const transcript = transcriptApp({ phone, post: noop });
+  const transcript = transcriptApp({ phone, hud: noop });
   const bank = bankApp({ transfers, social, mask: (t) => t, open: (id, topic) => phone.openApp(id, topic) });
   // main.js order
   phone.addApp(stub('look', 'Closet'));
