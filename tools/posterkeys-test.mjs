@@ -47,6 +47,12 @@ async function app(touch) {
   const selected = () => page.evaluate(() => document.querySelector('.ph-posters-draft.on')?.dataset.draft ?? null);
   const all = await ids();
   assert.equal(all.length, 5);
+  const layout = () => page.evaluate(() => [...document.querySelectorAll('.ph-pst-act')].map((a) => {
+    const r = a.getBoundingClientRect(), t = a.querySelector('span').getBoundingClientRect(), o = a.closest('.ph-posters-draft').getBoundingClientRect();
+    return [Math.round(r.height), t.top >= r.top && t.bottom <= Math.min(r.bottom, o.bottom - 2)];
+  }));
+  const rest = await layout();
+  assert.ok(rest.every(([, inside]) => inside));
   if (touch) {
     assert.equal(await page.locator('[data-keycap], .ph-pst-steps').count(), 0);
     for (const key of ['1', '2', '3', '9', 'PageDown']) await press(key);
@@ -82,6 +88,7 @@ async function app(touch) {
   assert.deepEqual(await log(), [['close'], ['edit', null], ['open']]);
   await press('PageDown');
   assert.equal(await selected(), all[1]);
+  assert.deepEqual(await layout(), rest);
   assert.deepEqual(await caps('[data-draft] [data-phone-key]'), ['1', '2', '9']);
   assert.equal(await page.locator('[data-draft]:nth-child(2) [data-keycap]').count(), 3);
   await press('PageUp');
@@ -103,6 +110,7 @@ async function app(touch) {
   assert.deepEqual(await log(), [['close'], ['place', all[1]]]);
   await page.keyboard.down('9');
   assert.equal(await page.locator('.ph-posters-draft.on [data-act="delete"]').count(), 1);
+  assert.deepEqual(await layout(), rest);
   assert.deepEqual(await caps('[data-draft] [data-phone-key]'), ['1', '2', '9']);
   await page.keyboard.down('9');
   await page.keyboard.up('9');

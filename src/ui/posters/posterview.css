@@ -50,6 +50,7 @@
 body[data-phone-keys]:not([data-phone-keys="app"]) .ph-pst-steps { visibility: hidden; }
 body[data-phone-keys="app"] .ph-posters-draft.on { outline: var(--ui-bw-strong) solid var(--ui-gold); outline-offset: calc(-1 * var(--ui-bw-strong)); }
 .ph-posters-draft { scroll-margin-top: var(--ui-hit); }
-.ph-pst-act[data-keycap]::before { margin: 0; }
+.ph-posters-grid:has([data-keycap]) .ph-pst-act { position: relative; min-height: calc(var(--ui-s7) + var(--ui-s5) + var(--ui-s1)); padding: var(--ui-s5) 0 var(--ui-s1); }
+.ph-pst-act[data-keycap]::before { position: absolute; top: var(--ui-s1); left: 50%; translate: -50% 0; margin: 0; }
 .pv kbd, .pv:not(.pv-keys) button[data-keycap]::before { display: none; }
 .pv.pv-keys kbd { display: inline-flex; }
