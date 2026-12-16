@@ -27,10 +27,19 @@ const pops = [];
 let popAt = -1e9;
 const escPops = () => dismiss(true);
 const X = '<button type="button" class="ui-x" aria-label="Close" title="Close">' + icon('x') + '</button>';
-const H = () => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + K.text('dismiss') + ')"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
+const H = (k) => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + k + ')"><kbd data-act="dismiss">' + k + '</kbd>' + icon('x') + '</button>';
 
-/** The close chip: the live dismiss key on desktop, an X on touch. */
-export const closeChip = () => (TOUCH || !K.bound('dismiss').length ? X : H());
+/** The close chip: the live dismiss key on desktop, an X on touch or while dismiss is unbound. */
+export const closeChip = () => (TOUCH || !K.bound('dismiss').length ? X : H(K.text('dismiss')));
+
+function chip(el) {
+  const x = el.querySelector(':scope > .ui-x'), html = closeChip();
+  if (!x) return el.insertAdjacentHTML('beforeend', html);
+  if (x.outerHTML === html) return;
+  const focused = document.activeElement === x;
+  x.outerHTML = html;
+  if (focused) el.querySelector(':scope > .ui-x').focus();
+}
 
 const timers = new WeakMap();
 
@@ -83,10 +92,9 @@ export function expired(el) {
  * first: the dismiss key closes only the first-class popups while one is open.
  */
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
-  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', closeChip());
-  add();
+  chip(el);
   new MutationObserver((list) => {
-    if (list.some((m) => m.type === 'childList')) add();
+    if (list.some((m) => m.type === 'childList') && !el.querySelector(':scope > .ui-x')) chip(el);
     if (el.hidden) el.removeAttribute('data-timed');
     if (esc) watchEsc(el);
   }).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
@@ -111,6 +119,8 @@ export function dismiss(escape = false) {
 }
 
 export const dismissedAt = () => popAt;
+
+K.on(() => { for (const p of pops) chip(p.el); });
 
 let night = false;
 

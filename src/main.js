@@ -897,7 +897,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || knockcam.active) return;
+  if (!K.is(e, 'dismiss') || e.repeat || isTyping(e) || state !== 'play' || held.active || busStops.open || knockcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss() || tips.dismiss()) e.stopImmediatePropagation();
 }, true);
 

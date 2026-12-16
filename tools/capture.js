@@ -10,6 +10,73 @@ const SIZE = Math.min(2048, +q.get('size') || 512);
 
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
+  /**
+   * The result cards' close chip (ui/ui.js dismissable, closeChip) over the real HUD markup from index.html: arg is one of
+   * `catch` (fishing's FindCard with catchFind), `lost`, `fungi` (fungiFind), `harvest` (farming.js buildHud and showCard), `club`
+   * (activities/kit/clubkit.js ClubUI.showCard), `race` (ui/racehud.js with raceview.js resultCard), `lobby` (the race
+   * lobby card, whose H is Ready, not close) or `toast`; `&key=<code>` rebinds dismiss and `&key=none` unbinds it, before
+   * (`&when=before`) or after the card is up; `&study=1` adds body.studying; `&safe=1` emulates a punch-hole and gesture bar.
+   * window.results holds the shown element and the close calls; stats: the chip, its key and whether it is shown.
+   */
+  async results(arg = 'catch') {
+    localStorage.clear();
+    const [{ bindings: K }, { TOUCH }, html] = await Promise.all([import('../src/core/bindings.js'), import('../src/core/quality.js'), fetch('index.html').then((r) => r.text())]);
+    const key = q.get('key'), rebind = () => K.set('dismiss', 0, key === 'none' ? null : key);
+    if (key && q.get('when') === 'before') rebind();
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    if (q.get('safe')) document.documentElement.style.cssText += ';--ui-safe-min-t:40px;--ui-safe-min-b:24px;--ui-safe-min-l:8px;--ui-safe-min-r:8px';
+    if (q.get('study')) document.body.classList.add('studying');
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    document.body.append(hud);
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
+    const { dismissable } = await import('../src/ui/ui.js');
+    const closed = [];
+    let el;
+    if (['catch', 'lost', 'fungi'].includes(arg)) {
+      const [{ FindCard }, { catchFind }, { catchOf }, { fungiFind }, { FUNGI }] = await Promise.all([import('../src/ui/kit/findcard.js'), import('../src/activities/fishing/catchfind.js'),
+        import('../src/activities/fishing/fishloot.js'), import('../src/activities/foraging/fungifind.js'), import('../src/activities/foraging/fungiloot.js')]);
+      const card = new FindCard(hud, arg === 'fungi' ? 'fungi-card' : 'fish-card');
+      card.show(arg === 'fungi' ? fungiFind(FUNGI.find((f) => f.id === 'oyster'), 1.2, 'First find') : catchFind(catchOf('coho', 4.2), arg === 'catch', arg === 'lost'));
+      el = card.el;
+    } else if (arg === 'harvest') {
+      const [{ Farming }, { BY_ID }] = await Promise.all([import('../src/activities/farm/farming.js'), import('../src/activities/farm/farmloot.js')]);
+      const farm = Object.assign(Object.create(Farming.prototype), { ctx: {} });
+      farm.buildHud();
+      const crop = Object.values(BY_ID)[0];
+      farm.showCard(crop, crop.range[0], 'First harvest');
+      el = farm.card;
+    } else if (arg === 'club') {
+      const { ClubUI } = await import('../src/activities/kit/clubkit.js');
+      const ui = new ClubUI();
+      ui.showCard('<div class="cc-head"><span class="ui-chip sm">Wreck Beach</span><b>Trail 6 climb</b></div><div class="cc-total"><b>4:12.3</b><span>471 steps · 61 m up</span></div><div class="cc-best new">First climb logged!</div>', 20000);
+      el = ui.card;
+    } else if (arg === 'race' || arg === 'lobby') {
+      const [{ RaceHud }, { resultCard }] = await Promise.all([import('../src/ui/racehud.js'), import('../src/activities/races/raceview.js')]);
+      const H = new RaceHud({ tracker: { el: document.createElement('div'), show() {}, clear() {} }, camera: null });
+      dismissable(document.getElementById('race-card'), () => H.close());
+      const route = { name: 'Wesbrook loop' };
+      const card = arg === 'race'
+        ? resultCard({ route, time: 92300, standings: [{ name: 'You', ms: 92300, me: true }, { name: 'Rio', ms: 95100 }], record: true, prev: null }, null, 'Club board')
+        : { name: route.name, lobby: 'wait', time: '0:20', rows: [{ text: 'You', cls: 'me' }, { text: 'Rio', value: 'Ready', cls: 'ready' }], foot: '<span>' + K.hint('ready') + ' Ready</span>' };
+      H.show('meets', { card, dismiss: () => closed.push('race') });
+      el = H.card;
+    } else {
+      const { fillToast } = await import('../src/ui/toast.js');
+      el = document.getElementById('toast');
+      dismissable(el, () => { el.hidden = true; closed.push('toast'); }, false);
+      fillToast(el, 'Parcel delivered · +$4.00');
+      el.hidden = false;
+    }
+    if (key && q.get('when') !== 'before') rebind();
+    window.results = { el, closed, K };
+    await frames(4);
+    const x = el.querySelector(':scope > .ui-x'), kbd = x?.querySelector('kbd');
+    return { chip: x ? (x.classList.contains('ui-hot') ? 'hot' : 'x') : 'none', key: kbd && getComputedStyle(kbd).display !== 'none' ? kbd.textContent : '', shown: !!x?.getClientRects().length, title: x?.title || '' };
+  },
   async rodpractice(arg) {
     const { bindings: K } = await import('../src/core/bindings.js');
     K.context(() => ({ rod: true }));
