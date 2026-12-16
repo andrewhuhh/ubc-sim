@@ -144,6 +144,7 @@ export class InventoryKeys {
   }
 
   refresh() {
+    if (!this.inv.open) return;
     const i = this.inv, free = !i.confirm && !i.armed;
     const local = (b, key) => setShortcut(b, free ? this.local[key] : null);
     setShortcut(i.root.querySelector('.inv-x'), 'book');
