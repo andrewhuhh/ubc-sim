@@ -357,6 +357,7 @@ export class Interiors {
       panel: new THREE.MeshBasicMaterial({ color: '#b9d3df', transparent: true, opacity: 0.28, depthWrite: false }),
     };
     this.mats.glow.userData.plain = this.mats.glass.userData.plain = true;
+    this.mats.propTex.userData.instanced = this.mats.panel.userData.instanced = true;
     this.materials = Object.values(this.mats).filter((m, i, a) => a.indexOf(m) === i);
     this.panelGeo = new THREE.BoxGeometry(1, 1, 1);
     this.panelPool = Array.from({ length: MAX_OPEN }, () => this.panelMesh(PANELS));

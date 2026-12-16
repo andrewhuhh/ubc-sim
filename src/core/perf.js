@@ -620,6 +620,8 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
       jobs.push(renderer.compileAsync(screen.scene, screen.camera));
     }
     renderer.toneMapping = tone;
+    renderer.setRenderTarget(screen.glowTarget ?? null);
+    for (const pass of screen.glow ?? []) jobs.push(renderer.compileAsync(pass, screen.camera, screen.scene));
     renderer.setRenderTarget(target);
   }
   return Promise.all(jobs).then(() => {

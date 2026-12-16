@@ -51,6 +51,7 @@ export class WreckBeach {
     this.bottomMat = sign([['TRAIL 6', 34], ['Wreck Beach', 24, '#ffd9a0'], [T.steps + ' steps up', 20], [K.text('interact') + ' to start the climb', 18, '#c9d3df']]);
     this.topMat = sign([['TRAIL 6', 34], ['to Wreck Beach', 24, '#ffd9a0'], ['SW Marine Drive', 20], ['Steep stairs', 18, '#c9d3df']]);
     this.discMat = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f05a3a', roughness: 0.5 }));
+    for (const m of [this.propMat, this.flameMat, this.bottomMat, this.topMat, this.discMat]) m.userData.plain = true;
     this.materials = [this.propMat, this.flameMat, this.glowMat, this.bottomMat, this.topMat, this.discMat];
     this.build();
     this.crew = new Crew(ctx, this.people());

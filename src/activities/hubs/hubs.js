@@ -87,6 +87,7 @@ export class Hubs {
     this.skyMat = skyMaterial();
     this.shadeMat = shadeMaterial();
     this.sky = hubSky(this.skyMat);
+    for (const m of [...Object.values(this.mats), this.skyMat, this.shadeMat]) m.userData.plain = true;
     this.fronts.visible = false;
     ctx.scene.add(this.fronts);
     ({ el: this.load, title: this.title, bar: this.bar } = loadingScene());

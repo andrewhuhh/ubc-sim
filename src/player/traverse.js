@@ -194,6 +194,7 @@ export class Traverse {
 
   buildScene(scene) {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.9, 28), new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring.material.userData.plain = true;
     this.ring.renderOrder = 4;
     this.ring.visible = false;
     this.ring.frustumCulled = false;

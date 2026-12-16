@@ -86,6 +86,8 @@ export class Archery {
       for (const [c, r] of [['#fbf7ee', 40], ['#1b1d22', 33], ['#2a6fdb', 25], ['#d8282f', 17], ['#f6c400', 9]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
     }), roughness: 0.8 })));
     this.cast = new Cast(ctx, A.npcs + 2);
+    this.faceMat.userData.instanced = true;
+    this.numMat.userData.plain = this.signMat.userData.plain = true;
     this.materials = [this.propMat, this.faceMat, this.numMat, this.signMat, ...this.cast.materials];
     this.built = this.build();
     if (!this.built) return;
