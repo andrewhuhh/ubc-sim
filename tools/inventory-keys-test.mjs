@@ -73,8 +73,40 @@ async function shot(page, name) {
   }
 }
 
+async function preOpen(page) {
+  const labels = await page.evaluate(async () => {
+    const { Inventory } = await import('/src/ui/inventory/inventory.js');
+    K.context(() => { throw new Error('Binding context not ready'); });
+    const bag = new Inventory({ tools: () => [{ id: 'notebook', name: 'Notebook', verb: 'Open' }] });
+    K.context(() => ({}));
+    bag.setTab('tools');
+    K.context(() => { throw new Error('Binding context not ready'); });
+    bag.tabs.querySelector('[data-tab="tools"]').click();
+    bag.keys.refresh();
+    const result = [bag.pref.tab, bag.fb.dataset.keycap ?? null];
+    K.context(() => ({}));
+    bag.root.hidden = false;
+    bag.show(true);
+    result.push(bag.pref.tab, bag.fb.dataset.keycap, bag.detail.querySelector('[data-act="use"]').dataset.keycap);
+    K.set('interact', 0, 'KeyG');
+    result.push(bag.fb.dataset.keycap !== 'G', bag.detail.querySelector('[data-act="use"]').dataset.keycap);
+    bag.show(false);
+    bag.root.hidden = true;
+    K.reset();
+    bag.setTab('tools');
+    bag.root.hidden = false;
+    bag.show(true);
+    result.push(bag.fb.dataset.keycap, bag.detail.querySelector('[data-act="use"]').dataset.keycap);
+    bag.show(false);
+    bag.root.remove();
+    return result;
+  });
+  assert.deepEqual(labels, ['tools', null, 'tools', 'G', 'E', true, 'G', 'G', 'E']);
+}
+
 try {
   const page = await mount(1440, 900), run = (fn) => page.evaluate(fn);
+  await preOpen(page);
   const key = (name) => page.keyboard.press(name);
   const check = async (...expected) => assert.deepEqual(await run(() => calls.splice(0)), expected);
   const armed = async () => page.locator('.inv-sale.armed').count();
