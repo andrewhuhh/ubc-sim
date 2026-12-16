@@ -38,7 +38,7 @@ async function open(arg, touch) {
 
 const caps = (page) => page.evaluate(() => {
   __media.phone.syncShortcuts(__media.held.esc);
-  return [...document.querySelectorAll('#phone [data-keycap]')].filter((b) => getComputedStyle(b, '::before').display !== 'none' && b.checkVisibility()).map((b) => b.dataset.keycap);
+  return [...(document.querySelector('#phone .ph-app-body > [data-app="' + __media.phone.app + '"]')?.querySelectorAll('[data-keycap]') || [])].filter((b) => getComputedStyle(b, '::before').display !== 'none' && b.checkVisibility()).map((b) => b.dataset.keycap);
 });
 const wait = (page, ms) => page.waitForTimeout(ms);
 const caption = (page) => page.locator('.pr-cap b').textContent();
