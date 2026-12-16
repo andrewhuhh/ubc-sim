@@ -1,6 +1,6 @@
 // The level notice (ui/phone/transcript.js through ui/notices.js Notices.hud) wired as main.js wires it, with no
 // world: the intro's lock screen with the phone in hand (held.open('phone') at boot), the HUD and its toast, the
-// phone's Held entry (held-in once out, as Held.update sets it), openPhone, start() and updatePrompt's notices.update
+// phone's Held entry (busy stands in for main.js's study and knock cam, which block it and atEase; held-in once out, as Held.update sets it), openPhone, start() and updatePrompt's notices.update
 // and arm each frame.
 // ui=levelnote&arg=<seen>[.<level>[.play]]: seen is the stored record (`none`, a legacy level, or `<id>:<level>` for
 // one account's), level the server's, and play starts play. window.__level drives it for tools/levelnote-test.mjs.
@@ -24,7 +24,7 @@ export async function levelnote(arg = '8', frames) {
   document.body.insertAdjacentHTML('beforeend', '<div id="hud" hidden><div id="toast" class="ui-toast" hidden></div></div><div id="phone"></div>');
   const $ = (id) => document.getElementById(id), noop = () => {};
   dismissable($('toast'), undefined, false);
-  let state = 'intro', held = null, started = false, uiOn = true;
+  let state = 'intro', held = null, started = false, uiOn = true, busy = false;
   const toast = (text, ms = 2600, intent) => {
     const el = $('toast');
     fillToast(el, text, intent);
@@ -38,8 +38,8 @@ export async function levelnote(arg = '8', frames) {
     document.body.classList.toggle('intro', next === 'intro');
   };
   const phone = new Phone({ root: $('phone'), place: 'UBC', name: () => 'Sam', look: () => null, play: () => start(true), isOut: () => held?.active === 'phone', escOwner: () => held?.esc, shortcutBusy: () => false, putAway: () => held.close(), buzz: (n) => log.push('buzz:' + n) });
-  const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => openPhone(app, false, topic),
-    ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && uiOn && !held.active && !notices.live && $('toast').hidden });
+  const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => (openPhone(app, false, topic), held.active === 'phone'),
+    ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && uiOn && !busy && !held.active && !notices.live && $('toast').hidden && $('hud').checkVisibility({ visibilityProperty: true }) });
   function openPhone(app, direct = false, topic) {
     log.push('open:' + app + ':' + state);
     if (state !== 'play') return;
@@ -53,7 +53,7 @@ export async function levelnote(arg = '8', frames) {
     held.close();
     setState('play');
   }
-  held = new Held({ player: {}, blocked: (obj) => state !== 'play' && !obj.anyState, release: noop, lock: noop });
+  held = new Held({ player: {}, blocked: (obj) => busy || (state !== 'play' && !obj.anyState), release: noop, lock: noop });
   held.register({ id: 'phone', key: 'phone', free: true, anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back(), onClose: () => phone.onClose() });
   const transcript = transcriptApp({ phone, hud: (n, shown) => notices.hud(n, shown) });
   phone.addApp(transcript);
@@ -83,7 +83,7 @@ export async function levelnote(arg = '8', frames) {
     if (used) e.preventDefault();
     if (used || !held.free) e.stopImmediatePropagation();
   }, true);
-  window.__level = { phone, held, notices, transcript, log, store, account, K, body, state: () => state, target: () => target, start, openPhone, setState, started: () => started, ui: (on) => { uiOn = on; } };
+  window.__level = { phone, held, notices, transcript, log, store, account, K, body, state: () => state, target: () => target, start, openPhone, setState, started: () => started, ui: (on) => { uiOn = on; }, busy: (on) => { busy = on; } };
   frame();
   await transcript.load();
   if (mode === 'play') start();

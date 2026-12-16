@@ -43,6 +43,7 @@ export class Notices {
     this.top = null;
     this.later = [];
     this.hudQueue = [];
+    this.hudNotes = new WeakMap();
     Object.assign(ctx.phone.ctx, {
       answer: (n, i) => this.answer(n, i),
       attach: (el, n, close) => this.attach(el, n, close),
@@ -50,7 +51,7 @@ export class Notices {
     });
     ctx.el.addEventListener('click', (e) => {
       const t = this.live;
-      if (t?.el === ctx.el && t.note.open && !e.target.closest('.note-acts, .ui-x')) this.go(t.note.open);
+      if (t?.el === ctx.el && t.note.open && !e.target.closest('.note-acts, .ui-x')) this.go(t.note.open, t.note);
     }, true);
   }
 
@@ -72,10 +73,14 @@ export class Notices {
 
   /**
    * A HUD-only note (a level reached): never on the phone, it waits until the HUD is free in play, then shows on the
-   * HUD toast and calls shown(note) once. The queue keeps the note object, so its owner may update it while it waits.
+   * HUD toast and calls shown(note). The queue keeps the note object, so its owner may update it while it waits. An
+   * Open that can't open now (ctx.open answers false: a study session or knock cam took the player meanwhile) queues it again.
    */
   hud(note, shown) {
-    if (!this.hudQueue.some((w) => w.note === note)) this.hudQueue.push({ note, shown });
+    if (this.hudNotes.has(note)) return;
+    const w = { note, shown };
+    this.hudNotes.set(note, w);
+    this.hudQueue.push(w);
   }
 
   /** Each frame, once the HUD is free in play: posts the next note that waited for play, else shows the next HUD-only note. */
@@ -209,8 +214,13 @@ export class Notices {
     return !!t?.keys && this.owner(t) === WORLD_ESC && !blocked(norm(e.code), WORLD) && pressShortcut(e, t.keys, WORLD_ESC);
   }
 
-  go(open) {
-    if (open) this.ctx.open(...open);
+  go(open, note) {
+    if (!open) return;
+    const ok = this.ctx.open(...open), w = this.hudNotes.get(note), i = this.hudQueue.indexOf(w);
+    if (!w) return;
+    if (ok !== false) return void (i >= 0 && this.hudQueue.splice(i, 1));
+    note.done = false;
+    if (i < 0) this.hudQueue.unshift(w);
   }
 
   /** Runs note's act i (or its open with none), after checking the note still stands; a failure is said in a toast. */
@@ -228,7 +238,7 @@ export class Notices {
       this.ctx.phone.renderNotes();
       return this.ctx.toast(err, SAY_MS);
     }
-    this.go(a.open);
+    this.go(a.open, note);
   }
 }
 

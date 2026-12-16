@@ -9,6 +9,19 @@ import { chromium } from 'playwright';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const main = readFileSync(root + 'src/main.js', 'utf8');
 const listener = main.match(/const press = new PressHold\(\);[\s\S]*?\}, true\);/)[0];
+
+// main.js's own hudFree and atEase, run with inert stand-ins: which states may show a level and store it as shown.
+const hudFree = main.match(/hudFree: (\(\) => [^\n]*?) \}\);\n/)[1], atEase = main.match(/const atEase = (\(\) => [^\n]*?);\n/)[1];
+const free = (o) => new Function('o', `const { state, document, hud, notices, $, focused, held, raceHud, drone, mp, busyWith } = o; const atEase = ${atEase}; return (${hudFree})();`)({
+  state: 'play', document: { hidden: false }, hud: { uiOn: true }, notices: { live: null }, toastHidden: true, hudShown: true, focused: () => false, held: { active: null },
+  raceHud: { live: false, racing: false }, drone: { on: false }, mp: { chat: { isOpen: false } }, busy: [], ...o,
+  get $() { return (id) => (id === 'toast' ? { hidden: this.toastHidden } : { checkVisibility: () => this.hudShown }); },
+  get busyWith() { return (...ids) => () => ids.some((id) => this.busy.includes(id)); },
+});
+const predicate = [[{}, true], [{ state: 'intro' }, false], [{ held: { active: 'phone' } }, false], [{ held: { active: 'inventory' } }, false], [{ hud: { uiOn: false } }, false],
+  [{ document: { hidden: true } }, false], [{ notices: { live: {} } }, false], [{ toastHidden: false }, false], [{ hudShown: false }, false], [{ focused: () => true }, false],
+  [{ mp: { chat: { isOpen: true } } }, false], [{ raceHud: { live: true, racing: false } }, false], [{ drone: { on: true } }, false], [{ busy: ['study'] }, false], [{ busy: ['fight'] }, false], [{ busy: ['driving'] }, false]];
+for (const [o, want] of predicate) assert.equal(free(o), want, 'main.js hudFree with ' + JSON.stringify(o));
 const browser = await chromium.launch();
 const errors = [];
 const ME = 'ME7Q4KX';
@@ -159,6 +172,23 @@ try {
   await go(page, () => { const L = window.__level; L.openPhone(); L.notices.post({ icon: 'message-square', from: 'Jordan', text: 'you at the nest?', open: ['messages'], acts: [{ label: 'Reply', open: ['messages'] }] }); });
   s = await state(page);
   assert.deepEqual([s.banner.startsWith('Jordan'), s.tray[0]], [true, 'Jordan'], 'app alerts on the phone are unchanged');
+  await page.close();
+
+  // Shown, then a study session (or knock cam) takes the player before Open: Open can't open, so the note comes back once free.
+  page = await mount('8.9.play');
+  await go(page, () => window.__level.busy(true));
+  await page.click('#toast .note-act');
+  await frames(page);
+  s = await state(page);
+  assert.deepEqual([s.held, s.toast, s.queued], [null, null, ['Level 9']], 'an Open that cannot open queues the note again');
+  await go(page, () => window.__level.busy(false));
+  assert.equal((await state(page)).toast, 'Level 9 / Open', 'it shows again once the HUD is free');
+  await page.click('#toast .note-act');
+  await frames(page);
+  await toProgress(page, 'Open after a blocked one', 'desktop');
+  await go(page, () => window.__level.held.close());
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued], [null, []], 'and never again after it opened');
   await page.close();
 
   // Stored levels: legacy equal, below and above, fresh, a repeat session, and accounts A to B to A on one browser.

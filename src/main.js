@@ -349,7 +349,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => openPhone(app, false, topic), ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && hud.uiOn && atEase() && !notices.live && $('toast').hidden });
+const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => (openPhone(app, false, topic), held.active === 'phone'), ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && hud.uiOn && atEase() && !notices.live && $('toast').hidden && $('hud').checkVisibility({ visibilityProperty: true }) });
 const shownName = () => (account.online && account.name) || myLook().name;
 const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
 onAccount(askNameInPlay);
