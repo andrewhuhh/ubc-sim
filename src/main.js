@@ -530,7 +530,7 @@ const P = {
   posed: null,
 };
 busStops.ctx.player = P;
-const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub')(), seen: () => phoneEarned.grant('posters') }) : NO_POSTERS;
+const posters = postersOn ? new Posters({ scene, camera, player: P, trace: (a, b) => clubGear.world.trace(a, b), room: () => mp.net.room, editor: openPosterEditor, toast, tips, sound, busy: () => P.riding || P.swimming || busyWith('indoors', 'fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub')(), seen: () => phoneEarned.grant('posters'), shortcutBusy: () => mp.chat.isOpen }) : NO_POSTERS;
 const CAM_PITCH = 0.28;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const aboard = new Aboard({ charters, player: P, turn: (d) => { cam.yaw += d; } });

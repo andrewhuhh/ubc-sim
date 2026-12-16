@@ -1507,6 +1507,8 @@ const UI = {
   closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
   closetstudio: async (arg) => (await import('./capture-closetstudio.js')).closetStudio(arg, frames),
   wallet: async (arg) => (await import('./capture-wallet.js')).wallet(arg, frames),
+  /** Poster shortcuts: the Posters app, the editor, a close-up (view, mine) or placing (tools/capture-posterkeys.js): ui=posterkeys&arg=<app|editor|view|mine|place>. */
+  posterkeys: async (arg) => (await import('./capture-posterkeys.js')).posterKeys(arg || 'app', frames),
   /** The staff print review page the logs channel links (tools/capture-modprint.js): ui=modprint&arg=<staff|reject|decided|signedout>. */
   modprint: async (arg) => (await import('./capture-modprint.js')).modPrint(arg || 'staff', frames),
   iosbench: async () => {
