@@ -46,6 +46,7 @@ export const settingsApp = ({ sync }) => {
       root = el;
       phone = ph;
       menuKey(el.querySelector('#btn-reset-tips'), RESET_KEY);
+      menuKey(el.querySelector('#btn-invite'), '6');
       el.addEventListener('pointerdown', (e) => {
         const b = e.target.closest('button[data-arm]');
         if (b && b !== armedButton() && RESETS.some(([selector]) => b.matches(selector))) delete b.dataset.arm;

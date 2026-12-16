@@ -376,9 +376,68 @@ async function resets() {
   await touch.close();
 }
 
+
+async function invite() {
+  const page = await open('ui=controls&tab=online', false);
+  await page.evaluate(async () => {
+    if (!window.capture.ok) throw Error(window.capture.error);
+    const { phone, held } = window.__controls;
+    const { account } = await import('/src/net/account.js');
+    const { shareInvite, renewInvite } = await import('/src/net/invite.js');
+    const { armButton } = await import('/src/ui/kit/arm.js');
+    const calls = [];
+    account.online = true;
+    window.fetch = async (url, o) => {
+      calls.push('fetch ' + (o?.method || 'GET') + ' ' + new URL(url, location.href).pathname + (o?.body?.includes('fresh') ? ' fresh' : ''));
+      return Response.json({ token: 'T' + calls.length, expires: Date.now() + 864e5 });
+    };
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { calls.push('copy ' + new URL(text).searchParams.size); } }, configurable: true });
+    navigator.share = async () => { calls.push('share'); };
+    const toast = (text) => calls.push('toast ' + text);
+    document.getElementById('btn-invite').addEventListener('click', () => shareInvite({ toast }));
+    armButton(document.getElementById('btn-invite-new'), 'End the old link?').addEventListener('click', () => renewInvite({ toast }));
+    Object.assign(window, { phone, held, calls });
+    addEventListener('keydown', (e) => {
+      if (!held.keydown(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    phone.syncShortcuts(held.esc);
+  });
+  const press = (key) => page.keyboard.press(key);
+  const calls = () => page.evaluate(async () => { await new Promise((done) => setTimeout(done, 50)); return calls.splice(0); });
+  assert.equal(await page.locator('#btn-invite').getAttribute('data-keycap'), '6');
+  assert.equal(await page.locator('#btn-invite-new').getAttribute('data-keycap'), null);
+  await page.keyboard.down('6');
+  await page.keyboard.down('6');
+  await page.keyboard.up('6');
+  const first = await calls();
+  assert.deepEqual(first.filter((c) => !c.startsWith('copy')), ['fetch POST /api/invite', 'toast Invite link copied']);
+  assert.equal(first.filter((c) => c.startsWith('copy')).length, 1);
+  for (const key of ['Shift+6', 'Control+6']) await press(key);
+  await page.locator('#opt-chat').focus();
+  await press('6');
+  await page.evaluate(() => document.activeElement.blur());
+  assert.deepEqual(await calls(), []);
+  for (const key of ['7', '8', '9', '0']) await press(key);
+  assert.deepEqual(await calls(), []);
+  await page.click('[data-tab="world"]');
+  await press('6');
+  assert.deepEqual(await calls(), []);
+  await page.click('[data-tab="online"]');
+  await page.click('#btn-invite');
+  assert.equal((await calls()).filter((c) => c === 'share').length, 0);
+  await page.close();
+
+  const touch = await open('ui=controls&tab=online', true);
+  assert.equal(await touch.locator('#btn-invite').getAttribute('data-keycap'), null);
+  await touch.close();
+}
+
 try {
   await controls();
   await resets();
+  await invite();
   await touch();
   await guide(false);
   await guide(true);
