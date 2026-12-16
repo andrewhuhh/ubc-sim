@@ -27,10 +27,11 @@ const pops = [];
 let popAt = -1e9;
 const escPops = () => dismiss(true);
 const X = '<button type="button" class="ui-x" aria-label="Close" title="Close">' + icon('x') + '</button>';
-const H = (k) => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + k + ')"><kbd data-act="dismiss">' + k + '</kbd>' + icon('x') + '</button>';
+const H = (k) => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + k + ')"><kbd data-act="dismiss">' + k + '</kbd></button>';
+let free = false;
 
-/** The close chip: the live dismiss key on desktop, an X on touch or while dismiss is unbound. */
-export const closeChip = () => (TOUCH || !K.bound('dismiss').length ? X : H(K.text('dismiss')));
+/** The close chip: the dismiss key on desktop while it would close popups (syncClose), else an X. */
+export const closeChip = () => (TOUCH || !free || !K.bound('dismiss').length ? X : H(K.text('dismiss')));
 
 function chip(el) {
   const x = el.querySelector(':scope > .ui-x'), html = closeChip();
@@ -120,7 +121,16 @@ export function dismiss(escape = false) {
 
 export const dismissedAt = () => popAt;
 
-K.on(() => { for (const p of pops) chip(p.el); });
+const rechip = () => { for (const p of pops) chip(p.el); };
+K.on(rechip);
+
+/** Called each frame with whether play lets the dismiss key through to dismiss() (main.js's guards); chips show the key only then. */
+export function syncClose(open) {
+  const next = !!open && K.live('dismiss');
+  if (next === free) return;
+  free = next;
+  rechip();
+}
 
 let night = false;
 

@@ -15,8 +15,9 @@ const UI = {
    * `catch` (fishing's FindCard with catchFind), `lost`, `fungi` (fungiFind), `harvest` (farming.js buildHud and showCard), `club`
    * (activities/kit/clubkit.js ClubUI.showCard), `race` (ui/racehud.js with raceview.js resultCard), `lobby` (the race
    * lobby card, whose H is Ready, not close) or `toast`; `&key=<code>` rebinds dismiss and `&key=none` unbinds it, before
-   * (`&when=before`) or after the card is up; `&study=1` adds body.studying; `&safe=1` emulates a punch-hole and gesture bar.
-   * window.results holds the shown element and the close calls; stats: the chip, its key and whether it is shown.
+   * (`&when=before`) or after the card is up; `&ctx=<flag>` sets a bindings context flag (`study`, `poster`) and `&free=0` is play
+   * refusing the key (a held phone), both through syncClose as main.js's frame does; `&safe=1` emulates a punch-hole and gesture bar.
+   * window.results holds the shown element, the close calls and syncClose; stats: the chip, its key and whether it is shown.
    */
   async results(arg = 'catch') {
     localStorage.clear();
@@ -28,12 +29,14 @@ const UI = {
       document.body.classList.add('touch');
     }
     if (q.get('safe')) document.documentElement.style.cssText += ';--ui-safe-min-t:40px;--ui-safe-min-b:24px;--ui-safe-min-l:8px;--ui-safe-min-r:8px';
-    if (q.get('study')) document.body.classList.add('studying');
+    if (q.get('ctx')) K.context(() => ({ [q.get('ctx')]: true }));
+    if (q.get('ctx') === 'study') document.body.classList.add('studying');
     const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
     hud.hidden = false;
     document.body.append(hud);
     document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 52%, #6d7f5a 52%, #56663f)';
-    const { dismissable } = await import('../src/ui/ui.js');
+    const { dismissable, syncClose } = await import('../src/ui/ui.js');
+    syncClose(q.get('free') !== '0');
     const closed = [];
     let el;
     if (['catch', 'lost', 'fungi'].includes(arg)) {
@@ -43,8 +46,8 @@ const UI = {
       card.show(arg === 'fungi' ? fungiFind(FUNGI.find((f) => f.id === 'oyster'), 1.2, 'First find') : catchFind(catchOf('coho', 4.2), arg === 'catch', arg === 'lost'));
       el = card.el;
     } else if (arg === 'harvest') {
-      const [{ Farming }, { BY_ID }] = await Promise.all([import('../src/activities/farm/farming.js'), import('../src/activities/farm/farmloot.js')]);
-      const farm = Object.assign(Object.create(Farming.prototype), { ctx: {} });
+      const [{ Farming }, { BY_ID }, { bagItemModel }] = await Promise.all([import('../src/activities/farm/farming.js'), import('../src/activities/farm/farmloot.js'), import('../src/ui/inventory/itemmodel.js')]);
+      const farm = Object.assign(Object.create(Farming.prototype), { ctx: { renderer: new THREE.WebGLRenderer({ antialias: true, alpha: true }), model: (e) => bagItemModel(e, null) } });
       farm.buildHud();
       const crop = Object.values(BY_ID)[0];
       farm.showCard(crop, crop.range[0], 'First harvest');
@@ -72,7 +75,7 @@ const UI = {
       el.hidden = false;
     }
     if (key && q.get('when') !== 'before') rebind();
-    window.results = { el, closed, K };
+    window.results = { el, closed, K, syncClose };
     await frames(4);
     const x = el.querySelector(':scope > .ui-x'), kbd = x?.querySelector('kbd');
     return { chip: x ? (x.classList.contains('ui-hot') ? 'hot' : 'x') : 'none', key: kbd && getComputedStyle(kbd).display !== 'none' ? kbd.textContent : '', shown: !!x?.getClientRects().length, title: x?.title || '' };

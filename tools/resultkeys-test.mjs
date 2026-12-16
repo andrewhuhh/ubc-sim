@@ -1,6 +1,7 @@
 // The result cards' close chip and the dismiss key (ui/ui.js dismissable, closeChip; main.js's dismiss handler, run from its
 // own source as tools/capture-talk.js runs its key block): the chip follows live remaps and unbinding, the find card shows
-// it on desktop only, the race lobby keeps H for Ready, and a held key's repeats close nothing that appears later.
+// it on desktop only, it shows the key only while main.js's guards (dismissFree) and the bindings layers let it through,
+// the race lobby keeps H for Ready, and a held key's repeats close nothing that appears later.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -9,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 const MAIN = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const from = MAIN.indexOf("addEventListener('keydown', (e) => {\n  if (!K.is(e, 'dismiss')"), to = MAIN.indexOf('}, true);', from);
 if (from < 0 || to < 0) throw new Error('main.js no longer has the dismiss handler');
-const HANDLER = MAIN.slice(from, to + '}, true);'.length);
+const free = MAIN.match(/^const dismissFree = .*;$/m)?.[0], frame = MAIN.match(/^  syncClose\(dismissFree\(\)\);$/m)?.[0];
+if (!free || !frame) throw new Error('main.js no longer has dismissFree or its syncClose frame call');
+const HANDLER = free + '\nwindow.frame = () => {' + frame + '};\n' + MAIN.slice(from, to + '}, true);'.length);
 
 const browser = await chromium.launch();
 const errors = [];
@@ -50,8 +53,12 @@ try {
   await club.evaluate(() => results.K.set('dismiss', 0, 'KeyJ'));
   assert.equal((await chipOf(club)).key, 'J');
 
-  const study = await mount('toast', { extra: '&study=1' });
-  assert.deepEqual(await chipOf(study), { hot: true, key: '', shown: true, title: 'Close (H)' }, 'studying: no key, dismiss is suspended');
+  for (const ctx of ['study', 'poster']) {
+    const solo = await mount('toast', { extra: '&ctx=' + ctx });
+    assert.deepEqual(await chipOf(solo), { hot: false, key: '', shown: true, title: 'Close' }, ctx + ': no key, dismiss is suspended');
+  }
+  const refused = await mount('catch', { extra: '&free=0' });
+  assert.deepEqual(await chipOf(refused), { hot: false, key: '', shown: false, title: 'Close' }, 'refused: the find card stays bare');
 
   const lobby = await mount('lobby');
   assert.equal((await chipOf(lobby)).shown, false, 'the lobby card has no close chip');
@@ -59,11 +66,13 @@ try {
   const page = await mount('catch');
   await page.evaluate(async (src) => {
     const [{ bindings: K }, ui, { FindCard }] = await Promise.all([import('/src/core/bindings.js'), import('/src/ui/ui.js'), import('/src/ui/kit/findcard.js')]);
-    const log = (window.log = []);
-    const fx = { K, isTyping: (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName), state: 'play', held: { active: null }, busStops: { open: false },
+    const log = (window.log = []), flags = (window.flags = {});
+    K.context(() => flags);
+    const fx = (window.fx = { K, syncClose: ui.syncClose, isTyping: (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName), state: 'play', held: { active: null }, busStops: { open: false },
       knockcam: { active: false }, dismiss: () => { const n = ui.dismiss(); if (n) log.push('dismiss'); return n; }, dismissedAt: ui.dismissedAt,
-      tips: { dismiss: () => { log.push('tip'); return false; } } };
+      tips: { dismiss: () => { log.push('tip'); return false; } } });
     new Function('fx', 'with (fx) { ' + src + ' }')(fx);
+    frame();
     addEventListener('keydown', (e) => { if (!e.repeat && !fx.isTyping(e) && K.is(e, 'ready')) log.push('ready'); });
     const second = (window.second = new FindCard(document.getElementById('hud'), 'fungi-card'));
     window.showSecond = () => second.show({ name: 'Oyster mushroom', price: '$3.72', tier: '#aaa' });
@@ -75,6 +84,23 @@ try {
   const open = () => page.evaluate(() => [results.el.hidden, second.el.hidden]);
   const take = () => page.evaluate(() => log.splice(0));
 
+  const owner = async (set, label) => {
+    await page.evaluate(set);
+    await page.evaluate(() => frame());
+    assert.deepEqual(await chipOf(page), { hot: false, key: '', shown: false, title: 'Close' }, label + ': no key on the card');
+    await H();
+    assert.deepEqual(await open(), [false, true], label + ': H leaves the card');
+    await page.evaluate(() => { fx.held.active = null; fx.state = 'play'; fx.busStops.open = fx.knockcam.active = false; for (const k in flags) delete flags[k]; frame(); });
+    assert.deepEqual(await chipOf(page), { hot: true, key: 'H', shown: true, title: 'Close (H)' }, label + ' released: the key is back');
+  };
+  await owner(() => { fx.held.active = 'phone'; }, 'phone held');
+  await owner(() => { fx.state = 'pause'; }, 'paused');
+  await owner(() => { fx.busStops.open = true; }, 'bus board');
+  await owner(() => { flags.poster = true; }, 'placing a poster');
+  await owner(() => { flags.study = true; }, 'studying');
+  await page.evaluate(() => results.el.click());
+  assert.deepEqual(await open(), [true, true], 'a click still closes');
+  await page.evaluate(() => { results.el.hidden = false; });
   await H(false, 'typing');
   assert.deepEqual(await open(), [false, true], 'typing never closes');
   await H();
@@ -103,6 +129,7 @@ try {
   await H();
   assert.deepEqual(await take(), ['dismiss']);
   await page.waitForTimeout(450);
+  await page.evaluate(() => { flags.lobby = true; frame(); });
   await H();
   await H(true);
   assert.deepEqual(await take(), ['tip', 'ready'], 'with nothing to close, the press goes on to a shared H (lobby Ready) once');
@@ -117,7 +144,7 @@ try {
     assert.deepEqual(await chipOf(race), { hot: false, key: '', shown: true, title: 'Close' });
   }
   assert.deepEqual(errors, []);
-  console.log('Result close chips, live remaps, unbinding, study, lobby, held repeats, typing and touch: OK');
+  console.log('Result close chips, live remaps, unbinding, held phone, pause, bus board, solo modes, click, lobby, held repeats, typing and touch: OK');
 } finally {
   await browser.close();
 }
