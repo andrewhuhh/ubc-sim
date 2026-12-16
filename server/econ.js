@@ -1,7 +1,7 @@
 import { ECON } from '../src/net/protocol.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { activityAward } from './xp.js';
-import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
+import { apply, retarget, named, WALLET_MAX, PAYOUTS } from '../src/economy/actions.js';
 import { fitFromCloset, mintId, QUEST_KEY_RE, QUEST_MAX } from '../src/economy/closet.js';
 import { PIECE } from '../src/player/cosmeticdata.js';
 import { gearOf } from '../src/economy/gear.js';
@@ -72,15 +72,29 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
   return 0;
 }
 
+/**
+ * What a server payout source could credit now without clipping: the whole cents left in its meter after refill, and
+ * the wallet's room under WALLET_MAX. Read-only; nothing is drawn.
+ */
+export async function payable(env, accountId, src, now = Date.now()) {
+  const row = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first();
+  const data = row ? stored(row) : { v: 2, sections: {} };
+  const def = PAYOUTS[src], b = data.econ?.meter?.pay?.[src];
+  const left = b ? Math.min(def.burst, b.left + (def.perMin * Math.max(0, now - b.at)) / 60000) : def.burst;
+  return { left: Math.floor(left), room: WALLET_MAX - economyOf(data).wallet.cents, max: def.max, perMin: def.perMin };
+}
+
 /** How many grantOnce keys a save keeps (newest), so a retried payout is recognised. */
 const GRANT_KEYS = 64;
 
 /**
  * Like grant(), once per `key`: the key and the cents it paid are kept in the save's econ book in the same write, so
  * a retry after save contention or a lost answer never pays twice. Returns the cents paid (a key already paid answers
- * what it paid), 0 when the meter or the wallet cap took it all, or null when the save stayed contended.
+ * what it paid), 0 when the meter or the wallet cap took it all, or null when the save stayed contended. With
+ * `zero: false` a payout that would credit nothing is not recorded, so the key can be claimed again later. `also` (or
+ * `also(paid)`) and `guard` pass to writeSave: statements committed with the credit, and a condition it needs.
  */
-export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
+export async function grantOnce(env, accountId, src, c, key, now = Date.now(), { zero = true, also = [], guard = null } = {}) {
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
@@ -90,11 +104,12 @@ export async function grantOnce(env, accountId, src, c, key, now = Date.now()) {
     const s = economyOf(data);
     const r = apply(s, { t: 'earn', src, c }, { now, meter: book.meter, trusted: true });
     const paid = r.ok ? r.c : 0;
+    if (!paid && !zero) return 0;
     keys[key] = paid;
     const old = Object.keys(keys);
     for (const k of old.slice(0, Math.max(0, old.length - GRANT_KEYS))) delete keys[k];
     if (r.ok) putEconomy(data, s);
-    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return paid;
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now, typeof also === 'function' ? also(paid) : also, guard)) return paid;
   }
   return null;
 }
