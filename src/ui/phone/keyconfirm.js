@@ -11,8 +11,8 @@ const SOCIAL = { block: 'Block', kick: 'Remove', remove: 'Remove', cancel: 'Canc
 /** The ask for a social row action (Friends, Nearby, Party, Messages, a profile), with the player's name. */
 export const socialAsk = (b) => {
   const verb = SOCIAL[b.dataset.act];
-  if (!verb || b.closest('.pf-staff')) return '';
-  const who = b.dataset.act === 'leave' ? '' : (b.closest('.ui-row, .ms-head')?.querySelector('.fr-name b, .ms-with') || b.closest('[data-app]')?.querySelector('.pf-name'))?.textContent.trim();
+  if (!verb || b.closest('.pf-staff') || (b.dataset.act === 'remove' && !b.closest('.pf-more'))) return '';
+  const who = b.dataset.act === 'leave' ? '' : (b.closest('.ui-row, .ms-head')?.querySelector('.fr-name b, .ms-with span') || b.closest('[data-app]')?.querySelector('.pf-name'))?.textContent.trim();
   return verb + (who ? ' ' + who : '') + '?';
 };
 

@@ -1769,6 +1769,7 @@ const UI = {
    * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number); resalebuy (a resold print among the Prints: its artist and number), resalepage (its page: number and seller), resalelist (Sell with a bought print) or resalesell (pricing it: fee, artist royalty and what you get); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
+   * window.__market is the stand-in itself, for tools/phonemoney-test.mjs.
    */
   async market(arg = 'list', tips = null) {
     localStorage.clear();
@@ -1809,6 +1810,7 @@ const UI = {
       buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
+    window.__market = market;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
     phone.openApp('market');
