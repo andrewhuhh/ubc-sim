@@ -501,6 +501,7 @@ const UI = {
     document.body.append(root);
     const phone = new Phone({ root, place: 'UBC', name: () => 'Andrew', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
     const bank = bankApp({ transfers, social, mask: (t) => t, open() {} });
+    if (q.has('moneykeys')) window.moneyFixture = { phone, bank, transfers, social };
     phone.addApp(bank);
     root.classList.add('held-in');
     bank.compose('LUCA4K2', 'send', { c: 1250, memo: 'lunch' });
@@ -1712,6 +1713,7 @@ const UI = {
     } : null;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
+    if (q.has('moneykeys')) window.moneyFixture = { phone, market };
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1891,7 +1893,14 @@ const UI = {
     const courier = new Courier({ player: { pos: { x: 0, z: 0 } }, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop });
     await courier.refresh();
     phone.addApp(courierApp({ courier }));
+    const { Held } = await import('../src/player/held.js');
+    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.open('phone');
+    root.classList.add('held-in');
+    window.__courier = { phone, courier, held };
     phone.openApp('courier');
+    phone.syncShortcuts(held.esc);
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
@@ -1936,7 +1945,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
+    const hud = arg === 'hud' || arg === 'call' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -1951,7 +1960,11 @@ const UI = {
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => !hud, putAway: noop, buzz: noop, play: noop });
     phone.home();
-    const notices = new Notices({ phone, el, toast, out: () => !hud, open: noop });
+    const { pushEsc } = await import('../src/core/escape.js');
+    const phoneEsc = () => phone.back();
+    if (!hud) pushEsc(phoneEsc);
+    const notices = new Notices({ phone, el, toast, out: () => !hud, phoneEsc: () => phoneEsc, open: noop });
+    window.__notices = notices;
     const incoming = new Set(['CODE001']);
     const social = { relation: (c) => (incoming.has(c) ? 'incoming' : null), isFriend: (c) => c === 'CODE005', act: async () => null, name: (c) => (c === 'CODE005' ? 'Sophie L' : null), canWave: () => true, wave: async () => 'ok' };
     const party = { id: null, invites: new Map([['CODE002', {}]]), accept: () => true, decline: noop };
@@ -1967,6 +1980,7 @@ const UI = {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       notices.post(partyNote(party, 'CODE002', 'maya.k'));
     } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'call') notices.post(callNote(calls, 'Priya is calling'));
     else if (arg === 'who' || arg === 'whotray') {
       const { FUNNEL } = await import('../src/net/protocol.js');
       if (arg === 'whotray') {
@@ -2005,7 +2019,8 @@ const UI = {
       incoming.clear();
       await notices.answer(notices.top.note, 0);
     } else notices.post(partyNote(party, 'CODE002', 'maya.k'));
-    notices.arm(true);
+    if (!hud) phone.syncShortcuts(phoneEsc);
+    notices.arm(notices.target()?.notice);
     await frames(6);
   },
   /**
@@ -2687,18 +2702,25 @@ const UI = {
   /**
    * The notebook (ui/notebook/notebook.js) held open as main.js opens it, on a save: 'new' (nothing yet), 'full' (every
    * fish and event fish caught, a v2 handbook) or 'legacy' (a v1 handbook and an old fish book), at a page (@<n>, else
-   * the first) with the HUD shown or hidden (!hud). window.notebook reports what the open spread shows.
+   * the first) with the HUD shown or hidden (!hud). 'mastery@dex&pick=finish' focuses an unlocked finish.
+   * window.notebook reports what the open spread shows.
    */
   async notebook(arg = 'full') {
     localStorage.clear();
-    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+    if (matchMedia('(pointer: coarse)').matches) {
+      document.body.classList.add('touch');
+      document.documentElement.style.setProperty('--ui-safe-t', '40px');
+      document.documentElement.style.setProperty('--ui-safe-b', '24px');
+    }
     const [save, at] = arg.replace('!hud', '').split('@'), now = Date.UTC(2026, 11, 7, 20, 0, 0);
     const { LOOT } = await import('../src/activities/fishing/fishloot.js');
     const caught = (it, i) => [it.id, { n: 1 + (i % 4), kg: Array.isArray(it.kg) ? it.kg[0] : 1, cm: Array.isArray(it.cm) ? it.cm[0] : 0, first: now - i * 86400e3, at: 'Spanish Banks', c: ['day', 'sand'], g: 1 + (i % 3), ...(i % 5 ? {} : { s: 1, p: 1 }) }];
     const put = (k, v) => localStorage.setItem('ubcsim.' + k, JSON.stringify(v));
-    if (save === 'full') {
+    if (save === 'full' || save === 'mastery') {
       const fish = LOOT.filter((it, i) => !it.fabled && i % 3 !== 1);
-      put('fishbook', { total: fish.length * 2, species: Object.fromEntries(fish.map(caught)) });
+      const species = Object.fromEntries(fish.map(caught));
+      if (save === 'mastery') for (const v of Object.values(species)) v.x = 100;
+      put('fishbook', { total: fish.length * 2, species });
       put('handbook', { v: 2, found: { fishing: now - 9e8, bike: now - 9e8 }, stamps: {}, dex: {}, unread: [] });
       put('stats', { 'bike.m': 12000, 'bike.top': 12 });
     } else if (save === 'legacy') {
@@ -2709,23 +2731,40 @@ const UI = {
     if (!arg.includes('!hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="hud-btns"></div></div>');
     const { QuestBook } = await import('../src/activities/quests/questbook.js');
     const quests = new QuestBook();
-    if (save === 'quests') {
+    if (save === 'quests' || save === 'mastery') {
       quests.load([{ id: 'homecoming', step: 2 }], 'capture');
       quests.update({ state: 'taken', from: 'bluechip', to: 'totem' });
     }
-    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    const { Held } = await import('../src/player/held.js');
+    const { bindings } = await import('../src/core/bindings.js');
+    bindings.context(() => { throw new Error('Binding context read before notebook startup finished'); });
+    const held = new Held({ player: {}, blocked: () => false, release() {}, lock() {} });
+    const close = () => held.close();
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close, name: () => 'Sam', look: () => null, photo: () => null });
+    bindings.context(() => ({}));
+    nb.update(0, true);
+    held.register({ id: 'notebook', root: nb.root, onKey: (e) => nb.onKey(e), onOpen: () => { nb.show(true, held.esc); nb.root.classList.add('held-in'); }, onClose: () => nb.show(false) });
+    nb.onCue = () => held.toggle('notebook');
     document.body.append(nb.root);
     const report = () => ({ page: nb.page, pages: nb.pages?.length ?? 0, hidden: nb.root.hidden, left: nb.left.textContent.trim().length, right: nb.right.textContent.trim().length, svgs: nb.root.querySelectorAll('.nb-page svg').length, keys: [nb.pages?.[nb.page]?.key, nb.pages?.[nb.page + 1]?.key] });
-    window.notebook = { nb, report, cycle: [] };
-    nb.show(true);
+    window.notebook = { nb, held, report, cycle: [] };
+    nb.onCue();
     window.notebook.cycle.push(report());
-    nb.show(false);
-    nb.show(true);
+    close();
+    nb.onCue();
     window.notebook.cycle.push(report());
     if (at) {
-      const i = at === 'last' ? nb.pages.length - 1 : at === 'event' ? nb.pages.findIndex((p) => p.ids?.includes('fish:starryflounder')) : +at;
+      const i = at === 'last' ? nb.pages.length - 1 : at === 'event' ? nb.pages.findIndex((p) => p.ids?.includes('fish:starryflounder')) : Number.isNaN(+at) ? nb.pages.findIndex((p) => p.key === at) : +at;
       nb.page = nb.pageAt(i);
       nb.render();
+    }
+    if (q.has('pick')) {
+      const pick = q.get('pick');
+      if (pick === 'cue') close();
+      else {
+        nb.book.querySelector(pick === 'finish' ? '[data-finish]' : '[data-go]').focus();
+        nb.keys.sync();
+      }
     }
     window.notebook.cycle.push(report());
     await frames(4);
@@ -2737,6 +2776,11 @@ const UI = {
    */
   async fieldguide(arg = 'spanish') {
     localStorage.clear();
+    if (matchMedia('(pointer: coarse)').matches) {
+      document.body.classList.add('touch');
+      document.documentElement.style.setProperty('--ui-safe-t', '40px');
+      document.documentElement.style.setProperty('--ui-safe-b', '24px');
+    }
     const [id = 'spanish', at] = arg.replace('!hud', '').split('@');
     const real = window.fetch;
     window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/') ? new Response(JSON.stringify({ big: { id: 'coho', kg: 6.2, cm: 70, name: 'Sam' } }), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));

@@ -7,6 +7,8 @@ import { face, paintFaces } from '../face.js';
 import { XFER } from '../../net/protocol.js';
 import { shownBalance, onBalance, money } from '../../economy/wallet.js';
 import { formatDuration } from '../../core/realtime.js';
+import { phoneShortcutAttr, setPhoneShortcut } from './shortcuts.js';
+import { moneyKeys, moneySteps } from './moneykeys.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' });
@@ -17,7 +19,8 @@ const ERRORS = {
   cap: 'Your wallet is full.', their_cap: 'Their wallet is full.', gone: 'Already closed.',
 };
 const err = (e) => ERRORS[e] || "Couldn't reach the bank.";
-const btn = (act, id, text, cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-id="' + esc(id) + '">' + text + '</button>';
+const keys = { send: 'weapon1', request: 'weapon2', decline: '4', cancel: '4', accept: '5', pay: '9' };
+const btn = (act, id, text, cls = 'sm', attrs = '') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-id="' + esc(id) + '"' + attrs + phoneShortcutAttr(keys[act === 'new' ? id : act]) + '>' + text + '</button>';
 const OPEN_LABEL = { sending: 'Sending…', accepting: 'Depositing…', returning: 'Returning…', paying: 'Paying…' };
 
 /** What a finished row was, from this player's side, and its signed amount. */
@@ -40,6 +43,8 @@ export function bankLine(transfers) {
 
 export function bankApp({ transfers, social, mask, open }) {
   let el = null, timer = 0, html = '', form = null, note = '', flash = '', busy = false;
+  const nav = moneyKeys();
+  const answering = new Set();
   const name = (t) => t.name || social.name(t.code) || 'Player';
   const look = (t) => t.look || social.friends.get(t.code)?.look;
   const memo = (t) => (t.memo ? ' · ' + esc(t.mine ? t.memo : mask(t.memo)) : '');
@@ -55,9 +60,11 @@ export function bankApp({ transfers, social, mask, open }) {
       btn('new', 'send', 'Send', 'sm primary') + btn('new', 'request', 'Request') + '</span></div>');
     if (flash) out.push('<p class="bk-note">' + esc(flash) + '</p>');
     const wait = transfers.waiting, mine = transfers.open.filter((t) => !wait.includes(t));
+    out.push(moneySteps(wait.length || mine.some((t) => t.state === 'pending' && t.mine)));
     if (wait.length) {
       out.push('<h3 class="ui-h">For you</h3><ul class="ui-group fr-list bk-list">' + wait.map((t) => row(t, (t.kind === 'send' ? 'Sent you ' : 'Requests ') + money(t.c) + memo(t), '',
-        btn('decline', t.id, 'Decline') + btn(t.kind === 'send' ? 'accept' : 'pay', t.id, t.kind === 'send' ? 'Accept' : 'Pay', 'sm primary'))).join('') + '</ul>');
+        btn('decline', t.id, 'Decline') + (t.kind === 'send' ? btn('accept', t.id, 'Accept', 'sm primary')
+          : btn('pay', t.id, 'Pay', 'sm primary', ' data-recipient="' + esc(t.code) + '" data-money-ask="Pay ' + esc(name(t)) + ' · ' + money(t.c) + '"')))).join('') + '</ul>');
     }
     if (mine.length) {
       out.push('<h3 class="ui-h">Waiting</h3><ul class="ui-group fr-list bk-list">' + mine.map((t) => {
@@ -87,12 +94,12 @@ export function bankApp({ transfers, social, mask, open }) {
     const gated = send && !transfers.verified;
     const label = !send ? 'Request' : form.confirm ? CONFIRM : 'Send';
     return '<form class="bk-form ui-group" autocomplete="off">' +
-      '<div class="ui-tabs bk-kind"><button type="button" data-kind="send"' + (send ? ' class="on"' : '') + '>Send</button><button type="button" data-kind="request"' + (!send ? ' class="on"' : '') + '>Request</button></div>' +
+      '<div class="ui-tabs bk-kind"><button type="button" data-kind="send"' + phoneShortcutAttr(keys.send) + (send ? ' class="on"' : '') + '>Send</button><button type="button" data-kind="request"' + phoneShortcutAttr(keys.request) + (!send ? ' class="on"' : '') + '>Request</button></div>' +
       '<label class="bk-field"><span>' + (send ? 'To' : 'From') + '</span><select class="ui-select" name="to">' + friends.map((f) => '<option value="' + esc(f.code) + '"' + (f.code === form.code ? ' selected' : '') + '>' + esc(f.name || 'Player') + '</option>').join('') + '</select></label>' +
       '<label class="bk-field"><span>$</span><input class="ui-input" name="c" type="number" min="' + XFER.min / 100 + '" max="' + XFER.max / 100 + '" step="0.01" inputmode="decimal" placeholder="0.00" value="' + (form.c ? form.c / 100 : '') + '" aria-label="Amount"></label>' +
       '<input class="ui-input" name="memo" maxlength="' + XFER.memo + '" placeholder="Memo (optional)" value="' + esc(form.memo) + '">' +
-      (gated ? '<button type="button" class="ui-btn primary" data-act="email">Add email to send</button>'
-        : '<button type="submit" class="ui-btn primary' + (form.confirm ? ' on armed' : '') + '"' + (form.confirm ? ' aria-description="' + esc(note) + '"' : '') + (busy ? ' disabled' : '') + '>' + label + '</button>') +
+      (gated ? '<button type="button" class="ui-btn primary" data-act="email"' + phoneShortcutAttr('4') + '>Add email to send</button>'
+        : '<button type="submit" class="ui-btn primary' + (form.confirm ? ' on armed' : '') + '"' + phoneShortcutAttr(!send ? '6' : form.confirm ? '9' : '5') + (form.confirm ? ' aria-description="' + esc(note) + '"' : '') + (busy ? ' disabled' : '') + '>' + label + '</button>') +
       '<small class="bk-note">' + esc(note || (send ? 'Returns in 24 h unless accepted.' : '')) + '</small></form>';
   };
 
@@ -102,6 +109,7 @@ export function bankApp({ transfers, social, mask, open }) {
     if (next === html) return;
     if (el.contains(document.activeElement) && document.activeElement.matches('input')) return;
     el.innerHTML = html = next;
+    for (const b of el.querySelectorAll('.bk-list button')) b.disabled = answering.has(b.dataset.id);
     paintFaces(el);
   };
   const redraw = () => { html = ''; draw(); };
@@ -141,6 +149,8 @@ export function bankApp({ transfers, social, mask, open }) {
     id: 'bank',
     name: 'Bank',
     icon: ICONS.bank,
+    shortcutRoot: nav.shortcutRoot,
+    onShortcut: nav.onShortcut,
     draw,
     /** Opens the form on friend \`code\` the next time the app opens, with { c, memo } filled in; the player still sends and confirms. */
     compose: (code, kind = 'send', fill) => start(kind, code, fill),
@@ -154,6 +164,7 @@ export function bankApp({ transfers, social, mask, open }) {
     up: () => (form ? 'Bank' : null),
     render(root) {
       el = root;
+      nav.bind(el);
       el.addEventListener('input', (e) => {
         if (!form) return;
         const t = e.target;
@@ -164,7 +175,7 @@ export function bankApp({ transfers, social, mask, open }) {
           form.confirm = false;
           note = '';
           const b = el.querySelector('button[type="submit"]');
-          if (b) { b.textContent = 'Send'; b.classList.remove('on', 'armed'); b.removeAttribute('aria-description'); }
+          if (b) { b.textContent = 'Send'; b.classList.remove('on', 'armed'); b.removeAttribute('aria-description'); setPhoneShortcut(b, '5'); }
           el.querySelector('.bk-note').textContent = 'Returns in 24 h unless accepted.';
         }
         html = '';
@@ -183,6 +194,8 @@ export function bankApp({ transfers, social, mask, open }) {
         submit();
       });
       el.addEventListener('click', async (e) => {
+        const step = e.target.closest('[data-step]');
+        if (step) return nav.step(step);
         const k = e.target.closest('[data-kind]');
         if (k && form) {
           form.kind = k.dataset.kind;
@@ -198,8 +211,12 @@ export function bankApp({ transfers, social, mask, open }) {
           return redraw();
         }
         if (act === 'email') return open('settings', 'account');
+        const id = b.dataset.id;
+        if (answering.has(id)) return;
+        answering.add(id);
         b.disabled = true;
         const fail = await transfers.answer(act, b.dataset.id);
+        answering.delete(id);
         flash = fail ? err(fail) : '';
         redraw();
         if (fail) setTimeout(() => { flash = ''; redraw(); }, 2400);
@@ -214,6 +231,13 @@ export function bankApp({ transfers, social, mask, open }) {
       clearInterval(timer);
       timer = setInterval(draw, 30000);
     },
-    onLeave: () => clearInterval(timer),
+    onLeave() {
+      nav.clear();
+      if (form?.confirm) {
+        form.confirm = false;
+        note = '';
+      }
+      clearInterval(timer);
+    },
   };
 }

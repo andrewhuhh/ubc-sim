@@ -2,7 +2,7 @@ import './render/instancecolor.js';
 import './render/lightloop.js';
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { guardUpdates, keepAlive } from './core/guard.js';
-import { setEscBase, unlockPointer } from './core/escape.js';
+import { setEscBase, unlockPointer, WORLD_ESC } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { keepClear } from './world/clear.js';
@@ -336,6 +336,7 @@ const phone = new Phone({
   onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
+  shortcutBusy: () => mp.chat.isOpen || focused() || clubs.busy,
   putAway: () => held.close(),
   noted: tabIcon.waiting,
   buzz: (n) => {
@@ -347,7 +348,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', open: (app, topic) => openPhone(app, false, topic) });
+const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => openPhone(app, false, topic) });
 const shownName = () => (account.online && account.name) || myLook().name;
 const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
 onAccount(askNameInPlay);
@@ -487,6 +488,7 @@ let focusView = false;
 const busStops = new BusStops({
   scene, player: null, sound, toast, open: openGround, stops: data.stops, trees: data.trees, roads: data.roads,
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
+  shortcutBusy: () => mp.chat.isOpen,
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'gear', 'fight', 'driving', 'study', 'sport', 'realm', 'hub'),
   resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
@@ -873,6 +875,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => {
   if (isTyping(e) || !held.active || state !== 'play') return;
   if (phone.app === 'tips' && held.active === 'phone' && (e.code === 'Tab' || (e.target.closest?.('#phone button, #phone summary') && ['Space', 'Enter'].includes(e.code)))) {
+    phone.preventButtonRepeat(e);
     e.stopImmediatePropagation();
     return;
   }
@@ -883,7 +886,9 @@ addEventListener('keydown', (e) => {
 
 const press = new PressHold();
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'interact') || e.repeat || isTyping(e) || state !== 'play' || focused() || !target?.act) return;
+  if (isTyping(e) || state !== 'play' || focused()) return;
+  if (notices.onKey(e, target)) return e.stopImmediatePropagation();
+  if (e.repeat || !K.is(e, 'interact') || !target?.act) return;
   e.stopImmediatePropagation();
   if (target.hold) press.down(target, performance.now(), !!e.touch);
   else target.act();
@@ -902,6 +907,10 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (busStops.open) return;
+  if (K.is(e, 'handbook') && handbook.openKey(e) && held.open('notebook')) {
+    e.preventDefault();
+    return setState('play');
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
@@ -939,7 +948,6 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
   if (K.is(e, 'parcels') && held.open('parcels')) setState('play');
-  if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
     store.set('northUp', minimap.northUp);
@@ -1415,10 +1423,11 @@ held = new Held({
   stow: (on) => { clubGear.stowed = fight.stowed = fishing.stowed = on; },
   posing: () => !!selfie,
 });
-held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
+handbook.cueOwner = () => !mp.chat.isOpen && !busStops.open && !knockcam.active && (held.free ? held.esc : WORLD_ESC);
+held.register({ id: 'notebook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => handbook.onKey(e), onOpen: () => handbook.show(true, held.esc), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
-  if (!app) return phone.onKey(e);
+  if (!app) return phone.onKey(e, held.esc);
   if (e.repeat) return true;
   if (phone.app === app) held.close();
   else phone.openApp(app);
@@ -1510,7 +1519,11 @@ const photo = new PhoneCamera({
 phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
 linkNotebook(handbook);
-phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos) });
+phone.addApp({
+  id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos),
+  shortcutRoot: (e) => fullMap.shortcutRoot(e),
+  shortcutSelection: () => fullMap.controls.querySelector('button:focus'),
+});
 const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
@@ -1574,7 +1587,7 @@ phone.addApp(partyScreen);
 party.listen('change', () => phone.badge('party', party.invites.size > 0 && !party.id));
 const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), zones: zoneSnap, doors: allDoors(data.entrances) });
 const marks = new Marks({ tracker, scene, camera, player: P, ground: heightAt, physics, sound, toast, party, zone: () => hubs.zone, snap, trace: (a, b) => clubGear.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
-const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !clubGear.active && !fight.active, resolve: (t) => {
+const trackOffer = new TrackOffer({ marks, ready: () => marks.ctx.can() && !focused() && !clubGear.active && !fight.active, resolve: (t) => {
   const p = t.x != null ? t : places.find(t.name) || places.list.find((o) => o.name.startsWith(t.name + ' '));
   return p ? { name: t.name, x: p.x, z: p.z } : null;
 } });
@@ -1780,7 +1793,7 @@ function updatePrompt() {
   const held = target?.press || press;
   el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
   el.classList.toggle('intent', held.intent);
-  notices.arm(!!target?.notice);
+  notices.arm(target?.notice);
 }
 
 function hourSetting() {
@@ -1829,6 +1842,7 @@ const markers = () => ({
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
+  shortcutOwner: held.esc,
   physics,
   places: places.list,
   markers: () => ({ ...markers(), stops: busStops.markers() }),
@@ -2038,7 +2052,7 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
+const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, scale: () => quality.scale, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...quests.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).then(() => shopPhone?.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
@@ -2174,6 +2188,7 @@ function frame(now) {
   knockcam.update(dt);
   prof.lap('knockcam');
   held.update(dt);
+  if (held.active === 'phone') phone.syncShortcuts(held.esc);
   study.update(dt);
   prof.lap('held');
   courier.update(dt);
@@ -2352,7 +2367,7 @@ function frame(now) {
     homeNudge?.tick(dt);
     cinematic.update(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
-    marks.update(state === 'play', raceBeam());
+    marks.update(state === 'play', raceBeam(), trackOffer.sync());
     touch?.update();
     world.crowd.hud(camera, state === 'play' && !realm.inside);
     if (mapOpen()) fullMap.draw();

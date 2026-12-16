@@ -6,13 +6,29 @@
 // ended call. A question (ask) shows every answer plain and never takes E, so no answer is favoured or picked by
 // accident. The builders below turn each source's event into a note; one from another player (a message, a friend
 // request, a wave, a party or room invite, a call) is `social`, which lights the tab icon's dot (ui/tabicon.js).
-import { bindings as K } from '../core/bindings.js';
+import { bindings as K, keyName, norm } from '../core/bindings.js';
+import { ownsEsc, WORLD_ESC } from '../core/escape.js';
 import { TOUCH } from '../core/quality.js';
+import { PARTY } from '../net/protocol.js';
+import { canShortcut, pressShortcut, setShortcut } from './kit/shortcut.js';
 import { WAVE_ERRORS } from './phone/socialerrors.js';
+import { phoneShortcutReserved } from './phone/shortcuts.js';
 
 const SHOW_MS = 6000;
 const SAY_MS = 2200;
 const FRIEND_ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
+const WORLD = phoneShortcutReserved('').concat('chat', 'command');
+const OTHER = WORLD.filter((id) => id !== 'interact');
+const blocked = (code, reserved) => reserved.some((id) => id === code || K.is(code, id));
+const interact = (code) => !['Shift', 'Ctrl', 'Meta', 'Alt'].includes(code) && !blocked(code, OTHER);
+const enabled = (b) => !b.matches(':disabled') && !b.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]') && (document.activeElement === document.body || document.activeElement === b);
+const modified = (e) => e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
+
+function choice(button, digit, reserved) {
+  const conflicts = reserved && enabled(button) ? ['Digit' + digit, 'Numpad' + digit].filter((code) => blocked(code, reserved)) : null;
+  const spec = conflicts && [digit, ...conflicts].join(' ');
+  if (button.dataset.shortcut !== (spec || undefined)) setShortcut(button, spec && digit, conflicts || []);
+}
 
 /** The note's one HUD line: `line` when given (text or toast parts), else "from: text" or its label. */
 const lineOf = (n) => n.line ?? (n.from ? n.from + ': ' + n.text : n.label);
@@ -22,10 +38,14 @@ export class Notices {
   constructor(ctx) {
     this.ctx = ctx;
     this.top = null;
-    Object.assign(ctx.phone.ctx, { answer: (n, i) => this.answer(n, i), attach: (el, n, close) => this.attach(el, n, close) });
+    Object.assign(ctx.phone.ctx, {
+      answer: (n, i) => this.answer(n, i),
+      attach: (el, n, close) => this.attach(el, n, close),
+      bannerActs: (n, reserved) => this.bannerActs(n, reserved),
+    });
     ctx.el.addEventListener('click', (e) => {
       const t = this.live;
-      if (t?.el === ctx.el && t.note.open && !e.target.closest('.note-acts')) this.go(t.note.open);
+      if (t?.el === ctx.el && t.note.open && !e.target.closest('.note-acts, .ui-x')) this.go(t.note.open);
     }, true);
   }
 
@@ -50,9 +70,18 @@ export class Notices {
 
   /** Puts note's acts on el (the HUD toast or the phone banner) and makes it the newest note on screen. */
   attach(el, note, close) {
+    this.clearKeys();
+    let body;
+    if (!TOUCH && el === this.ctx.el && note.open) {
+      body = document.createElement('button');
+      body.type = 'button';
+      body.className = 'note-open';
+      body.append(...(el.childNodes ?? el.children));
+      el.replaceChildren(body);
+    }
     const box = document.createElement('span');
     box.className = note.ask ? 'note-acts ask' : 'note-acts';
-    box.innerHTML = note.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i || note.ask ? 'ghost' : 'primary') + '" data-i="' + i + '">' + (!i && !note.ask && !TOUCH && K.bound('interact').length ? K.hint('interact') : '') + '<span></span></button>').join('');
+    box.innerHTML = note.acts.map((a, i) => '<button type="button" class="ui-btn sm note-act ' + (i || note.ask ? 'ghost' : 'primary') + '" data-i="' + i + '"><span></span></button>').join('');
     note.acts.forEach((a, i) => { box.children[i].lastChild.textContent = a.label; });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-i]');
@@ -60,7 +89,7 @@ export class Notices {
       if (b) this.answer(note, +b.dataset.i);
     });
     el.append(box);
-    this.top = { note, el, box, close };
+    this.top = { note, el, box, body, close };
   }
 
   /** The newest note still on screen and answerable, or null; one on the phone's banner only while the phone is out. */
@@ -72,12 +101,82 @@ export class Notices {
   /** The interact target for resolveTarget when nothing in the world shows a prompt: E answers the newest note, or null. */
   target() {
     const t = this.live;
-    return t && !t.note.ask ? { key: 'notice', notice: true, act: () => this.answer(t.note, 0) } : null;
+    return t && !t.note.ask && this.owner(t) && enabled(t.box.children[0]) ? { key: 'notice', notice: t } : null;
   }
 
-  /** Shows the interact key on the newest note's first act while it holds E. */
-  arm(on) {
-    this.top?.box.toggleAttribute('data-armed', on && !!this.live);
+  clearKeys() {
+    const t = this.top;
+    if (!t?.keys) return;
+    for (const button of t.keys) setShortcut(button, null);
+    t.keys = null;
+  }
+
+  owner(t) {
+    const { phone } = this.ctx;
+    if (!t || !document.hasFocus() || phone.ctx.shortcutBusy?.() || !K.live('weapon1') || t.note.stale?.()) return null;
+    const banner = t.el !== this.ctx.el;
+    if (banner !== this.ctx.out() || (banner && (phone.trayOn || phone.drag.moved || phone.bannerNote !== t.note))) return null;
+    const owner = banner ? this.ctx.phoneEsc?.() : WORLD_ESC;
+    return ownsEsc(owner) ? owner : null;
+  }
+
+  bannerActs(note, reserved) {
+    const t = this.live;
+    if (TOUCH || !t || t.el === this.ctx.el) return null;
+    t.reserved = note === t.note && reserved && this.owner(t) ? WORLD.concat(reserved) : null;
+    this.choices(t, t.reserved);
+    return t.reserved ? t.box : null;
+  }
+
+  choices(t, reserved) {
+    t.keys ??= t.body ? [t.body, ...t.box.children] : [...t.box.children];
+    if (t.body) choice(t.body, '9', reserved);
+    for (let i = t.note.ask ? 0 : 1; i < t.box.children.length; i++) {
+      choice(t.box.children[i], t.note.ask ? String(4 + i) : '8', reserved);
+    }
+  }
+
+  arm(granted) {
+    if (TOUCH) return;
+    const t = this.live, owner = this.owner(t);
+    if (!owner) return this.clearKeys();
+    this.choices(t, owner === WORLD_ESC ? WORLD : t.reserved);
+    if (t.note.ask) return;
+    const b = t.box.children[0];
+    const code = granted === t && enabled(b) && K.live('interact') && K.bound('interact').find(interact);
+    const label = code && keyName(code);
+    if (label && b.dataset.keycap !== label) b.dataset.keycap = label;
+    else if (!label && b.dataset.keycap) delete b.dataset.keycap;
+  }
+
+  onKey(e, target) {
+    const t = this.live;
+    const native = t && (e.target?.closest?.('.note-acts') === t.box || e.target === t.body);
+    if (native && ['Enter', 'Space'].includes(norm(e.code)) && (modified(e) || !this.owner(t))) {
+      e.preventDefault();
+      return true;
+    }
+    if (e.repeat) {
+      if (!t || t.el !== this.ctx.el || norm(e.code) !== 'Enter') return false;
+      if (pressShortcut(e, t.el, WORLD_ESC)) return true;
+      if (!native) return false;
+      e.preventDefault();
+      return true;
+    }
+    if (target?.notice && K.is(e, 'interact')) {
+      const b = t?.box.children[0];
+      if (target.notice !== t || !interact(norm(e.code))) return true;
+      const owner = this.owner(t);
+      const allowed = TOUCH
+        ? owner && !e.touch && !e.defaultPrevented && !modified(e) && enabled(b) && b.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        : b.dataset.keycap && canShortcut(e, b, owner);
+      if (allowed) {
+        e.preventDefault();
+        b.click();
+      }
+      return true;
+    }
+    return !!t?.keys && this.owner(t) === WORLD_ESC && !blocked(norm(e.code), WORLD) && pressShortcut(e, t.keys, WORLD_ESC);
   }
 
   go(open) {
@@ -134,12 +233,15 @@ export const waveNote = (social, code) => {
 };
 
 /** A party invite: Join or Decline, or Open (the Party app) while you're already in a party; stale once it expires. */
-export const partyNote = (party, code, name) => ({
-  icon: 'party-popper', social: true, from: name, text: 'Party invite', line: name + ' invited you to a party', open: ['party'],
-  stale: () => (party.invites.has(code) ? null : 'That invite has expired'),
-  acts: party.id ? [{ label: 'Open', open: ['party'] }]
-    : [{ label: 'Join', run: () => (party.accept(code) ? null : "Can't reach the server") }, { label: 'Decline', run: () => { party.decline(code); } }],
-});
+export const partyNote = (party, code, name) => {
+  const invite = party.invites.get(code), joined = !!party.id;
+  return {
+    icon: 'party-popper', social: true, from: name, text: 'Party invite', line: name + ' invited you to a party', open: ['party'],
+    stale: () => (!invite || party.invites.get(code) !== invite || performance.now() - invite.at >= PARTY.invite || !!party.id !== joined ? 'That invite has expired' : null),
+    acts: joined ? [{ label: 'Open', open: ['party'] }]
+      : [{ label: 'Join', run: () => (party.accept(code) ? null : "Can't reach the server") }, { label: 'Decline', run: () => { party.decline(code); } }],
+  };
+};
 
 /** A friend's invite into their dorm room (activities/residences/visits.js): Go or Decline; stale once it expires or is voided. */
 export const visitNote = (visits, inv) => {
@@ -174,11 +276,14 @@ export const callNote = (calls, text) => {
 };
 
 /** A friend's coin-flip challenge: Open shows the flip screen, where the stake is accepted; stale once it is answered or runs out. */
-export const flipNote = (flip, text) => ({
-  icon: 'coins', label: text, open: ['flip'],
-  stale: () => (flip.cur?.dir === 'in' && flip.cur.phase === 'ask' ? null : 'That flip has expired'),
-  acts: [{ label: 'Open', open: ['flip'] }],
-});
+export const flipNote = (flip, text) => {
+  const duel = flip.cur;
+  return {
+    icon: 'coins', label: text, open: ['flip'],
+    stale: () => (flip.cur === duel && duel?.dir === 'in' && duel.phase === 'ask' && (duel.until == null || duel.until > performance.now()) ? null : 'That flip has expired'),
+    acts: [{ label: 'Open', open: ['flip'] }],
+  };
+};
 
 /** The one identity question (ui/phone/whoask.js): FUNNEL.who's answers, Skip last; answer(key) keeps the pick. */
 export const whoNote = (keys, answer) => ({

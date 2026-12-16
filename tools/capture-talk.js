@@ -94,7 +94,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     engaged: new Proxy({}, { get: (t, k) => (k === 'feedback' ? () => game.feedback : off) }), mp: { chat: { get isOpen() { return game.chat; } }, openChat: () => (game.chat = true) }, phone: { app: null, screen: 'home' },
     busStops: { open: false, act: off, prompt: null }, posters: { viewing: null }, lobbies: { open: false }, fishing: { busy: false, equipped: false, state: null, board: { open: false }, refuseJump: none },
     study: { active: false }, quick: { free: false, relock: none }, turnCamera: () => { turned++; game.look.yaw += 0.01; },
-    dismiss: off, dismissedAt: () => 0, tips: { dismiss: off }, openGuide: none, openPhone: () => game.played.push('phone'),
+    notices: { onKey: off }, dismiss: off, dismissedAt: () => 0, tips: { dismiss: off }, openGuide: none, openPhone: () => game.played.push('phone'),
     P: player, drive: { press: () => toggles++, swap: none, ride: none, horn: none }, vehicleFirst: off, bikeDist: () => 99, toggleBike: () => toggles++,
     interiors: { act: off }, shops: { act: off }, farming: { act: off, plantSeed: none }, seats: { sitting: false }, clubs: { busy: false, table: null }, clubGear: { active: false }, fight: { active: false },
     garage: { down: none, up: none }, rig: { indoors: false }, toast: none, meets: { locked: false }, setOption: none, nextView: none, raceMode: { set: off }, voice: { press: () => (game.voice = true), release: () => (game.voice = false) },
