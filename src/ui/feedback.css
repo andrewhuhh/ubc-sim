@@ -9,3 +9,6 @@
 .fb-hint:empty { display: none; }
 .fb-spot[hidden] { display: none; }
 @media (max-width: 600px) { .fb-kind .ui-icon { display: none; } }
+.fb-esc { margin-left: auto; }
+.fb-send { display: inline-flex; align-items: center; gap: var(--ui-s1); margin-right: auto; }
+.fb-send[hidden] { display: none; }

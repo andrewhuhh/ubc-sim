@@ -10,8 +10,9 @@ import { FADE } from './realm.js';
 import { keyLive } from '../../economy/actions.js';
 import { economy } from '../../net/ledger.js';
 import { now, clock, formatDuration } from '../../core/realtime.js';
-import { bindings as K } from '../../core/bindings.js';
+import { bindings as K, keyHtml } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
+import { TOUCH } from '../../core/quality.js';
 
 /** How far (m) the player may drift while channelling, and the speed (m/s) that counts as moving. */
 const DRIFT = 0.35, MOVING = 0.8;
@@ -38,16 +39,18 @@ export class Recall {
     this.pill.className = 'ui-prompt recall-pill';
     this.pill.hidden = true;
     this.pill.addEventListener('click', () => this.cancel());
-    this.pill.innerHTML = '<span class="rc-ring" aria-hidden="true"></span><span class="rc-text"></span>';
+    this.pill.innerHTML = '<span class="rc-ring" aria-hidden="true"></span><span class="rc-text"></span>' + (TOUCH ? '' : '<kbd class="ui-key sm" data-act="recall" hidden></kbd>');
     this.text = this.pill.querySelector('.rc-text');
+    this.pillKey = this.pill.querySelector('kbd');
     ctx.hud?.append(this.pill);
     this.btn = document.createElement('button');
     this.btn.type = 'button';
     this.btn.id = 'home-btn';
     this.btn.className = 'hud-btn';
     this.btn.hidden = true;
-    this.btn.innerHTML = HOUSE + '<span class="hb-wait" hidden></span>';
+    this.btn.innerHTML = HOUSE + '<span class="hb-wait" hidden></span>' + (TOUCH ? '' : '<kbd class="ui-key xs ink hud-key" data-act="recall" hidden></kbd>');
     this.wait = this.btn.querySelector('.hb-wait');
+    this.key = this.btn.querySelector('kbd');
     this.btn.addEventListener('click', () => this.toggle());
     ctx.bar?.prepend(this.btn);
     addEventListener('keydown', (e) => {
@@ -177,9 +180,21 @@ export class Recall {
     this.draw();
   }
 
+  /** Shows the recall key's live binding on `kbd` while pressing it would act, refreshed on a remap (bindings refresh). */
+  cap(kbd, on) {
+    if (!kbd) return;
+    const code = on && K.live('recall') && K.bound('recall')[0], t = code && keyHtml(code);
+    if (t && kbd.dataset.h !== t) {
+      kbd.innerHTML = t;
+      kbd.dataset.h = t;
+    }
+    if (kbd.hidden === !!code) kbd.hidden = !code;
+  }
+
   draw() {
     const c = this.ch, show = !!c && this.ctx.playing();
     if (this.pill.hidden === show) this.pill.hidden = !show;
+    this.cap(this.pillKey, show);
     if (show) {
       const left = Math.max(0, RECALL.channel - c.t);
       const label = 'Home in ' + Math.ceil(left);
@@ -191,6 +206,7 @@ export class Recall {
     if (!holds) return;
     const wait = this.cooling, home = this.ctx.units.inside;
     this.btn.disabled = home;
+    this.cap(this.key, !home && (!wait || !!c));
     this.wait.hidden = !wait || home;
     if (wait && !home) {
       const s = clock(wait);

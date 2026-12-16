@@ -170,6 +170,9 @@ jobs:
       - name: Activity exits and shop presses on touch
         if: matrix.part == 3
         run: node tools/touchhold-test.mjs
+      - name: Dialog dismissal and shortcut hints
+        if: matrix.part == 2
+        run: node tools/dialogs-test.mjs
       - name: Phone home screen and app places
         if: matrix.part == 2
         run: node tools/phonehome-test.mjs

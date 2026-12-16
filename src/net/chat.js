@@ -5,6 +5,7 @@ import { store } from '../core/store.js';
 import { chatTab, stepScope, CHAT_TABS } from '../core/chatkey.js';
 import { CHAT, CHAT_GUARD, SOCIAL, safeText, cleanMessage, safeLink } from './protocol.js';
 import { icon } from '../ui/kit/icons.js';
+import { chatActions } from '../ui/chatactions.js';
 import { leadChip } from './levelrule.js';
 import { isContributor, contribChip } from '../ui/badges.js';
 import { replaced, hasLink, sameKey, repeatKey, nearSame } from './chatfilter.js';
@@ -159,9 +160,12 @@ export class Chat {
     this.mine = bucket(BURST, RATE);
     this.peers = new Map();
     this.buildTabs();
+    if (!TOUCH) this.actions = chatActions(this);
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.isComposing) return;
+      if (e.isComposing || e.keyCode === 229) return this.actions?.clear();
+      if (e.repeat && (e.key === 'Enter' || e.key === 'Tab')) return e.preventDefault();
+      if (this.actions?.key(e)) return;
       const tab = chatTab(e, { value: this.input.value, completing: this.completing?.() || false });
       if (tab && tab !== 'complete') {
         e.preventDefault();
@@ -236,7 +240,7 @@ export class Chat {
   buildTabs() {
     this.tabs = document.createElement('div');
     this.tabs.id = 'chat-tabs';
-    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>' + (TOUCH ? '' : '<kbd class="ui-key xs chat-tabkey">Tab</kbd>');
+    this.tabs.innerHTML = '<div class="ui-seg chat-seg" role="tablist"></div>';
     const seg = this.tabs.firstChild;
     seg.addEventListener('scroll', () => this.fadeTabs(), { passive: true });
     addEventListener('resize', () => this.fadeTabs());
@@ -302,6 +306,7 @@ export class Chat {
 
   drawTabs() {
     if (!this.tabs) return;
+    this.actions?.clear();
     const party = this.inParty(), blocked = this.scope === 'party' && !party, d = this.dm();
     const n = (c) => (c > 9 ? '9+' : String(c));
     this.root.dataset.scope = d ? 'dm' : this.scope;
@@ -510,6 +515,7 @@ export class Chat {
   open(text = '') {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
+    this.actions?.open();
     this.root.classList.add('open');
     if (this.cue) {
       this.cue.remove();
@@ -539,6 +545,7 @@ export class Chat {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this.actions?.close();
     if (this.tips?.frame === this.root) this.tips.hide();
     else this.tips?.hide('chatcmds');
     this.tagged = [];

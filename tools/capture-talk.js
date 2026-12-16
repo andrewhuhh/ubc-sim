@@ -99,7 +99,7 @@ export async function talkShot(arg = 'meet', SIZE, stage, frames) {
     interiors: { act: off }, shops: { act: off }, farming: { act: off, plantSeed: none }, seats: { sitting: false }, clubs: { busy: false, table: null }, clubGear: { active: false }, fight: { active: false },
     garage: { down: none, up: none }, rig: { indoors: false }, toast: none, meets: { locked: false }, setOption: none, nextView: none, raceMode: { set: off }, voice: { press: () => (game.voice = true), release: () => (game.voice = false) },
     openMap: none, minimap: {}, store: { set: none }, devPanel: {}, trav: { unstuck: none }, flashlight: { lights: off, toggle: none }, carry: { toggle: none }, toggleReady: off, setState: none,
-    lockPointer: none, physics: { segmentBlocked: () => 1 },
+    lockPointer: none, physics: { segmentBlocked: () => 1 }, partyHud: { onKey: off },
   };
   const heldFx = { get active() { return game.held.active; }, free: true, objs: new Map(), keydown: off, open: off, close: none };
   const run = (src) => new Function('fx', 'with (fx) { return (() => {\n' + src + '\n})(); }')(new Proxy(fx, { has: (t, k) => k in t }));

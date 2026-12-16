@@ -22,6 +22,7 @@ export class Dice {
     this.roll = null;
     this.msg = this.note = '';
     this.hint = 'Tap a face to bet';
+    this.spots = [FACES.map((face, i) => ({ label: 'Face ' + (i + 1) + ' ' + face, d: { f: String(i + 1) } }))];
     this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
     const mats = dieMaterials();
     this.materials = mats;

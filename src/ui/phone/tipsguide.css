@@ -19,6 +19,7 @@
 .tg-index-label { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-s1); margin: calc(var(--ui-s4) + var(--ui-s0)) var(--ui-s1) var(--ui-s2); }
 .tg-index-label b { font-size: var(--ui-t-md); }
 .tg-index-label span { color: var(--ph-ink-2); font-weight: 500; }
+.tg-keys { margin: 0 var(--ui-s1) var(--ui-s2); color: var(--ph-ink-2); text-shadow: none; letter-spacing: normal; }
 .tg-sage { --tg-paper: #dce9de; --tg-ink: #305948; --tg-hill: #adc7b5; }
 .tg-clay { --tg-paper: #f1e3d4; --tg-ink: #774a31; --tg-hill: #d5b89e; }
 .tg-sea { --tg-paper: #dbeaed; --tg-ink: #25586a; --tg-hill: #a4c7cd; }
