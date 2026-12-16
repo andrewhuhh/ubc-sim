@@ -37,3 +37,6 @@
 .pt-swatch.on { box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 4px var(--ui-gold); }
 .pt-swatch.now::after { content: ''; position: absolute; left: 50%; bottom: calc(-1 * var(--ui-s2)); width: var(--ui-s1); height: var(--ui-s1); border-radius: 50%; background: var(--ui-text); transform: translateX(-50%); }
 .pt-swatch:focus-visible { outline: var(--ui-focus); outline-offset: 2px; }
+.pt-keys { display: flex; flex: none; gap: var(--ui-s0); padding-left: var(--ui-s1); }
+.pt-keys kbd { margin: 0; }
+body:has(#chat.open) .pt-bar .pt-keys, body:has(#chat.open) .pt-bar [data-keycap]::before { visibility: hidden; }

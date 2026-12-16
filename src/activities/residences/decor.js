@@ -57,7 +57,10 @@ export class Decor {
     addEventListener('keydown', (e) => {
       if (!this.editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       const hit = keys.find(([id]) => K.is(e, id));
-      if (!hit) return;
+      if (!hit) {
+        if (this.bar.press(e, this.esc)) e.stopImmediatePropagation();
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat || hit[2]) hit[1]();

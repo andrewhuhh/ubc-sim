@@ -120,6 +120,7 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 #home-btn:disabled { opacity: 0.5; cursor: default; }
 #home-btn .hb-wait { position: absolute; left: 50%; bottom: calc(-1 * var(--ui-s4)); transform: translateX(-50%); padding: 0 var(--ui-s1); border-radius: var(--ui-r-sm); background: var(--ui-surface-hud); color: var(--ui-text-2); font: var(--ui-w-bold) var(--ui-t-xs)/var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 #home-btn .hb-wait[hidden] { display: none; }
+#home-btn kbd[hidden], #recall kbd[hidden] { display: none; }
 body.knocked #leave, body.held-open:not(.intro) #leave, body.focus-view #leave { visibility: hidden; }
 #prompt.hold > kbd:first-child { position: relative; }
 #prompt.hold > kbd:first-child::after { position: absolute; inset: calc(-1 * var(--ui-s1) - var(--ui-s0)); border-radius: 50%; background: conic-gradient(var(--ui-gold) calc(var(--hold, 0) * 1turn), var(--ui-scrim-2) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s0)), var(--ui-navy) calc(100% - var(--ui-s0))); mask: radial-gradient(farthest-side, transparent calc(100% - var(--ui-s0)), var(--ui-navy) calc(100% - var(--ui-s0))); content: ""; pointer-events: none; }
@@ -1423,6 +1424,7 @@ body.touch .nb-hint { display: none; }
 .ls-opt { padding: 0 0 var(--ui-s0); border: 0; border-bottom: 1px dotted var(--nb-ink); background: none; font: 400 var(--ui-t-sm) var(--ui-font-print); color: var(--nb-ink); cursor: pointer; }
 .ls-opt[aria-pressed="true"] { border-bottom: 2px solid var(--nb-blue); color: var(--nb-blue); font-weight: 700; }
 .ls-opt:focus-visible { outline: 2px solid var(--nb-blue); outline-offset: 2px; }
+#lease-sheet:not([data-keys]) button[data-keycap]::before, #lease-sheet[data-keys="off"] button[data-keycap]::before, #lease-sheet[data-keys="focus"] button[data-keycap]:not(:focus)::before, #lease-sheet[data-keys="armed"] button[data-keycap]:not(.armed)::before { display: none; }
 .fg-recs { margin: 0; }
 .fg-recs dt { margin-top: var(--ui-s3); }
 .fg-slot { display: grid; grid-template-columns: calc(var(--ui-s7) + var(--ui-s5)) minmax(0, 1fr) auto; align-items: end; gap: var(--ui-s3); min-height: calc(var(--ui-s6) + var(--ui-s2)); padding-bottom: var(--ui-s1); }

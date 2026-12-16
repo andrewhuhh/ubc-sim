@@ -5,7 +5,8 @@
 // its price. Each button calls the act of the same name; a tray piece calls pick(id).
 import { icon } from './kit/icons.js';
 import { TOUCH } from '../core/quality.js';
-import { bindings as K } from '../core/bindings.js';
+import { bindings as K, keyHtml } from '../core/bindings.js';
+import { setShortcut, pressShortcut } from './kit/shortcut.js';
 import { sheets, paintCell } from '../render/thumbsheets.js';
 import { DECOR_THUMBS } from '../activities/residences/decordata.js';
 import { posterImage } from '../net/posters.js';
@@ -15,36 +16,45 @@ styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/decorbar.css', document.baseURI).href;
 document.head.append(styles);
 
-/** The bar's buttons: act, icon, label, and for the turn and size groups the action whose key cap shows beside the icon. */
-const BUTTONS = [['done', 'check', 'Done'], 'sep', ['turnback', 'rotate-ccw', 'Turn back', 'decorTurnBack'], ['turn', 'rotate-cw', 'Turn', 'decorTurn'], 'sep',
-  ['smaller', 'minus', 'Smaller', 'decorSmaller'], ['bigger', 'plus', 'Bigger', 'decorBigger'], 'sep', ['store', 'box', 'Pack away'], ['next', 'chevron-right', 'Next']];
+/** The bar's buttons: act, icon, label, and the action whose key cap shows on a keyboard (beside the icon on the turn and size groups). */
+const BUTTONS = [['done', 'check', 'Done', 'furnish'], 'sep', ['turnback', 'rotate-ccw', 'Turn back', 'decorTurnBack'], ['turn', 'rotate-cw', 'Turn', 'decorTurn'], 'sep',
+  ['smaller', 'minus', 'Smaller', 'decorSmaller'], ['bigger', 'plus', 'Bigger', 'decorBigger'], 'sep', ['store', 'box', 'Pack away', 'decorStore'], ['next', 'chevron-right', 'Next', 'decorNext']];
+/** The icon-only buttons. */
+const SQUARE = new Set(['turnback', 'turn', 'smaller', 'bigger']);
+/** What stays live while decorating (core/bindings.js, the Decorating layer), so the tray's step keys never take one. */
+const RESERVED = ['decorPlace', 'decorTurn', 'decorTurnBack', 'decorNext', 'decorStore', 'decorSmaller', 'decorBigger', 'decorUp', 'decorDown', 'decorLeft', 'decorRight',
+  'furnish', 'forward', 'back', 'left', 'right', 'crouch', 'jump', 'sprint', 'voice', 'quickCursor', 'hideUi', 'fps', 'leave'];
 /** The nudge arrows (touch only): act, icon, label. */
 const NUDGE = [['left', 'arrow-left', 'Nudge left'], ['up', 'arrow-up', 'Nudge up'], ['down', 'arrow-down', 'Nudge down'], ['right', 'arrow-right', 'Nudge right']];
 
-/** One bar button: the transforms (`cap`, an action) and nudges are icon-only, a transform with its key cap on a keyboard; Done and Place keep a short label on touch. */
+/** One bar button: the transforms and nudges are icon-only; on a keyboard `cap` (an action) shows its key, filled in by DecorBar.caps; Done and Place keep a short label on touch. */
 function button(act, name, label, cap, nudge) {
-  const sq = !!(cap || nudge), keep = act === 'done' || act === 'place';
+  const sq = SQUARE.has(act) || !!nudge, keep = act === 'done' || act === 'place', kbd = cap && !TOUCH ? '<kbd class="ui-key xs" data-act="' + cap + '" hidden></kbd>' : '';
   return '<button type="button" class="ui-btn' + (act === 'place' ? ' primary' : '') + (sq ? ' dc-sq' : '') + (keep ? ' dc-keep' : '') + '" data-act="' + (nudge ? 'nudge' : act) + '"'
-    + (nudge ? ' data-dir="' + act + '"' : '') + ' aria-label="' + label + '">' + icon(name, 'sm') + (cap && !TOUCH ? K.hint(cap).replace('<kbd', '<kbd class="ui-key xs"') : '') + '<span>' + label + '</span></button>';
+    + (nudge ? ' data-dir="' + act + '"' : '') + ' aria-label="' + label + '">' + icon(name, 'sm') + (sq ? kbd : '') + '<span>' + label + '</span>' + (sq ? '' : kbd) + '</button>';
 }
+const step = (dir, label) => '<button type="button" class="dc-step" data-step="' + dir + '" aria-label="' + label + '"></button>';
 
 export class DecorBar {
   constructor() {
     this.dock = document.createElement('div');
     this.dock.className = 'dc-dock';
     this.dock.hidden = true;
-    this.dock.innerHTML = '<div class="dc-tray"></div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
-      + [...BUTTONS, ...(TOUCH ? ['sep', ...NUDGE.map((b) => [...b, null, 1])] : []), ['place', 'map-pin', 'Place']].map((b) => (b === 'sep' ? '<span class="dc-gap" aria-hidden="true"></span>' : button(...b))).join('') + '</div>';
+    this.dock.innerHTML = '<div class="dc-shelf">' + (TOUCH ? '' : step(-1, 'Previous piece')) + '<div class="dc-tray"></div>' + (TOUCH ? '' : step(1, 'Next piece')) + '</div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
+      + [...BUTTONS, ...(TOUCH ? ['sep', ...NUDGE.map((b) => [...b, null, 1])] : []), ['place', 'map-pin', 'Place', 'decorPlace']].map((b) => (b === 'sep' ? '<span class="dc-gap" aria-hidden="true"></span>' : button(...b))).join('') + '</div>';
     document.body.append(this.dock);
     this.tray = this.dock.querySelector('.dc-tray');
     this.el = this.dock.querySelector('.dc-bar');
     this.thumbs = sheets(DECOR_THUMBS.index, 1);
+    this.steps = [...this.dock.querySelectorAll('.dc-step')];
     this.key = '';
+    K.on(() => !this.dock.hidden && this.caps());
     this.dock.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || b.disabled) return;
       e.stopPropagation();
-      if (b.dataset.id) this.acts?.pick?.(b.dataset.id);
+      if (b.dataset.step) this.step(+b.dataset.step);
+      else if (b.dataset.id) this.acts?.pick?.(b.dataset.id);
       else this.acts?.[b.dataset.act]?.(b.dataset.dir);
     });
     this.place = this.el.querySelector('[data-act="place"]');
@@ -55,6 +65,40 @@ export class DecorBar {
   show(acts) {
     this.acts = acts;
     this.dock.hidden = false;
+    this.caps();
+  }
+
+  /** The bar's key caps and the tray's step keys, from the live bindings (on show and on a remap, never at boot). */
+  caps() {
+    if (TOUCH) return;
+    for (const kbd of this.el.querySelectorAll('kbd[data-act]')) {
+      const code = K.bound(kbd.dataset.act)[0], t = code ? keyHtml(code) : '';
+      if (kbd.dataset.h !== t) {
+        kbd.innerHTML = t;
+        kbd.dataset.h = t;
+      }
+      kbd.hidden = !code;
+    }
+    this.steps.forEach((b, i) => setShortcut(b, i ? 'BracketRight' : 'BracketLeft', RESERVED));
+  }
+
+  /** The tray's step keys while decorating: one fresh press takes the next or previous piece in hand. */
+  press(e, owner) {
+    return !TOUCH && !this.dock.hidden && pressShortcut(e, this.steps, owner);
+  }
+
+  /**
+   * Takes the tray's next (1) or previous (-1) piece from the one in hand: your pieces packed away, your prints and the
+   * shop's pieces, each only into the hand (a shop piece is bought only when it is placed). The print shelf's button and
+   * your posters on it stay pointer-only.
+   */
+  step(dir) {
+    const cells = [...this.tray.querySelectorAll('.dc-piece[data-id]')].filter((b) => b.dataset.id !== 'print' && !b.dataset.id.startsWith('poster:'));
+    if (!cells.length) return;
+    const at = cells.findIndex((b) => b.classList.contains('on'));
+    const next = cells[at < 0 ? (dir > 0 ? 0 : cells.length - 1) : (at + dir + cells.length) % cells.length];
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.acts?.pick?.(next.dataset.id);
   }
 
   /** Enables the buttons that can act now: { turn, turnback, smaller, bigger, nudge, store, next, place } booleans, and `buy`, the place button's label while a piece you don't own is in hand. */
@@ -63,8 +107,9 @@ export class DecorBar {
     const label = can.buy || 'Place';
     this.place.hidden = !TOUCH && !can.buy;
     this.place.classList.toggle('dc-buy', !!can.buy);
-    if (this.place.lastChild.textContent !== label) {
-      this.place.lastChild.textContent = label;
+    const span = this.place.querySelector('span');
+    if (span.textContent !== label) {
+      span.textContent = label;
       this.place.setAttribute('aria-label', label);
     }
   }
