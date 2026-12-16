@@ -15,27 +15,37 @@ export function watchKicks() {
       '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="go">' + (TOUCH ? '' : '<kbd class="ui-key sm">Enter</kbd> ') + 'Reconnect</button></div></div>';
     document.body.append(scrim);
     const btn = scrim.querySelector('button');
-    let down = false;
+    let held = false, closed = false;
     const enter = (e) => {
       if (e.key !== 'Enter' || e.isComposing) return;
+      if (closed && !e.repeat) return stop();
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat) return;
-      down = true;
+      if (e.repeat || closed) return;
+      held = true;
       btn.click();
     };
-    const stop = () => {
-      removeEventListener('keyup', up, true);
-      removeEventListener('keydown', enter, true);
+    const up = (e) => {
+      if (e.key !== 'Enter') return;
+      held = false;
+      if (closed) stop();
     };
-    const up = (e) => { if (e.key === 'Enter') stop(); };
+    const lost = () => {
+      held = false;
+      if (closed) stop();
+    };
+    function stop() {
+      removeEventListener('keydown', enter, true);
+      removeEventListener('keyup', up, true);
+      removeEventListener('blur', lost);
+    }
     addEventListener('keydown', enter, true);
+    addEventListener('keyup', up, true);
+    addEventListener('blur', lost);
     btn.focus();
     await dialog(scrim, { locked: true });
-    if (down) {
-      addEventListener('keyup', up, true);
-      setTimeout(stop, 1500);
-    } else stop();
+    closed = true;
+    if (!held) stop();
     scrim.remove();
     reconnect();
   });

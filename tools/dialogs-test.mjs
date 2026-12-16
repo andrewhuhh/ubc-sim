@@ -1,7 +1,8 @@
 // Dialog dismissal and its desktop hints, on the real modules through tools/capture.html with inert callbacks: Feedback
 // and the report dialog show an Esc cap and a Ctrl/Cmd+Enter cap on Send only while it can send; Esc closes them once,
 // even pressed again mid-transition; a held Ctrl+Enter or one inside IME composition sends nothing; a double Send
-// submits once; the sign-in Back step takes Esc once and shows its cap before play; Reconnect takes Enter once (a held
+// submits once; a held Enter or NumpadEnter on Reconnect never reaches the next focused button, while a fresh press
+// (after keyup, focus loss or a missed keyup) does; the sign-in Back step takes Esc once and shows its cap before play; Reconnect takes Enter once (a held
 // key or composition does nothing more). Touch shows no caps and keeps Esc working. Nothing leaves the page.
 // node tools/dialogs-test.mjs [--shots dir]
 import fs from 'node:fs';
@@ -118,6 +119,60 @@ for (const touch of [false, true]) {
     await page.waitForFunction(() => window.kickTest.opened.length === 2);
     await page.waitForTimeout(500);
     assert.equal(await page.evaluate(() => window.kickTest.opened.length), 2, 'double reconnect');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  if (!touch) for (const code of ['Enter', 'NumpadEnter']) await check('desktop held ' + code + ' on Reconnect never clicks the next focused button; a fresh press does', async () => {
+    const { page, errors, ctx } = await open('ui=kick', false);
+    await page.evaluate(() => {
+      const b = Object.assign(document.createElement('button'), { id: 'next', textContent: 'Next' });
+      document.body.prepend(b);
+      window.nextClicks = 0;
+      b.addEventListener('click', () => window.nextClicks++);
+    });
+    const kick = async () => {
+      await page.evaluate(() => window.kickTest.drop(4004));
+      await page.locator('.ui-dialog', { hasText: 'Disconnected' }).waitFor({ state: 'visible' });
+      await page.waitForTimeout(300);
+    };
+    const gone = async (n) => {
+      await page.waitForFunction((n) => window.kickTest.opened.length === n, n);
+      await page.locator('.ui-dialog', { hasText: 'Disconnected' }).waitFor({ state: 'detached' });
+      await page.evaluate(() => document.getElementById('next').focus());
+    };
+    const clicks = () => page.evaluate(() => window.nextClicks);
+
+    await kick();
+    await page.keyboard.down(code);
+    await gone(2);
+    for (let i = 0; i < 5; i++) await page.keyboard.down(code), await page.waitForTimeout(400);
+    assert.equal(await clicks(), 0, 'a held key clicked the next button');
+    assert.equal(await page.evaluate(() => window.kickTest.opened.length), 2, 'held key reconnected twice');
+    await page.keyboard.up(code);
+    await page.keyboard.press(code);
+    assert.equal(await clicks(), 1, 'a fresh press after keyup did not reach the next button');
+
+    await kick();
+    await page.keyboard.down(code);
+    await gone(3);
+    await page.evaluate(() => dispatchEvent(new Event('blur')));
+    await page.keyboard.up(code);
+    await page.keyboard.press(code);
+    assert.equal(await clicks(), 2, 'a fresh press after focus loss was eaten');
+
+    await kick();
+    await page.keyboard.down(code);
+    await gone(4);
+    const passed = await page.evaluate((code) => {
+      const e = new KeyboardEvent('keydown', { key: 'Enter', code, bubbles: true, cancelable: true });
+      document.getElementById('next').dispatchEvent(e);
+      return !e.defaultPrevented;
+    }, code);
+    assert.equal(passed, true, 'a fresh keydown after a missed keyup was eaten');
+    await page.keyboard.up(code);
+    await page.keyboard.press(code);
+    assert.equal(await clicks(), 3, 'the guard outlived its press');
     assert.deepEqual(errors, []);
     await ctx.close();
   });
