@@ -128,7 +128,7 @@ import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices, mouseKeys } from './core/bindings.js';
 import { opensChat, chatText } from './core/chatkey.js';
-import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
+import { dismissable, dismiss, dismissedAt, autoclose, setNight, syncClose } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
 import { ControlsPanel } from './ui/controls.js';
 import { lookSettings } from './ui/looksettings.js';
@@ -866,6 +866,7 @@ function turnCamera(dx, dy, k, sens) {
 
 let partyHud = null;
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const dismissFree = () => state === 'play' && !held.active && !busStops.open && !knockcam.active;
 
 addEventListener('keydown', (e) => {
   if (mp.chat.menuKey?.(e)) return e.stopImmediatePropagation();
@@ -898,7 +899,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || knockcam.active) return;
+  if (!K.is(e, 'dismiss') || e.repeat || isTyping(e) || !dismissFree()) return;
   if (performance.now() - dismissedAt() < 400 || dismiss() || tips.dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -2194,6 +2195,7 @@ function frame(now) {
   held.update(dt);
   if (held.active === 'phone') phone.syncShortcuts(held.esc);
   partyHud?.syncShortcut();
+  syncClose(dismissFree());
   study.update(dt);
   prof.lap('held');
   courier.update(dt);

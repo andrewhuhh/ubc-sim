@@ -60,6 +60,7 @@ body.touch .hud-key { display: none; }
 #race-card { left: 50%; bottom: calc(var(--ui-safe-b) + var(--ui-s7) * 2 + var(--ui-s5)); transform: translateX(-50%); width: calc(var(--ui-s7) * 6); max-width: 92vw; font-size: var(--ui-t-sm); }
 .rc-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-s2); font-weight: 800; color: var(--ui-text-strong); }
 .rc-head b { font-variant-numeric: tabular-nums; font-size: var(--ui-t-lg); }
+#race-card:not([data-live]) > .rc-head { padding-right: calc(var(--ui-x-chip) - var(--ui-x-in) + var(--ui-gap-sm)); }
 #rc-list { margin: var(--ui-s2) 0; }
 #rc-list:empty { display: none; }
 #rc-list li { padding: var(--ui-s1) var(--ui-s0); gap: var(--ui-s2); }
@@ -1092,7 +1093,8 @@ body.touch .fr-alert { font-size: var(--ui-t-h); }
 .find-card .fc-grade b.toxic { color: var(--ui-red); }
 .find-card .fc-price { margin: 0; font-family: var(--ui-font-display); font-size: var(--ui-t-xl); font-weight: var(--ui-w-heavy); color: var(--ui-gold-hi); }
 .find-card.lost { border-left-color: var(--ui-red); }
-.find-card > .ui-x, .find-card[data-timed]::after { display: none; }
+.find-card > .ui-x:not(.ui-hot), .find-card[data-timed]::after { display: none; }
+.find-card > .ui-x.ui-hot { position: relative; top: auto; right: auto; flex: none; margin-block: calc(-1 * var(--ui-s1)); }
 .fc-grade { font-size: var(--ui-t-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ui-text-2); }
 .fc-grade:empty { display: none; }
 .fc-grade b { font-size: var(--ui-t-ml); letter-spacing: 0.02em; color: var(--ui-text-strong); }
