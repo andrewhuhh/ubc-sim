@@ -2,6 +2,7 @@
 // of an in-app browser (Instagram, Facebook, TikTok and other webviews), the note after a load that ran out of
 // memory, the sign-in a browser gets when it had an email's account and its session is gone, and the sign-in a new
 // player opens from the name step. DOM only, so it costs the shell nothing.
+import { TOUCH } from '../core/quality.js';
 
 /** The URL that hands this page to the real browser: Safari's scheme on iOS (iOS 17 and later), a packageless intent on Android (the default browser). */
 export function browserUrl(href, ios) {
@@ -16,8 +17,9 @@ function note(lines, buttons) {
   for (const [cls, text] of lines) el.append(Object.assign(document.createElement('p'), { className: cls, textContent: text }));
   const row = document.createElement('div');
   row.className = 'bd-field';
-  for (const [label, cls, onClick] of buttons) {
+  for (const [label, cls, onClick, cap] of buttons) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ui-btn ' + cls, textContent: label });
+    if (cap && !TOUCH) b.prepend(Object.assign(document.createElement('kbd'), { className: 'ui-key sm', textContent: cap }), ' ');
     b.addEventListener('click', onClick);
     row.append(b);
   }
@@ -119,14 +121,17 @@ export function signInGate(send) {
 export function signInStep(send, { signal, focus = false } = {}) {
   return new Promise((done) => {
     const root = document.documentElement;
-    const n = note([['bd-note-head', 'Sign in with your email']], [['Back', 'link', () => close()]]);
+    const n = note([['bd-note-head', 'Sign in with your email']], [['Back', 'link', () => close(), 'Esc']]);
     const input = linkForm(n, send);
+    let closed = false;
     const esc = (e) => {
-      if (e.key !== 'Escape' || e.repeat) return;
+      if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
       e.preventDefault();
       close();
     };
     function close() {
+      if (closed) return;
+      closed = true;
       removeEventListener('keydown', esc, true);
       signal?.removeEventListener('abort', close);
       n.el.remove();

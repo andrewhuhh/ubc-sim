@@ -16,6 +16,9 @@ const KINDS = [['bug', 'triangle-alert', 'Bug'], ['idea', 'lightbulb', 'Idea'], 
 const FIXED = { bug: 'Fixed: the bug you reported', idea: 'Done: your idea', other: 'Fixed: what you reported', campus: 'Fixed: the place you reported' };
 const PLACEHOLDER = { kudos: 'Anything to add? (optional)', campus: 'What differs from the real place?' };
 const SENT = { kudos: 'Kudos sent. Thanks!', campus: 'Campus fix sent. Thanks!' };
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
+const ESC_KEY = TOUCH ? '' : '<kbd class="ui-key sm fb-esc">Esc</kbd>';
+const SEND_KEYS = TOUCH ? '' : '<span class="fb-send" hidden><kbd class="ui-key sm">' + (MAC ? '\u2318' : 'Ctrl') + '</kbd><kbd class="ui-key sm">Enter</kbd></span>';
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 let panel = null;
 
@@ -29,7 +32,7 @@ addEventListener('keydown', (e) => {
   if (!panel) return;
   if (panel.open) {
     e.stopImmediatePropagation();
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat && !panel.send.disabled) panel.send.click();
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat && !e.isComposing && !panel.send.disabled) panel.send.click();
     return;
   }
   if (e.repeat || isTyping(e) || !K.is(e, 'feedback') || !panel.ctx.can()) return;
@@ -55,19 +58,20 @@ export class Feedback {
     scrim.className = 'ui-scrim fb';
     scrim.hidden = true;
     scrim.innerHTML = '<div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="fb-h" data-esc-close>'
-      + '<div class="ui-dialog-head"><h2 id="fb-h">Feedback</h2><button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>'
+      + '<div class="ui-dialog-head"><h2 id="fb-h">Feedback</h2>' + ESC_KEY + '<button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>'
       + '<div class="ui-dialog-body"><div class="ui-seg fb-kind" role="radiogroup" aria-label="Kind">'
       + KINDS.map(([id, ic, label]) => '<button type="button" role="radio" aria-checked="false" data-kind="' + id + '">' + icon(ic, 'sm') + '<span>' + label + '</span></button>').join('')
       + '</div><label class="ui-field fb-spot" hidden>Place<input class="ui-input" maxlength="' + FEEDBACK.spot + '" autocomplete="off"></label>'
       + '<label class="ui-field fb-msg"><textarea class="ui-input fb-text" maxlength="' + FEEDBACK.max + '" rows="5" aria-label="Feedback" placeholder="What happened?" spellcheck="true"></textarea>'
       + '<small class="fb-hint" aria-live="polite"></small></label></div>'
-      + '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="send" disabled>Send</button></div></div>';
+      + '<div class="ui-dialog-foot">' + SEND_KEYS + '<button type="button" class="ui-btn primary" data-close="send" disabled>Send</button></div></div>';
     document.body.append(scrim);
     this.text = scrim.querySelector('textarea');
     this.hint = scrim.querySelector('.fb-hint');
     this.field = scrim.querySelector('.fb-msg');
     this.spot = scrim.querySelector('.fb-spot input');
     this.send = scrim.querySelector('[data-close="send"]');
+    this.keys = scrim.querySelector('.fb-send');
     this.kinds = [...scrim.querySelectorAll('[data-kind]')];
     for (const b of this.kinds) b.addEventListener('click', () => this.pick(this.kind === b.dataset.kind ? null : b.dataset.kind));
     this.text.addEventListener('input', () => this.count());
@@ -94,6 +98,7 @@ export class Feedback {
   count() {
     const n = this.text.value.length;
     this.send.disabled = this.kind !== 'kudos' && !this.text.value.trim();
+    if (this.keys) this.keys.hidden = this.send.disabled;
     this.say(n > FEEDBACK.max * 0.8 ? n + ' / ' + FEEDBACK.max : '');
   }
 
@@ -108,9 +113,10 @@ export class Feedback {
 
   async submit() {
     this.send.disabled = true;
+    if (this.keys) this.keys.hidden = true;
     this.say('Sending');
     const r = await call('POST', FEEDBACK.path, this.payload()).catch(() => null);
-    this.send.disabled = false;
+    this.count();
     if (r?.ok) {
       const sent = SENT[this.kind] || 'Feedback sent. Thanks!';
       this.text.value = this.spot.value = '';
