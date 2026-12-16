@@ -1,7 +1,7 @@
 import { ECON } from '../src/net/protocol.js';
 import { BY_ID as FISH, recordable } from '../src/activities/fishing/fishloot.js';
 import { activityAward } from './xp.js';
-import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
+import { apply, retarget, named, WALLET_MAX, PAYOUTS } from '../src/economy/actions.js';
 import { fitFromCloset, mintId, QUEST_KEY_RE, QUEST_MAX } from '../src/economy/closet.js';
 import { PIECE } from '../src/player/cosmeticdata.js';
 import { gearOf } from '../src/economy/gear.js';
@@ -70,6 +70,18 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
     if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return r.c;
   }
   return 0;
+}
+
+/**
+ * What a server payout source could credit now without clipping: the whole cents left in its meter after refill, and
+ * the wallet's room under WALLET_MAX. Read-only; nothing is drawn.
+ */
+export async function payable(env, accountId, src, now = Date.now()) {
+  const row = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first();
+  const data = row ? stored(row) : { v: 2, sections: {} };
+  const def = PAYOUTS[src], b = data.econ?.meter?.pay?.[src];
+  const left = b ? Math.min(def.burst, b.left + (def.perMin * Math.max(0, now - b.at)) / 60000) : def.burst;
+  return { left: Math.floor(left), room: WALLET_MAX - economyOf(data).wallet.cents, max: def.max, perMin: def.perMin };
 }
 
 /** How many grantOnce keys a save keeps (newest), so a retried payout is recognised. */

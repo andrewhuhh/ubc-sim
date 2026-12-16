@@ -5,7 +5,9 @@ import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, tierOf, handOf } from '../../src/activities/courier/courierdata.js';
 import { COURIER, courierPay } from '../../src/economy/prices.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
-import { getCourier, postCourier, boardOf, windowOf, FASTEST } from '../courier.js';
+import { getCourier, postCourier, boardOf, windowOf, FASTEST, quoteOf } from '../courier.js';
+import { medalsOf } from '../../src/activities/courier/courierdata.js';
+import { COURIER_SPEED } from '../../src/economy/prices.js';
 import { grantOnce } from '../econ.js';
 import { bump } from '../stats.js';
 import { COURSES } from '../../src/activities/transcript/transcriptdata.js';
@@ -23,7 +25,7 @@ async function player() {
  * Calls a courier handler as `c` at time `now`. The region places the player per `fixes` ({ room: [{ tid, x, z, at }] }),
  * or with `fix` as one connection (tid 1) in the world room; the Presence object lists every room in `fixes`.
  */
-async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [conn(1, fix)] } : {} } = {}) {
+async function call(c, fn, { body, now, quotes = false, fix = null, fixes = fix ? { world: [conn(1, fix)] } : {} } = {}) {
   const region = { idFromName: (n) => n, get: (name) => ({ fixes: async () => (fixes[name.split('/')[0]] || []).map((f) => ({ opened: OPENED, hops: [], ...f })) }) };
   const pres = { idFromName: (n) => n, get: () => ({ where: async () => ({ room: Object.keys(fixes)[0] || null, rooms: ['world', ...Object.keys(fixes)] }) }) };
   const req = new Request('https://ubcsim.test/api/courier?v=2', {
@@ -32,7 +34,7 @@ async function call(c, fn, { body, now, fix = null, fixes = fix ? { world: [conn
     body: body ? JSON.stringify(body) : undefined,
   });
   try {
-    const res = await fn(req, { ...env, REGION: region, PRESENCE: pres }, now);
+    const res = await fn(req, { ...env, REGION: region, PRESENCE: pres, COURIER_QUOTES: quotes ? '1' : '' }, now);
     return { status: res.status, data: await res.json() };
   } catch (e) {
     return { status: e.status, data: { error: e.message, ...(e.extra || {}) } };
@@ -396,5 +398,139 @@ describe('courier payouts', () => {
     const drop = (await call(c, postCourier, { body: { action: 'drop' }, now: t, fix: atStop(b.to, t) })).data;
     expect(drop.paid).toBeLessThan(drop.pay);
     expect((await row(c.id, b.id)).paid).toBe(drop.paid);
+  });
+});
+
+describe('courier quotes (COURIER_QUOTES)', () => {
+  const q = { quotes: true };
+  const quoted = async (c, b, extra = {}) => {
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, ...extra }, now: T0 });
+    return r.data;
+  };
+  const dropAt = (c, b, ms) => call(c, postCourier, { ...q, body: { action: 'drop' }, now: T0 + ms, fix: atStop(b.to, T0 + ms) });
+  const pickNow = (c, b) => call(c, postCourier, { ...q, body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) });
+
+  it('lists a full quote on every open row only while on, and none while off', async () => {
+    const c = await player();
+    const off = (await call(c, getCourier, { now: T0 })).data.board;
+    expect(off.some((b) => b.quote)).toBe(false);
+    const on = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((b) => b.tier === 'near');
+    const m = medalsOf(on.par);
+    expect(on.quote).toEqual({ on: on.pay, silver: Math.round(on.pay * (1 + COURIER_SPEED.silver)), gold: Math.round(on.pay * (1 + COURIER_SPEED.gold)), late: Math.round(on.pay * COURIER.late), tip: Math.floor(on.pay * COURIER.tip), ...m });
+    expect(m.goldMs).toBeLessThan(m.silverMs);
+    expect(m.silverMs).toBeLessThan(on.par);
+  });
+
+  it('pays exactly the quoted medal amount plus a tip within its ceiling, credited in full', async () => {
+    const seen = new Set();
+    for (const ms of [0.3, 0.65, 0.95]) {
+      const c = await player(), b = near(c);
+      const { job } = await quoted(c, b);
+      await pickNow(c, b);
+      const leg = Math.max(Math.ceil((b.dist / FASTEST) * 1000) + 1000, Math.round(b.par * ms));
+      const want = leg <= job.quote.goldMs ? 'gold' : leg <= job.quote.silverMs ? 'silver' : 'bronze';
+      const before = await wallet(c);
+      const d = (await dropAt(c, b, leg)).data;
+      expect(d.medal).toBe(want);
+      seen.add(want);
+      const base = want === 'gold' ? job.quote.gold : want === 'silver' ? job.quote.silver : job.quote.on;
+      expect(d.pay - d.tip).toBe(base);
+      expect(d.tip).toBeLessThanOrEqual(job.quote.tip);
+      expect(d.paid).toBe(d.pay);
+      expect((await wallet(c)) - before).toBe(d.pay);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it('pays the quoted late amount with no tip, and still counts the delivery for quests', async () => {
+    const c = await player(), b = near(c);
+    const { job } = await quoted(c, b);
+    await pickNow(c, b);
+    const d = (await dropAt(c, b, b.par + 1000)).data;
+    expect(d).toMatchObject({ late: true, medal: null, tip: 0, pay: job.quote.late, paid: job.quote.late });
+    expect(await stat(c.id, 'del')).toBe(1);
+  });
+
+  it('never cuts a quote after acceptance: a drained meter quotes less up front, says how long until full, and pays it whole', async () => {
+    const c = await player();
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.max, 'courier:drain1', T0);
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.burst - PAYOUTS.courier.max - 150, 'courier:drain2', T0);
+    const row0 = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((x) => x.tier === 'near');
+    expect(row0.quote).toMatchObject({ on: 150, gold: 150, full: row0.pay });
+    expect(row0.quote.wait).toBe(Math.ceil(((row0.pay - 150) / PAYOUTS.courier.perMin) * 60000));
+    expect(row0.quote.tip).toBe(0);
+    const b = boardOf(c.id, windowOf(T0)).find((x) => x.id === row0.id);
+    await quoted(c, b);
+    await pickNow(c, b);
+    const d = (await dropAt(c, b, Math.round(b.par * 0.3) + 2000)).data;
+    expect(d.paid).toBe(d.pay);
+    expect(d.pay).toBeGreaterThanOrEqual(150);
+  });
+
+  it('refuses to take below the amount the player saw, answering the new quote', async () => {
+    const c = await player(), b = near(c);
+    const seen = quoteOf(b, { funds: 4000, perMin: 50 }, 0).on;
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.max, 'courier:drain1', T0);
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.burst - PAYOUTS.courier.max - 100, 'courier:drain2', T0);
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: seen }, now: T0 });
+    expect(r.data.error).toBe('requote');
+    expect(r.data.quote.on).toBe(100);
+    expect(await row(c.id, b.id)).toBeNull();
+    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: 100 }, now: T0 })).data.job.quote.on).toBe(100);
+  });
+
+  it('reserves a finished but unpaid job before quoting the next', async () => {
+    const c = await player();
+    await grantOnce(env, c.id, 'courier', PAYOUTS.courier.max, 'courier:drain1', T0);
+    await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, pay, day) VALUES (?, 'lost.1', 'near', 'bluechip', 'totem', 500, ?, 'done', 900, '2026-12-07')").bind(c.id, T0).run();
+    const quote = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((x) => x.tier === 'near').quote;
+    expect(quote.on).toBeLessThanOrEqual(PAYOUTS.courier.burst - PAYOUTS.courier.max - 900);
+  });
+
+  it('locks the day share at take, honours the quote after the flag turns off, and replays a drop only once', async () => {
+    const c = await player();
+    await fill(c.id, COURIER.full, 'old.');
+    const b = near(c);
+    const { job } = await quoted(c, b);
+    expect(job.quote.on).toBe(Math.round(b.pay * COURIER.after));
+    await pickNow(c, b);
+    const t = Math.round(b.par * 0.95);
+    const d = (await call(c, postCourier, { body: { action: 'drop' }, now: T0 + t, fix: atStop(b.to, T0 + t) })).data;
+    expect(d.pay - d.tip).toBe(d.medal === 'gold' ? job.quote.gold : d.medal === 'silver' ? job.quote.silver : job.quote.on);
+    const before = await wallet(c);
+    expect((await dropAt(c, b, t + 500)).data.error).toBe('none');
+    expect(await wallet(c)).toBe(before);
+  });
+
+  it('takes and collects in one step beside the sender, and keeps the job taken when not there', async () => {
+    const c = await player(), [b, other] = nears(c);
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, collect: true }, now: T0, fix: atStop(b.from, T0) });
+    expect(r.data.job).toMatchObject({ state: 'picked', picked: T0 });
+    const c2 = await player(), b2 = near(c2);
+    const far = await call(c2, postCourier, { ...q, body: { action: 'take', id: b2.id, collect: true }, now: T0, fix: atStop(b2.to, T0) });
+    expect(far.data).toMatchObject({ collect: 'far', job: { state: 'taken' } });
+    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: other.id, collect: true }, now: T0, fix: atStop(other.from, T0) })).data.error).toBe('busy');
+  });
+
+  it('releases nothing it never held: a cancelled or expired quote leaves the meter untouched', async () => {
+    for (const end of ['cancel', 'expire']) {
+      const c = await player(), [b, other] = nears(c);
+      const { job } = await quoted(c, b);
+      const later = end === 'cancel' ? T0 + 1000 : T0 + RULES.pickMs + 1000;
+      if (end === 'cancel') await call(c, postCourier, { ...q, body: { action: 'cancel' }, now: later });
+      const board = (await call(c, getCourier, { ...q, now: later })).data;
+      expect(board.job).toBeNull();
+      expect(job.quote.on).toBe(b.pay);
+      expect(board.board.find((x) => x.id === other.id).quote.on).toBe(other.pay);
+      expect((await row(c.id, b.id)).state).toBe(end === 'cancel' ? 'dropped' : 'expired');
+    }
+  });
+
+  it('lets only one of two racing quoted takes through', async () => {
+    const c = await player(), [a, b] = nears(c);
+    const [x, y] = await Promise.all([quoted(c, a), quoted(c, b)]);
+    expect([x, y].filter((r) => !r.error).length).toBe(1);
+    expect([x, y].find((r) => r.error).error).toBe('busy');
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM deliveries WHERE account_id = ? AND state = 'taken'").bind(c.id).first('n'))).toBe(1);
   });
 });
