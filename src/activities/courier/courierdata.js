@@ -59,6 +59,15 @@ export const STOPS = Object.fromEntries([...PICKUPS, ...DROPOFFS].map((s) => [s.
 export const distOf = (a, b) => Math.round(Math.hypot(STOPS[a].at[0] - STOPS[b].at[0], STOPS[a].at[1] - STOPS[b].at[1]));
 /** The par time of a leg in ms. */
 export const parOf = (tier, dist) => Math.round((dist / TIERS[tier].pace) * 1000 + RULES.grace);
+/**
+ * Speed medals for a leg (ms from pickup): Gold and Silver at `share` of the par above a `floor`, rounded to `step`.
+ * Bronze is on time (within par). Placeholder cutoffs from straight-line pars until real paths are calibrated.
+ */
+export const MEDALS = { floor: 10e3, step: 5e3, gold: 0.48, silver: 0.72 };
+export const medalsOf = (par) => {
+  const at = (k) => MEDALS.step * Math.round((MEDALS.floor + k * Math.max(0, par - MEDALS.floor)) / MEDALS.step);
+  return { goldMs: at(MEDALS.gold), silverMs: at(MEDALS.silver) };
+};
 export const tierOf = (dist) => Object.keys(TIERS).find((t) => dist >= TIERS[t].min && dist < TIERS[t].max) || null;
 /** Every pickup → dropoff pair by tier, in a fixed order. */
 export const PAIRS = Object.fromEntries(Object.keys(TIERS).map((t) => [t, PICKUPS.flatMap((p) => DROPOFFS.filter((d) => tierOf(distOf(p.id, d.id)) === t).map((d) => [p.id, d.id]))]));
