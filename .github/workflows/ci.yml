@@ -203,6 +203,9 @@ jobs:
       - name: Homecoming conversation under real keys and taps
         if: matrix.part == 3
         run: node tools/talk-test.mjs
+      - name: Level notice waits for play and opens Progress
+        if: matrix.part == 3
+        run: node tools/levelnote-test.mjs
       - name: On my way takes a near-miss tap
         if: matrix.part == 1
         run: node tools/omwtap-test.mjs

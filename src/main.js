@@ -348,7 +348,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => openPhone(app, false, topic) });
+const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => (openPhone(app, false, topic), held.active === 'phone'), ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && hud.uiOn && atEase() && !notices.live && $('toast').hidden && $('hud').checkVisibility({ visibilityProperty: true }) });
 const shownName = () => (account.online && account.name) || myLook().name;
 const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
 onAccount(askNameInPlay);
@@ -1638,7 +1638,7 @@ phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
 const courier = new Courier({ player: P, marks, tracker, toast, tips, sync: syncEconomy, mark: funnelMark, scene, camera, avatar, net, players: mp.players, stowed: busyWith('gear', 'fight', 'table', 'study'), play: () => state === 'play', delivered: () => quests.delivered() });
 phone.addApp(courierApp({ courier }));
-const transcript = transcriptApp({ phone, post: (n) => notices.post(n) });
+const transcript = transcriptApp({ phone, hud: (n, shown) => notices.hud(n, shown) });
 phone.addApp(transcript);
 courier.refresh();
 bindHidden($('opt-tops'));
@@ -1793,6 +1793,7 @@ function updatePrompt() {
   const held = target?.press || press;
   el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
   el.classList.toggle('intent', held.intent);
+  notices.update();
   notices.arm(target?.notice);
 }
 

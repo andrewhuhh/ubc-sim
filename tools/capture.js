@@ -1596,6 +1596,8 @@ const UI = {
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  /** The level notice wired as main.js wires it (tools/capture-levelnote.js): ui=levelnote&arg=<seen>[.<level>]. */
+  levelnote: async (arg) => (await import('./capture-levelnote.js')).levelnote(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
   /** The Closet app in the real phone and its category strip (tools/capture-closet.js): ui=closet&arg=<start|end|last|reopen|hair[.<style id>]>. */
   closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
@@ -2004,12 +2006,12 @@ const UI = {
   },
   /**
    * The Progress app (ui/phone/transcript.js) against a stand-in /api/progress: app (leveled, milestones in progress
-   * and passed), veteran (all milestones) or note (the reveal notice on the phone's banner).
+   * and passed) or veteran (all milestones). Its level notice is ui=levelnote.
    */
   async transcript(arg = 'app') {
     localStorage.clear();
-    const [{ COURSES, milestoneTotal, levelOf }, { Phone }, { Notices }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
-      import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
+    const [{ COURSES, milestoneTotal, levelOf }, { Phone }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
+      import('../src/ui/phone/phone.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -2026,12 +2028,10 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-    const notices = new Notices({ phone, el: document.getElementById('toast'), toast: noop, out: () => true, open: noop });
-    const app = transcriptApp({ phone, post: (n) => (arg === 'note' ? notices.post(n) : null) });
+    const app = transcriptApp({ phone, hud: noop });
     phone.addApp(app);
     await app.load();
-    if (arg === 'note') phone.home();
-    else phone.openApp('transcript');
+    phone.openApp('transcript');
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
