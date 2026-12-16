@@ -183,7 +183,7 @@ export class Notebook {
     root.id = 'notebook';
     root.className = 'ui-print';
     root.hidden = true;
-    root.innerHTML = '<div class="nb-book" role="dialog" aria-label="Notebook"><div class="nb-tabs">' + SECTIONS.map(([id, label, color]) => '<button type="button" data-sec="' + id + '" style="--tab:' + color + '">' + label + '</button>').join('') + '</div>'
+    root.innerHTML = '<div class="nb-book" role="dialog" aria-label="Notebook"><div class="nb-tabs">' + SECTIONS.map(([id, label, color]) => '<button type="button" data-sec="' + id + '" style="--tab:' + color + '">' + label + '<i class="hud-dot" hidden></i></button>').join('') + '</div>'
       + '<div class="nb-page l"></div><div class="nb-page r"></div><button type="button" class="nb-turn prev" aria-label="Previous page"></button><button type="button" class="nb-turn next" aria-label="Next page"></button></div>'
       + '<div class="nb-hands" aria-hidden="true">' + hand('l') + hand('r') + '</div><div class="nb-hint"></div>';
     document.body.append(root);
@@ -443,6 +443,20 @@ export class Notebook {
     this.root.querySelector('.next').disabled = this.step(1) < 0;
     restoreBookFocus(this.book, focus);
     this.keys.refresh();
+    this.seen([L, R]);
+  }
+
+  /** Marks the unread entries on the shown pages as read; the tabs keep a dot for sections with unread entries left. */
+  seen(shown) {
+    const ids = new Set(shown.flatMap((p) => p?.ids || []));
+    const left = this.data.unread.filter((id) => !ids.has(id));
+    if (left.length !== this.data.unread.length) {
+      this.data.unread = left;
+      this.save();
+    }
+    this.cueSync();
+    const secs = new Set(this.pages.filter((p) => p.ids?.some((id) => left.includes(id))).map((p) => p.sec));
+    for (const b of this.root.querySelectorAll('[data-sec]')) b.querySelector('.hud-dot').hidden = !secs.has(b.dataset.sec);
   }
 
   /** The first page shown for page i: the left page of its spread, or on one page the nearest written page. */
@@ -468,7 +482,8 @@ export class Notebook {
   }
 
   goSection(id) {
-    this.goPage(this.pages.findIndex((p) => p.sec === id));
+    const fresh = this.pages.findIndex((p) => p.sec === id && p.ids?.some((x) => this.data.unread.includes(x)));
+    this.goPage(fresh >= 0 ? fresh : this.pages.findIndex((p) => p.sec === id));
   }
 
   flip(dir) {
@@ -518,12 +533,12 @@ export class Notebook {
     this.dress();
     this.wet = new Set(this.data.unread);
     this.layout();
+    const listed = new Set(this.pages.flatMap((p) => p.ids || []));
+    this.data.unread = this.data.unread.filter((id) => listed.has(id));
     const i = this.data.unread.length ? this.pages.findIndex((p) => p.ids?.some((id) => this.wet.has(id))) : -1;
-    if (i >= 0) this.page = this.pageAt(i);
-    else if (this.toQuests) this.page = this.pageAt(this.pages.findIndex((p) => p.key === 'quests'));
-    this.data.unread = [];
+    if (this.toQuests) this.page = this.pageAt(this.pages.findIndex((p) => p.key === 'quests'));
+    else if (i >= 0) this.page = this.pageAt(i);
     this.save();
-    this.cueSync();
     this.render();
     if (this.wet.size) setTimeout(() => this.sound?.stamp?.(), 350);
     netWorth().then((w) => {

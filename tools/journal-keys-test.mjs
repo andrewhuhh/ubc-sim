@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const browser = await chromium.launch();
 const errors = [];
 
-async function mount(context, query = '') {
+async function mount(context, query = '', arg = 'track') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.stack.split('\n').slice(0, 3).join(' | ')));
   await page.route('**/*', (route) => {
@@ -28,13 +28,14 @@ async function mount(context, query = '') {
     }
     return route.fulfill({ path: root + url.pathname.slice(1) });
   });
-  await page.goto('http://capture.test/tools/capture.html?ui=journalhud&arg=track' + query);
+  await page.goto('http://capture.test/tools/capture.html?ui=journalhud&arg=' + arg + query);
   await page.waitForFunction(() => window.capture);
   await page.evaluate(async () => {
     if (!window.capture.ok) throw Error(window.capture.error);
     const E = await import('/src/core/escape.js');
     const { bindings: K, norm } = await import('/src/core/bindings.js');
     const { Held } = await import('/src/player/held.js');
+    const { available } = await import('/src/ui/kit/shortcut.js');
     const { nb } = window.journalhud;
     const main = await fetch('/src/main.js').then((r) => r.text());
     const line = (start) => main.split('\n').find((l) => l.startsWith(start)) ?? (() => { throw Error('main.js has no line ' + start); })();
@@ -52,8 +53,8 @@ async function mount(context, query = '') {
     held.register({ id: 'inventory', key: 'book', root: inventory, onKey: () => false });
     held.register({ id: 'phone', key: 'phone', free: true, root: document.createElement('div'), onKey: () => false });
     const base = {
-      $: (id) => document.getElementById(id), K, norm, WORLD_ESC: E.WORLD_ESC, held, handbook: nb, state: 'play', phone: { app: null },
-      P: {}, mp: { chat: { isOpen: false } }, busStops: { open: false }, knockcam: { active: false }, partyHud: null, keys: new Set(),
+      $: (id) => document.getElementById(id), available, K, norm, WORLD_ESC: E.WORLD_ESC, held, handbook: nb, state: 'play', phone: { app: null },
+      P: {}, fishing: { busy: false }, jumpPressed: false, mp: { chat: { isOpen: false } }, busStops: { open: false }, knockcam: { active: false }, partyHud: null, keys: new Set(),
       openGuide() {}, openPhone() {}, openMap() {}, setState() {},
     };
     const S = new Proxy(base, { has: (t, k) => k in t || !(k in globalThis), get: (t, k) => (k === Symbol.unscopables ? undefined : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
@@ -114,9 +115,23 @@ async function desktop() {
   await page.evaluate(() => { T.held.close(); T.held.open('inventory'); T.held.swap('notebook'); });
   assert.notEqual((await state(page)).page, 'quests', 'the Tools tile resumes the last page');
   await closeAll(page);
-  const found = await page.evaluate(() => { const p = T.nb.pages.find((x) => x.key.startsWith('a:')); T.nb.find(p.ids[0]); return T.nb.pages[T.nb.pageAt(T.nb.pages.indexOf(p))].key; });
+  const fresh = () => page.evaluate(() => ({ unread: [...T.nb.data.unread], cue: T.nb.cue.classList.contains('on'), dots: [...document.querySelectorAll('#notebook [data-sec]')].filter((b) => !b.querySelector('.hud-dot').hidden).map((b) => b.dataset.sec) }));
+  const found = await page.evaluate(() => { const p = T.nb.pages.find((x) => x.key.startsWith('a:')); T.nb.find(p.ids[0]); return { id: p.ids[0], key: T.nb.pages[T.nb.pageAt(T.nb.pages.indexOf(p))].key }; });
   await page.keyboard.press('j');
-  assert.equal((await state(page)).page, found, 'a new entry still takes the open to its page');
+  assert.equal((await state(page)).page, 'quests', 'J opens at Quests with an unread entry');
+  assert.deepEqual(await fresh(), { unread: [found.id], cue: true, dots: ['todo'] }, 'the unseen entry stays unread, marked on its tab');
+  await closeAll(page);
+  await page.locator('#nb-cue').click();
+  assert.equal((await state(page)).page, 'quests', 'the Notebook button opens at Quests with an unread entry');
+  await page.evaluate(() => T.frame(10));
+  await page.locator('#notebook [data-sec="todo"]').click();
+  await settle(page);
+  assert.equal((await state(page)).page, found.key, 'its tab goes straight to the unread entry');
+  assert.deepEqual(await fresh(), { unread: [], cue: false, dots: [] }, 'seeing it marks it read');
+  await closeAll(page);
+  await page.evaluate(() => { const p = T.nb.pages.filter((x) => x.key.startsWith('a:'))[1]; T.nb.find(p.ids[0]); T.held.open('inventory'); T.held.swap('notebook'); });
+  assert.match((await state(page)).page, /^a:/, 'the Tools tile still opens at a new entry');
+  assert.deepEqual((await fresh()).unread, []);
   await closeAll(page);
 
   await page.evaluate(async () => {
@@ -163,13 +178,32 @@ async function desktop() {
   await page.evaluate(async () => {
     const { dialog } = await import('/src/ui/kit/overlay.js');
     const scrim = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'ui-scrim', hidden: true, innerHTML: '<div class="ui-dialog"><button data-close="ok">OK</button></div>' }));
-    window.modal = dialog(scrim);
+    window.modal = dialog(scrim, { locked: true });
     await new Promise((r) => setTimeout(r, 400));
   });
   await page.keyboard.press('j');
   assert.equal((await state(page)).active, null, 'a modal dialog stops J');
-  await page.keyboard.press('Escape');
+  const inv = await page.locator('#inv-btn').boundingBox();
+  await page.mouse.click(inv.x + inv.width / 2, inv.y + inv.height / 2);
+  assert.equal((await state(page)).active, null, 'the scrim takes a click on the Inventory button');
+  await page.locator('#inv-btn').focus();
+  for (const key of ['Enter', 'Space']) {
+    await page.keyboard.press(key);
+    assert.equal((await state(page)).active, null, key + ' on the Inventory button does nothing under a modal');
+  }
+  await page.locator('#nb-cue').focus();
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).active, null, 'Enter on the Notebook button does nothing under a modal');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('j');
+  assert.equal((await state(page)).active, null, 'J stays stopped');
+  await page.locator('.ui-scrim [data-close]').click();
   await page.evaluate(() => modal);
+  await page.locator('#inv-btn').focus();
+  await page.keyboard.press('Enter');
+  assert.equal((await state(page)).active, 'inventory', 'Enter on the focused Inventory button opens it once the modal closes');
+  await closeAll(page);
+  await page.evaluate(() => document.activeElement.blur());
   await page.evaluate(() => { T.base.mp.chat.isOpen = true; });
   assert.equal((await state(page)).chip, '');
   await page.keyboard.press('j');
@@ -240,6 +274,23 @@ async function desktop() {
   await context.close();
 }
 
+async function layout() {
+  for (const [width, height] of [[1280, 800], [820, 480], [1024, 500]]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    for (const arg of ['', 'track,party', 'track,long,party', 'long,home']) {
+      const page = await mount(context, '', arg);
+      await page.evaluate(() => document.fonts.ready);
+      const stats = await page.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return window.capture.stats; });
+      assert.deepEqual(stats.overlaps, [], width + 'x' + height + ' ' + arg + ': nothing overlaps, the location line included');
+      for (const id of ['nb-cue', 'location', ...(arg.includes('track') ? ['tracker'] : [])]) assert.ok(stats.boxes[id], width + 'x' + height + ' ' + arg + ': ' + id + ' shows');
+      const r = stats.boxes.tracker;
+      if (r) assert.ok(r[2] <= width && r[3] <= stats.boxes.location[1], width + 'x' + height + ' ' + arg + ': the tracker ends above the location line');
+      await page.close();
+    }
+    await context.close();
+  }
+}
+
 async function touch(width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2.625 });
   const page = await mount(context);
@@ -260,6 +311,7 @@ async function touch(width, height) {
 
 try {
   await desktop();
+  await layout();
   await touch(412, 915);
   await touch(360, 740);
   assert.deepEqual(errors, []);

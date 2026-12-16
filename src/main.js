@@ -145,6 +145,7 @@ import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
+import { available } from './ui/kit/shortcut.js';
 import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
@@ -1959,7 +1960,7 @@ $('tips-btn').addEventListener('click', () => openGuide());
 $('feedback-btn').addEventListener('click', () => feedback.show());
 $('btn-feedback').addEventListener('click', () => feedback.show());
 $('parcels-btn').addEventListener('click', () => (held.active === 'parcels' ? held.close() : held.open('parcels') && setState('play')));
-$('inv-btn').addEventListener('click', () => (held.active === 'inventory' ? held.close() : held.open('inventory') && setState('play')));
+$('inv-btn').addEventListener('click', (e) => available(e.currentTarget) && (held.active === 'inventory' ? held.close() : held.open('inventory') && setState('play')));
 
 let creditsTimer = 0;
 function fadeCredits(ms) {
