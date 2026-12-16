@@ -1770,6 +1770,18 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .bk-field .ui-input, .bk-field .ui-select { flex: 1; min-width: 0; }
 .bk-form .ui-btn.on { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-on-gold); }
 .bk-note { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
+.money-steps { position: sticky; top: 0; z-index: 1; display: flex; justify-content: center; gap: var(--ui-gap-lg); background: var(--ui-deep); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.money-steps button { min-width: var(--ui-hit); min-height: var(--ui-hit); padding: 0; border: 0; box-shadow: none; background: transparent; }
+.money-steps button:not([data-keycap]), .money-steps span:not(:has([data-keycap])) { display: none; }
+body[data-phone-keys]:not([data-phone-keys="app"]) .money-steps { visibility: hidden; }
+.money-selected { box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-gold); }
+:is(.bk-list, .ph-decor-list) li:not(.money-selected) button[data-phone-key]:not(.armed)::before { display: none; }
+:is(.bk-list, .ph-decor-list) .money-selected { scroll-margin-top: var(--ui-hit); }
+.bk-list .ui-row:has(button[data-phone-key]) { flex-wrap: wrap; }
+.bk-list .ui-row.money-selected { margin-inline: calc(-1 * var(--ui-inset)); padding-inline: var(--ui-inset); }
+.bk-list .ui-row:has(button[data-phone-key]) .fr-name { flex-basis: 50%; }
+.bk-list .ui-row:has(button[data-phone-key]) .fr-acts { margin-left: auto; }
+.bk-top:has(button[data-phone-key]) { flex-wrap: wrap; }
 .pf-more { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s4) 0 var(--ui-s2); }
 .pf-staff { margin: var(--ui-section) 0 var(--ui-s2); }
 .fr-list .ui-row.nm-open { cursor: pointer; }
