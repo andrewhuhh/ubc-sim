@@ -34,10 +34,15 @@ function choice(button, digit, reserved) {
 const lineOf = (n) => n.line ?? (n.from ? n.from + ': ' + n.text : n.label);
 
 export class Notices {
-  /** ctx: { phone, el: the HUD toast, toast(text, ms), out: () => bool (the phone is held out), open(app, topic) } */
+  /**
+   * ctx: { phone, el: the HUD toast, toast(text, ms), out: () => bool (the phone is held out), open(app, topic),
+   * ready: () => bool (the game is in play), hudFree: () => bool (the HUD can take a note now) }
+   */
   constructor(ctx) {
     this.ctx = ctx;
     this.top = null;
+    this.later = [];
+    this.hudQueue = [];
     Object.assign(ctx.phone.ctx, {
       answer: (n, i) => this.answer(n, i),
       attach: (el, n, close) => this.attach(el, n, close),
@@ -49,8 +54,12 @@ export class Notices {
     }, true);
   }
 
-  /** Adds note to the phone's tray (with a buzz) and shows it: on the phone's banner while it is out, else on the HUD toast. */
+  /**
+   * Adds note to the phone's tray (with a buzz) and shows it: on the phone's banner while it is out, else on the HUD toast.
+   * Before play (the title's phone, onboarding) it waits until the HUD is free in play (update), where its answers can open what they name.
+   */
   post(note) {
+    if (!(this.ctx.ready?.() ?? true)) return void this.later.push(note);
     this.ctx.phone.notify(note);
     if (!this.ctx.out()) this.show(note);
   }
@@ -59,6 +68,27 @@ export class Notices {
     const note = openNote({ icon: 'trophy', label, ask: true, open: ['derby'] }, 'Open derby');
     if (this.ctx.out()) this.ctx.phone.flash(note);
     else this.show(note);
+  }
+
+  /**
+   * A HUD-only note (a level reached): never on the phone, it waits until the HUD is free in play, then shows on the
+   * HUD toast and calls shown(note) once. The queue keeps the note object, so its owner may update it while it waits.
+   */
+  hud(note, shown) {
+    if (!this.hudQueue.some((w) => w.note === note)) this.hudQueue.push({ note, shown });
+  }
+
+  /** Each frame, once the HUD is free in play: posts the next note that waited for play, else shows the next HUD-only note. */
+  update() {
+    if ((!this.later.length && !this.hudQueue.length) || !(this.ctx.hudFree?.() ?? (!this.ctx.out() && !this.live))) return;
+    while (this.later.length) {
+      const n = this.later.shift();
+      if (!n.stale?.()) return this.post(n);
+    }
+    const w = this.hudQueue.shift();
+    if (!w) return;
+    this.show(w.note);
+    w.shown?.(w.note);
   }
 
   /** Shows note on the HUD toast only, for news the tray doesn't keep. */
