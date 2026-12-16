@@ -1724,7 +1724,8 @@ body:not([data-phone-keys="app"]) .pf-nav { display: none; }
 .pf-btns .icon[data-keycap], .pf-tool[data-keycap] { display: flex; align-items: center; justify-content: center; width: auto; padding-inline: var(--ui-s2); }
 .pf-btns .undo[data-keycap] > span { grid-area: 1 / 2; }
 .pf-tint[data-keycap], .pf-pick[data-keycap], .pf-progress[data-keycap] { position: relative; }
-.pf-tint[data-keycap]::before, .pf-pick[data-keycap]::before, .pf-progress[data-keycap]::before { position: absolute; inset: 0 0 auto auto; margin: 0; }
+.pf-tint[data-keycap]::before, .pf-pick[data-keycap]::before { position: absolute; inset: 0 0 auto auto; margin: 0; }
+.pf-progress[data-keycap]::before { position: absolute; inset: var(--ui-s3) var(--ui-s2) auto auto; }
 .pf-wager .ui-btn[data-keycap] { padding-inline: var(--ui-s2); }
 .pf-progress[data-phone-key] .ts-head { padding-inline-end: var(--ui-s6); }
 .pf-av { margin-bottom: var(--ui-s3); }
