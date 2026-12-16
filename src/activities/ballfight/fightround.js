@@ -1,5 +1,6 @@
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
+import { TOUCH } from '../../core/quality.js';
 import { ZONES, ROUND } from './fightdata.js';
 
 // The round you fight in, as the region tells it (['e', 'bfr', ...], server/fightround.js board()): a strip at the
@@ -29,7 +30,7 @@ export class FightRound {
     const strip = document.createElement('div');
     strip.id = 'bf-round';
     strip.hidden = true;
-    strip.innerHTML = '<div class="me"><small></small><b></b></div><div class="clock"></div><div class="lead"><small></small><b></b></div><div class="wait"></div>';
+    strip.innerHTML = '<div class="me"><small></small><b></b></div><div class="clock"></div><div class="lead"><small></small><b></b></div><div class="wait"></div><span class="peek"></span>';
     const count = document.createElement('div');
     count.id = 'bf-count';
     count.className = 'ui-hudtext';
@@ -40,7 +41,8 @@ export class FightRound {
     board.className = 'ui-panel';
     board.hidden = true;
     hud.append(strip, count, board);
-    this.el = { strip, count, board, num: count.querySelector('b'), clock: strip.querySelector('.clock'), wait: strip.querySelector('.wait'), me: strip.querySelector('.me'), lead: strip.querySelector('.lead') };
+    this.el = { strip, count, board, num: count.querySelector('b'), clock: strip.querySelector('.clock'), wait: strip.querySelector('.wait'), me: strip.querySelector('.me'), lead: strip.querySelector('.lead'), peek: strip.querySelector('.peek') };
+    this.hint = '';
     strip.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.open(this.el.board.hidden);
@@ -71,6 +73,7 @@ export class FightRound {
     this.ends = time + this.frozen;
     this.rows = (Array.isArray(d.board) ? d.board : []).filter((r) => Array.isArray(r) && typeof r[0] === 'string').map(([id, name, kos, downs, place]) => ({ id, name: String(name).slice(0, 24), kos: kos | 0, downs: downs | 0, place: place | 0 }));
     this.drawStrip();
+    this.drawHint();
     if (!this.el.board.hidden) this.drawBoard();
   }
 
@@ -132,6 +135,14 @@ export class FightRound {
     }
   }
 
+  /** The players key on the strip, as it is bound now; nothing on touch or while unbound. */
+  drawHint() {
+    const h = TOUCH || !K.bound('players')[0] ? '' : K.hint('players').replace('<kbd', '<kbd class="ui-key xs ink"');
+    if (h === this.hint) return;
+    this.hint = h;
+    this.el.peek.innerHTML = h;
+  }
+
   /** Opens or closes the board. */
   open(on) {
     on = !!on && this.zone >= 0 && !!this.ph;
@@ -165,6 +176,7 @@ export class FightRound {
       }
     }
     if (this.calledAt && !this.called) this.calledAt = 0;
+    this.drawHint();
     const text = this.ph === 'live' ? clock(this.left * 1000) : this.ph === 'done' ? 'Final' : '';
     if (this.el.clock.textContent !== text) this.el.clock.textContent = text;
     if (this.boardT && !this.el.board.hidden && this.boardT.textContent !== this.clockText()) this.boardT.textContent = this.clockText();

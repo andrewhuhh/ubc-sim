@@ -1104,7 +1104,8 @@ const UI = {
     await document.fonts.ready;
     const zone = ZONES.findIndex((z) => z.id === 'stadium');
     const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
-    if (arg === 'hud') {
+    if (arg === 'hud' || arg === 'hudremap') {
+      if (arg === 'hudremap') (await import('../src/core/bindings.js')).bindings.set('players', 0, 'KeyG');
       stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';
       const panes = [['Live', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }], ['Countdown', { zone, ph: 'count', left: 7e3, board }], ['Alone', { zone, ph: 'open', left: 0, board: [board[1]] }], ['Board', { zone, ph: 'live', left: 221e3, board: board.map((r) => [...r.slice(0, 2), Math.max(0, r[2] - 6), ...r.slice(3)]) }]];
       for (const [name, d] of panes) {

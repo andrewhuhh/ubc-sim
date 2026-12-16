@@ -380,6 +380,8 @@ body.held-open #bf-cross, body.phone-up #bf-cross, body.knocked #bf-cross, body.
 #bf-round .me b { color: var(--ui-you); }
 #bf-round .clock { font: var(--ui-w-heavy) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
 #bf-round.paused .clock { opacity: var(--ui-hud-rest); }
+#bf-round .peek { display: flex; pointer-events: none; }
+#bf-round .peek:empty { display: none; }
 #bf-round .wait, #bf-round.solo > div:not(.wait) { display: none; }
 #bf-round.solo .wait { display: block; min-width: 0; font: var(--ui-w-bold) var(--ui-t-md) / var(--ui-lh-1) var(--ui-font-display); padding: var(--ui-s1) 0; }
 #bf-count { left: 50%; top: 24%; z-index: var(--ui-z-hud-over); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); pointer-events: none; }
