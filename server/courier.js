@@ -168,6 +168,11 @@ async function locateDrop(env, accountId, job, now) {
   throw new HttpError(409, next.length ? 'ambiguous' : all.length ? 'conn' : 'no_fix');
 }
 
+/** The quote terms a take must name, each in the player's favour when larger (later cutoffs give more time). */
+const TERMS = ['on', 'silver', 'gold', 'late', 'tip', 'goldMs', 'silverMs'];
+/** Whether the server's quote gives at least every term the player saw (`seen`); a missing or partial quote never does. */
+export const covers = (quote, seen) => !!seen && typeof seen === 'object' && TERMS.every((k) => Number.isInteger(seen[k]) && quote[k] >= seen[k]);
+
 /** Picks up the taken job where locate() places the player beside its sender; throws far, no_fix, ambiguous or none. */
 async function pickUp(env, accountId, job, now) {
   const fix = await locate(env, accountId, now);
@@ -242,7 +247,7 @@ export async function postCourier(request, env, now = Date.now()) {
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
       if (day.n >= COURIER.max) throw new HttpError(409, 'cap');
       const quote = quotesOn(env) ? quoteOf(b, await fundsOf(env, accountId, now), day.done) : null;
-      if (quote && Number.isInteger(body.quote) && quote.on < body.quote) throw new HttpError(409, 'requote', { quote });
+      if (quote && !covers(quote, body.quote)) throw new HttpError(409, 'requote', { quote });
       const marks = day.ids.map(() => '?').join(', ');
       let res;
       try {

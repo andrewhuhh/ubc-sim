@@ -404,7 +404,8 @@ describe('courier payouts', () => {
 describe('courier quotes (COURIER_QUOTES)', () => {
   const q = { quotes: true };
   const quoted = async (c, b, extra = {}) => {
-    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, ...extra }, now: T0 });
+    const seen = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((x) => x.id === b.id)?.quote;
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: seen, ...extra }, now: T0 });
     return r.data;
   };
   const dropAt = (c, b, ms) => call(c, postCourier, { ...q, body: { action: 'drop' }, now: T0 + ms, fix: atStop(b.to, T0 + ms) });
@@ -469,14 +470,28 @@ describe('courier quotes (COURIER_QUOTES)', () => {
 
   it('refuses to take below the amount the player saw, answering the new quote', async () => {
     const c = await player(), b = near(c);
-    const seen = quoteOf(b, { funds: 4000, perMin: 50 }, 0).on;
+    const seen = quoteOf(b, { funds: 4000, perMin: 50 }, 0);
     await grantOnce(env, c.id, 'courier', PAYOUTS.courier.max, 'courier:drain1', T0);
     await grantOnce(env, c.id, 'courier', PAYOUTS.courier.burst - PAYOUTS.courier.max - 100, 'courier:drain2', T0);
     const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: seen }, now: T0 });
     expect(r.data.error).toBe('requote');
     expect(r.data.quote.on).toBe(100);
     expect(await row(c.id, b.id)).toBeNull();
-    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: 100 }, now: T0 })).data.job.quote.on).toBe(100);
+    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: r.data.quote }, now: T0 })).data.job.quote.on).toBe(100);
+  });
+
+  it('takes only on terms covering every amount and cutoff shown: missing, partial, stale or legacy quotes are refused', async () => {
+    const c = await player(), b = near(c);
+    const shown = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((x) => x.id === b.id).quote;
+    const take = (quote) => call(c, postCourier, { ...q, body: { action: 'take', id: b.id, ...(quote === undefined ? {} : { quote }) }, now: T0 });
+    for (const bad of [undefined, null, shown.on, { on: shown.on }, { ...shown, gold: shown.gold + 1 }, { ...shown, goldMs: shown.goldMs + 5000 }, { ...shown, tip: '9' }]) {
+      const r = await take(bad);
+      expect(r.data.error, JSON.stringify(bad)).toBe('requote');
+      expect(r.data.quote).toEqual(shown);
+    }
+    expect(await row(c.id, b.id)).toBeNull();
+    const lower = { ...shown, on: shown.on - 1, late: shown.late - 1 };
+    expect((await take(lower)).data.job.quote).toEqual(shown);
   });
 
   it('reserves a finished but unpaid job before quoting the next', async () => {
@@ -504,12 +519,13 @@ describe('courier quotes (COURIER_QUOTES)', () => {
 
   it('takes and collects in one step beside the sender, and keeps the job taken when not there', async () => {
     const c = await player(), [b, other] = nears(c);
-    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, collect: true }, now: T0, fix: atStop(b.from, T0) });
+    const shownOf = async (cc, bb) => (await call(cc, getCourier, { ...q, now: T0 })).data.board.find((x) => x.id === bb.id).quote;
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, collect: true, quote: await shownOf(c, b) }, now: T0, fix: atStop(b.from, T0) });
     expect(r.data.job).toMatchObject({ state: 'picked', picked: T0 });
     const c2 = await player(), b2 = near(c2);
-    const far = await call(c2, postCourier, { ...q, body: { action: 'take', id: b2.id, collect: true }, now: T0, fix: atStop(b2.to, T0) });
+    const far = await call(c2, postCourier, { ...q, body: { action: 'take', id: b2.id, collect: true, quote: await shownOf(c2, b2) }, now: T0, fix: atStop(b2.to, T0) });
     expect(far.data).toMatchObject({ collect: 'far', job: { state: 'taken' } });
-    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: other.id, collect: true }, now: T0, fix: atStop(other.from, T0) })).data.error).toBe('busy');
+    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: other.id, collect: true, quote: await shownOf(c, other) }, now: T0, fix: atStop(other.from, T0) })).data.error).toBe('busy');
   });
 
   it('releases nothing it never held: a cancelled or expired quote leaves the meter untouched', async () => {
@@ -524,6 +540,16 @@ describe('courier quotes (COURIER_QUOTES)', () => {
       expect(board.board.find((x) => x.id === other.id).quote.on).toBe(other.pay);
       expect((await row(c.id, b.id)).state).toBe(end === 'cancel' ? 'dropped' : 'expired');
     }
+  });
+
+  it('pays the accepted quote even when the day fills to its limit and past the full-pay share mid-job', async () => {
+    const c = await player(), b = near(c);
+    const { job } = await quoted(c, b);
+    await pickNow(c, b);
+    await fill(c.id, COURIER.max, 'linked.');
+    const d = (await dropAt(c, b, Math.round(b.par * 0.95))).data;
+    expect(d.pay - d.tip).toBe(d.medal === 'gold' ? job.quote.gold : d.medal === 'silver' ? job.quote.silver : job.quote.on);
+    expect(d.paid).toBe(d.pay);
   });
 
   it('lets only one of two racing quoted takes through', async () => {
