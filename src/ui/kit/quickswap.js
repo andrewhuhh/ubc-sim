@@ -6,6 +6,8 @@ const STEP_PX = 80;
 /** On the ring, the pointer travel that picks a direction and the most it banks. */
 const AIM_PX = 40;
 const AIM_MAX = 120;
+/** The strip's number keys reach the first nine choices; later ones take the arrows or the pointer. */
+const DIGITS = 9;
 
 /**
  * A hold-to-pick quickswap (the rods, the emote wheel): holding a key opens the choices. The mouse or the wheel moves
@@ -21,7 +23,7 @@ export class QuickSwap {
     el.id = id;
     el.className = 'quickswap' + (ring ? ' ring' : '');
     el.hidden = true;
-    el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="qs-card" hidden></div><div class="ui-legend"><span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
+    el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="qs-card" hidden></div><div class="ui-legend">' + (ring ? '' : '<span><kbd>\u2190</kbd><kbd>\u2192</kbd> Move</span>') + '<span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
     hud.append(el);
     this.ring = ring;
     this.title = title;
@@ -30,6 +32,7 @@ export class QuickSwap {
     this.card = el.querySelector('.qs-card');
     this.list = null;
     this.timer = 0;
+    this.spent = '';
     this.esc = () => {
       this.close(false);
       return true;
@@ -41,16 +44,21 @@ export class QuickSwap {
       return true;
     };
     addEventListener('keydown', (e) => {
-      if (!this.list || this.ring) return;
+      if (this.spent && e.code === this.spent) return void (e.repeat ? (e.preventDefault(), e.stopImmediatePropagation()) : (this.spent = ''));
+      if (!this.list || this.ring || e.isComposing) return;
       const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
       if (n && +n <= this.list.length) {
         live(e);
-        this.close(true, +n - 1);
+        if (!e.repeat) {
+          this.spent = e.code;
+          this.close(true, +n - 1);
+        }
       } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         live(e);
         this.move(e.code === 'ArrowLeft' ? -1 : 1);
       }
     }, { capture: true });
+    addEventListener('keyup', (e) => { if (e.code === this.spent) this.spent = ''; }, { capture: true });
     addEventListener('mousemove', (e) => {
       if (!this.list || !document.pointerLockElement) return;
       e.stopImmediatePropagation();
@@ -113,7 +121,7 @@ export class QuickSwap {
     this.dx = this.dy = 0;
     this.row.innerHTML = list.map((r, i) => '<button type="button" class="qs-slot" data-i="' + i + '" aria-label="' + r.name + '"' + (this.ring ? ' style="--qs-a: ' + (360 * i) / list.length + 'deg"' : '') + '><span class="qs-disc">'
       + (r.img ? '<img alt="" src="' + r.img + '">' : icon(r.icon, 'lg')) + '</span>'
-      + (i === at && !this.ring ? '<i class="qs-cur">' + icon('check', 'sm') + '</i>' : '') + (this.ring ? '' : '<kbd class="ui-key sm ink">' + (i + 1) + '</kbd>') + '</button>').join('');
+      + (i === at && !this.ring ? '<i class="qs-cur">' + icon('check', 'sm') + '</i>' : '') + (this.ring || i >= DIGITS ? '' : '<kbd class="ui-key sm ink">' + (i + 1) + '</kbd>') + '</button>').join('');
     this.select(at);
     this.el.hidden = false;
     pushEsc(this.esc);

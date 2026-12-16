@@ -130,7 +130,9 @@ export async function phonehome(arg = 'new', frames) {
     where: () => ({ name: 'Main Mall', x: 0, z: 0 }), site: () => null, photos: () => { root.hidden = false; phone.openApp('photos'); } });
   window.__cam = cam;
   await cam.sync();
-  if (view === 'camera') {
+  if (view === 'keys') {
+    await (await import('./capture-shellkeys.js')).mountKeys(phone, rest[0]);
+  } else if (view === 'camera') {
     root.hidden = true;
     document.getElementById('stage').style.background = 'linear-gradient(#8fb6d9, #c9d8e4 58%, #6d7f5a 58%, #4f5f3f)';
     cam.open();
