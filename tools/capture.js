@@ -1104,6 +1104,17 @@ const UI = {
     await document.fonts.ready;
     const zone = ZONES.findIndex((z) => z.id === 'stadium');
     const board = [['maya', 'Maya', 20, 6, 1], ['me', 'Jun', 16, 7, 2], ['theo', 'Theo', 13, 8, 3], ['ana', 'Ana', 9, 10, 4], ['kai', 'Kai', 7, 4, 0], ['priya', 'Priya', 2, 3, 5]];
+    if (arg === 'hudfit') {
+      stage.style.cssText = 'background:#1b2230;width:100vw';
+      const c = Object.assign(document.createElement('div'), { id: 'hud' });
+      c.style.cssText = 'position:relative;width:100%;height:120px;overflow:hidden;transform:translateZ(0);background:linear-gradient(#8fb6d9,#c9d8e4)';
+      stage.append(c);
+      const r = new FightRound(c, () => true);
+      r.set({ zone, ph: 'live', left: 221e3, board }, zone, 'me', 0);
+      r.update(0);
+      await frames(4);
+      return;
+    }
     if (arg === 'hud' || arg === 'hudremap') {
       if (arg === 'hudremap') (await import('../src/core/bindings.js')).bindings.set('players', 0, 'KeyG');
       stage.style.cssText = 'display:grid;grid-template-columns:repeat(2,640px);gap:8px;background:#1b2230';

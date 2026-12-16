@@ -137,7 +137,7 @@ export class FightRound {
 
   /** The players key on the strip, as it is bound now; nothing on touch or while unbound. */
   drawHint() {
-    const h = TOUCH || !K.bound('players')[0] ? '' : K.hint('players').replace('<kbd', '<kbd class="ui-key xs ink"');
+    const h = TOUCH || !K.bound('players')[0] || !K.live('players') || !this.on() ? '' : K.hint('players').replace('<kbd', '<kbd class="ui-key xs ink"');
     if (h === this.hint) return;
     this.hint = h;
     this.el.peek.innerHTML = h;
