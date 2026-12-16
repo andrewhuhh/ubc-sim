@@ -6,7 +6,8 @@ import { POSTERS, posterTile } from '../../net/protocol.js';
 import { listPosters, posterImage, placePoster, takeDown, reportPoster } from '../../net/posters.js';
 import { absorb } from '../../net/ledger.js';
 import { account, serverNow } from '../../net/account.js';
-import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
+import { ownsEsc, pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
+import { pressShortcut } from '../../ui/kit/shortcut.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { PosterBar } from '../../ui/posters/posterview.js';
 import { listDrafts, saveDraft, deleteDraft, DRAFTS_MAX } from '../../ui/posters/drafts.js';
@@ -70,8 +71,9 @@ function posterMatrix(p, out) {
 export class Posters {
   /**
    * o: { scene, camera, player (P), trace(a, b) (combat/ballistics.js WorldTrace.trace), room(), editor({ draft }),
-   * toast(text, ms), tips, sound, busy(), seen(p)? } where busy() is true while the player can't place or look at one and
-   * seen(p) hears each close-up opened (the phone earns its Posters tile, ui/phone/unlocks.js).
+   * toast(text, ms), tips, sound, busy(), seen(p)?, shortcutBusy()? } where busy() is true while the player can't place or
+   * look at one, seen(p) hears each close-up opened (the phone earns its Posters tile, ui/phone/unlocks.js) and
+   * shortcutBusy() holds the bar's keys (chat open).
    */
   constructor(o) {
     this.o = o;
@@ -120,7 +122,21 @@ export class Posters {
       if (this.placing && e.button === 0 && locked()) e.stopImmediatePropagation();
     }, true);
     addEventListener('blur', () => this.press.cancel());
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement) this.press.cancel();
+    });
     this.escView = () => this.close();
+    addEventListener('keydown', (e) => {
+      if (TOUCH || this.viewing?.dir !== 1) return;
+      const focus = document.activeElement, selected = this.bar.el.contains(focus) ? focus : null;
+      if ((e.repeat || this.keysLive(this.escView)) && pressShortcut(e, this.bar.el, this.escView, selected)) e.stopImmediatePropagation();
+    }, true);
+  }
+
+  /** Whether the bar's keys are the player's now: the bar's Esc entry on top, the window focused, no text field and no chat. */
+  keysLive(owner) {
+    const focus = document.activeElement;
+    return !TOUCH && ownsEsc(owner) && document.hasFocus() && !this.o.shortcutBusy?.() && (focus === document.body || this.bar.el.contains(focus));
   }
 
   /** True while placing a poster or looking at one. */
@@ -211,6 +227,7 @@ export class Posters {
     if (this.dirty) this.layout(now);
     if (this.placing) this.aim();
     if (this.viewing) this.look(dt);
+    if (this.placing || this.viewing) this.bar.keys(this.keysLive(this.placing ? this.escPlace : this.escView));
   }
 
   /** Lays the plain sheets out for every poster without a baked texture showing. */
