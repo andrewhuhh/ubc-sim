@@ -44,6 +44,7 @@ export class Notices {
     this.later = [];
     this.hudQueue = [];
     this.hudNotes = new WeakMap();
+    this.hudShowing = null;
     Object.assign(ctx.phone.ctx, {
       answer: (n, i) => this.answer(n, i),
       attach: (el, n, close) => this.attach(el, n, close),
@@ -72,9 +73,11 @@ export class Notices {
   }
 
   /**
-   * A HUD-only note (a level reached): never on the phone, it waits until the HUD is free in play, then shows on the
-   * HUD toast and calls shown(note). The queue keeps the note object, so its owner may update it while it waits. An
-   * Open that can't open now (ctx.open answers false: a study session or knock cam took the player meanwhile) queues it again.
+   * A HUD-only note (a level reached): never on the phone, it waits until the HUD is free in play, shows on the HUD
+   * toast, and calls shown(as shown) once the player had it: Open, the close chip, or its time running out. One pushed
+   * off the toast by another toast or note within SAY_MS (or while the tab was hidden), or whose Open can't open now
+   * (ctx.open answers false: a study session or the knock cam took the player), waits again. The queue keeps the note
+   * object, so its owner may update it meanwhile; one updated while it showed shows again after shown.
    */
   hud(note, shown) {
     if (this.hudNotes.has(note)) return;
@@ -83,8 +86,18 @@ export class Notices {
     this.hudQueue.push(w);
   }
 
-  /** Each frame, once the HUD is free in play: posts the next note that waited for play, else shows the next HUD-only note. */
+  /** Each frame: settles the HUD-only note on the toast, then, once the HUD is free in play, posts the next note that waited for play or shows the next HUD-only note. */
   update() {
+    const s = this.hudShowing;
+    if (s) {
+      if (document.hidden) s.away = true;
+      const pushed = !s.note.done && !s.box.isConnected;
+      if (pushed && (s.away || performance.now() - s.at < SAY_MS)) {
+        this.hudShowing = null;
+        this.hudQueue.unshift(s);
+      } else if (pushed || s.note.done || this.ctx.el.hidden) this.settle(s);
+      else return;
+    }
     if ((!this.later.length && !this.hudQueue.length) || !(this.ctx.hudFree?.() ?? (!this.ctx.out() && !this.live))) return;
     while (this.later.length) {
       const n = this.later.shift();
@@ -92,8 +105,17 @@ export class Notices {
     }
     const w = this.hudQueue.shift();
     if (!w) return;
+    w.note.done = false;
     this.show(w.note);
-    w.shown?.(w.note);
+    Object.assign(w, { box: this.top.box, at: performance.now(), away: document.hidden, as: { ...w.note } });
+    this.hudShowing = w;
+  }
+
+  settle(w) {
+    this.hudShowing = null;
+    w.shown?.(w.as);
+    if (w.note.label === w.as.label) return void this.hudNotes.delete(w.note);
+    this.hudQueue.unshift(w);
   }
 
   /** Shows note on the HUD toast only, for news the tray doesn't keep. */
@@ -218,8 +240,13 @@ export class Notices {
     if (!open) return;
     const ok = this.ctx.open(...open), w = this.hudNotes.get(note), i = this.hudQueue.indexOf(w);
     if (!w) return;
-    if (ok !== false) return void (i >= 0 && this.hudQueue.splice(i, 1));
+    if (ok !== false) {
+      note.done = true;
+      if (i >= 0) this.hudQueue.splice(i, 1);
+      return;
+    }
     note.done = false;
+    if (this.hudShowing === w) this.hudShowing = null;
     if (i < 0) this.hudQueue.unshift(w);
   }
 

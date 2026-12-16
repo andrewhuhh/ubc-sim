@@ -38,7 +38,7 @@ function rowHtml(c, have) {
 
 /**
  * The app: { phone, hud: (note, shown) => void }, where hud shows a level note on the game's HUD once it is free and
- * calls shown(note) when it does (ui/notices.js Notices.hud). load() fetches now and starts the app's own refresh.
+ * calls shown(note as shown) once the player had it (ui/notices.js Notices.hud). load() fetches now and starts the app's own refresh.
  */
 export function transcriptApp({ phone, hud }) {
   let el = null, data = null, request = 0, timer = 0, pending = null;
@@ -65,8 +65,8 @@ export function transcriptApp({ phone, hud }) {
     if (pending) return Object.assign(pending, { level: t.level, label });
     pending = openNote({ icon: 'sparkles', label, open: ['transcript'], level: t.level });
     hud(pending, (n) => {
-      if (n === pending) pending = null;
       mark(id, n.level);
+      if (pending?.level <= n.level) pending = null;
     });
   };
   const load = async () => {

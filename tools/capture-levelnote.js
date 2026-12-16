@@ -83,7 +83,7 @@ export async function levelnote(arg = '8', frames) {
     if (used) e.preventDefault();
     if (used || !held.free) e.stopImmediatePropagation();
   }, true);
-  window.__level = { phone, held, notices, transcript, log, store, account, K, body, state: () => state, target: () => target, start, openPhone, setState, started: () => started, ui: (on) => { uiOn = on; }, busy: (on) => { busy = on; } };
+  window.__level = { phone, held, notices, transcript, log, store, account, K, body, state: () => state, target: () => target, start, openPhone, setState, started: () => started, ui: (on) => { uiOn = on; }, busy: (on) => { busy = on; }, toast };
   frame();
   await transcript.load();
   if (mode === 'play') start();

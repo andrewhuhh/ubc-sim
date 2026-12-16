@@ -65,6 +65,7 @@ const state = (page) => page.evaluate(() => {
     progress: L.phone.app === 'transcript' && !L.phone.root.hidden ? document.querySelector('#phone .ts-level')?.textContent : null,
   };
 });
+const dismiss = (page) => page.click('#toast .ui-x').then(() => frames(page));
 const go = (page, fn, ...a) => page.evaluate(fn, ...a).then(() => frames(page));
 const toProgress = async (page, how, label) => {
   const s = await state(page);
@@ -111,10 +112,11 @@ try {
   assert.equal(s.toast, 'Level 9 / Open', 'the level shows on the HUD toast');
   assert.deepEqual([s.caps, s.shortcuts], [['9', 'E'], ['9']], 'with 9 on the note and the interact key on Open');
   assert.deepEqual(s.tray, ['Derby is live', 'Signed in'], 'the level never enters the phone tray');
-  assert.deepEqual(s.seen, { id: ME, level: 9, by: { [ME]: 9 } }, 'shown, the level is stored for this account');
+  assert.deepEqual(s.seen, { id: ME, level: 8, by: { [ME]: 8 } }, 'on screen, not stored until the player had it');
   await page.keyboard.press('e');
   await frames(page);
   await toProgress(page, 'E', 'desktop');
+  assert.deepEqual((await state(page)).seen, { id: ME, level: 9, by: { [ME]: 9 } }, 'opened, the level is stored for this account');
   await closePhone(page, 'desktop');
   await go(page, () => window.__level.transcript.load());
   s = await state(page);
@@ -157,7 +159,8 @@ try {
 
   // In play with the phone out or the UI hidden: it waits; a newer level replaces it before it shows.
   page = await mount('8.9.play');
-  await go(page, () => { const L = window.__level; L.store.set('transcript', { level: 8 }); document.getElementById('toast').hidden = true; L.notices.top = null; L.openPhone(); L.body.level = 10; return L.transcript.load(); });
+  await dismiss(page);
+  await go(page, () => { const L = window.__level; L.store.set('transcript', { level: 8 }); L.openPhone(); L.body.level = 10; return L.transcript.load(); });
   await go(page, () => { const L = window.__level; L.body.level = 11; return L.transcript.load(); });
   s = await state(page);
   assert.deepEqual([s.banner, s.toast, s.queued, s.tray], [false, null, ['Level 11'], []], 'with the phone out it waits, once, at the newest level');
@@ -167,7 +170,8 @@ try {
   await go(page, () => window.__level.ui(true));
   s = await state(page);
   assert.equal(s.toast, 'Level 11 / Open', 'one note at the newest level');
-  assert.equal(s.seen.by[ME], 11);
+  await dismiss(page);
+  assert.equal((await state(page)).seen.by[ME], 11, 'closed, the newest level is stored');
   // A real app alert while the phone is out still banners on the phone with its Open.
   await go(page, () => { const L = window.__level; L.openPhone(); L.notices.post({ icon: 'message-square', from: 'Jordan', text: 'you at the nest?', open: ['messages'], acts: [{ label: 'Reply', open: ['messages'] }] }); });
   s = await state(page);
@@ -180,7 +184,7 @@ try {
   await page.click('#toast .note-act');
   await frames(page);
   s = await state(page);
-  assert.deepEqual([s.held, s.toast, s.queued], [null, null, ['Level 9']], 'an Open that cannot open queues the note again');
+  assert.deepEqual([s.held, s.toast, s.queued, s.seen.by[ME]], [null, null, ['Level 9'], 8], 'an Open that cannot open queues the note again, unstored');
   await go(page, () => window.__level.busy(false));
   assert.equal((await state(page)).toast, 'Level 9 / Open', 'it shows again once the HUD is free');
   await page.click('#toast .note-act');
@@ -191,6 +195,54 @@ try {
   assert.deepEqual([s.toast, s.queued], [null, []], 'and never again after it opened');
   await page.close();
 
+  // Another toast takes the HUD in the same frame the level shows: not stored, no phantom Open, back once the toast clears;
+  // then it runs its time out and is stored, once.
+  page = await mount('8.9');
+  await go(page, () => { const L = window.__level; L.start(); L.notices.update(); L.toast('Caught a coho'); });
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued, s.seen.by[ME]], ['Caught a coho', ['Level 9'], 8], 'pushed off before paint: queued again, unstored');
+  await page.keyboard.press('e');
+  await page.keyboard.press('Digit9');
+  await page.click('#toast');
+  await frames(page);
+  s = await state(page);
+  assert.deepEqual([s.held, s.app, page.isClosed() || (await page.evaluate(() => window.__level.log.filter((l) => l.startsWith('open:'))))], [null, null, []], 'no phantom Open from the other toast');
+  assert.equal(s.toast, 'Level 9 / Open', 'it comes back once the other toast clears');
+  await page.mouse.move(4, 790);
+  await page.waitForTimeout(6300);
+  await frames(page);
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued, s.seen.by[ME]], [null, [], 9], 'its time out: stored once');
+  await go(page, () => window.__level.transcript.load());
+  assert.deepEqual((await state(page)).queued, [], 'never again');
+  await page.close();
+
+  // The close chip settles it; a toast after SAY_MS on screen counts as seen (no endless replay).
+  page = await mount('8.9.play');
+  await dismiss(page);
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued, s.seen.by[ME]], [null, [], 9], 'closed: stored, not repeated');
+  await page.close();
+  page = await mount('8.9.play');
+  await page.waitForTimeout(2400);
+  await go(page, () => window.__level.toast('Saved'));
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued, s.seen.by[ME]], ['Saved', [], 9], 'replaced after it was read: stored, not repeated');
+  await page.close();
+
+  // A newer level while one shows: the shown one is stored as shown, then the newer one shows, once.
+  page = await mount('8.9.play');
+  await go(page, () => { const L = window.__level; L.body.level = 10; return L.transcript.load(); });
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued], ['Level 9 / Open', []], 'the toast keeps what it shows');
+  await dismiss(page);
+  s = await state(page);
+  assert.deepEqual([s.toast, s.seen.by[ME]], ['Level 10 / Open', 9], 'level 9 stored, level 10 next');
+  await dismiss(page);
+  s = await state(page);
+  assert.deepEqual([s.toast, s.queued, s.seen.by[ME]], [null, [], 10], 'level 10 stored, nothing more');
+  await page.close();
+
   // Stored levels: legacy equal, below and above, fresh, a repeat session, and accounts A to B to A on one browser.
   const cases = [['9.9', null, { id: ME, level: 9, by: { [ME]: 9 } }], ['8.9', 'Level 9', { id: ME, level: 9, by: { [ME]: 9 } }], ['12.9', null, { id: ME, level: 9, by: { [ME]: 9 } }],
     ['none.9', 'Progress · Level 9', { id: ME, level: 9, by: { [ME]: 9 } }], [ME + ':9.9', null, { id: ME, level: 9, by: { [ME]: 9 } }], ['OTHER01:12.9', 'Progress · Level 9', { id: ME, level: 9, by: { OTHER01: 12, [ME]: 9 } }]];
@@ -198,15 +250,20 @@ try {
     page = await mount(arg + '.play');
     s = await state(page);
     assert.equal(s.toast && s.toast.replace(/ \/ Open$/, ''), label, arg + ': notice');
-    assert.deepEqual(s.seen, seen, arg + ': stored');
+    if (label) await dismiss(page);
+    s = await state(page);
+    assert.deepEqual([s.seen, s.toast, s.queued], [seen, null, []], arg + ': stored');
     await page.close();
   }
   page = await mount('OTHER01:12.9.play');
-  await go(page, () => { document.getElementById('toast').hidden = true; window.__level.notices.top = null; const L = window.__level; L.account.id = 'OTHER01'; L.body.level = 12; return L.transcript.load(); });
+  await dismiss(page);
+  await go(page, () => { const L = window.__level; L.account.id = 'OTHER01'; L.body.level = 12; return L.transcript.load(); });
   assert.equal((await state(page)).toast, null, 'back on A at its stored level: nothing');
   await go(page, () => { const L = window.__level; L.body.level = 13; return L.transcript.load(); });
   s = await state(page);
   assert.equal(s.toast, 'Level 13 / Open', 'A gains a level: one notice');
+  await dismiss(page);
+  s = await state(page);
   assert.deepEqual(s.seen.by, { OTHER01: 13, [ME]: 9 }, 'each account keeps its own level');
   await page.close();
 
