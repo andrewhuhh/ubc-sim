@@ -9,7 +9,7 @@ import { icon } from '../kit/icons.js';
 import { phoneShortcutAttr, setPhoneShortcut } from './shortcuts.js';
 
 const KEYS = {
-  edit: 'weapon1', look: 'weapon2', booth: 'weapon3', transcript: '4',
+  edit: 'weapon1', look: 'weapon2', booth: 'weapon3', transcript: '4', copy: '5',
   identity: 'weapon2', discard: '8', save: '9', identityClose: '8', identitySave: '9',
   message: 'weapon2', call: 'weapon3', pin: 'track',
 };

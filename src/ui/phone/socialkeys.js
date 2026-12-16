@@ -11,6 +11,7 @@ const KEYS = {
   visit: '4', call: '5', ping: '6', pin: 'track', cancel: '8', unblock: '9', remove: '9',
   over: 'weapon2', invite: 'weapon3', yes: 'weapon3', no: '7', kick: '9',
   join: 'weapon2', mute: 'weapon3', hang: '7', leave: '9', report: '7', block: '9',
+  'invite-link': '4', copy: '5',
 };
 const CONFIRM = { block: 'Block', kick: 'Remove', cancel: 'Cancel request to', unblock: 'Unblock', leave: 'Leave party' };
 const native = (e) => ['Enter', 'Space'].includes(norm(e.code)) && e.target.matches?.('button');
