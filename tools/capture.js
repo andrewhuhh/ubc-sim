@@ -180,7 +180,8 @@ const UI = {
     if (arg === 'swap') {
       const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
       const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
-      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short }))].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
+      const more = Array.from({ length: Math.max(0, +q.get('n') - RODS.length - 1) || 0 }, (_, i) => ({ id: 'x' + i, name: 'Rod ' + (RODS.length + i + 2) }));
+      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short })), ...more].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
       swap.show(list, list.findIndex((r) => r.id === id), () => {});
     } else if (arg === 'tools') {
       const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
