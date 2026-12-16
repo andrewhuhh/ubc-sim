@@ -215,10 +215,12 @@ async function settle(env, accountId, now) {
 /**
  * Credits what is left of a quoted job's pay, at most the wallet's room under WALLET_MAX, so the meter is never drawn
  * for cents the wallet can't take; the rest stays pending (paid < pay) for settle() to credit once there is room. Each
- * instalment is keyed by what was credited before it (grantOnce), and `paid` only advances from the value it was read
- * at, so concurrent or replayed claims credit each instalment once. Returns what has been credited in all (null: none yet).
+ * instalment is keyed by what was credited before it (grantOnce), commits in one batch with the delivery's `paid`
+ * moving on from the value it was read at, and only while `paid` still holds that value, so a concurrent, replayed,
+ * stalled or crashed claim credits each instalment once, even after its key has left the save. Returns what has been
+ * credited in all (null: none yet).
  */
-async function creditQuoted(env, accountId, r, now) {
+export async function creditQuoted(env, accountId, r, now) {
   const before = r.paid ?? 0, rest = r.pay - before;
   if (rest <= 0) {
     if (r.paid === null) await env.DB.prepare('UPDATE deliveries SET paid = 0 WHERE account_id = ? AND job = ? AND paid IS NULL').bind(accountId, r.job).run();
@@ -227,9 +229,9 @@ async function creditQuoted(env, accountId, r, now) {
   const { room } = await payable(env, accountId, 'courier', now);
   const ask = Math.min(rest, room);
   if (ask <= 0) return r.paid;
-  const got = await grantOnce(env, accountId, 'courier', ask, 'courier:' + r.job + (before ? '@' + before : ''), now, { zero: false });
-  if (!got) return r.paid;
-  await env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ? AND paid IS ?').bind(before + got, accountId, r.job, r.paid).run();
+  const held = { sql: 'EXISTS (SELECT 1 FROM deliveries WHERE account_id = ? AND job = ? AND paid IS ?)', args: [accountId, r.job, r.paid] };
+  const mark = (got) => env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ? AND paid IS ? AND changes() = 1').bind(before + got, accountId, r.job, r.paid);
+  await grantOnce(env, accountId, 'courier', ask, 'courier:' + r.job + (before ? '@' + before : ''), now, { zero: false, guard: held, also: (got) => [mark(got)] });
   return env.DB.prepare('SELECT paid FROM deliveries WHERE account_id = ? AND job = ?').bind(accountId, r.job).first('paid');
 }
 

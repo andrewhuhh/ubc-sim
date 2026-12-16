@@ -91,9 +91,10 @@ const GRANT_KEYS = 64;
  * Like grant(), once per `key`: the key and the cents it paid are kept in the save's econ book in the same write, so
  * a retry after save contention or a lost answer never pays twice. Returns the cents paid (a key already paid answers
  * what it paid), 0 when the meter or the wallet cap took it all, or null when the save stayed contended. With
- * `zero: false` a payout that would credit nothing is not recorded, so the key can be claimed again later.
+ * `zero: false` a payout that would credit nothing is not recorded, so the key can be claimed again later. `also` (or
+ * `also(paid)`) and `guard` pass to writeSave: statements committed with the credit, and a condition it needs.
  */
-export async function grantOnce(env, accountId, src, c, key, now = Date.now(), { zero = true } = {}) {
+export async function grantOnce(env, accountId, src, c, key, now = Date.now(), { zero = true, also = [], guard = null } = {}) {
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
@@ -108,7 +109,7 @@ export async function grantOnce(env, accountId, src, c, key, now = Date.now(), {
     const old = Object.keys(keys);
     for (const k of old.slice(0, Math.max(0, old.length - GRANT_KEYS))) delete keys[k];
     if (r.ok) putEconomy(data, s);
-    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return paid;
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now, typeof also === 'function' ? also(paid) : also, guard)) return paid;
   }
   return null;
 }

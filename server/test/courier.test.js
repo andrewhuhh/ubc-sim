@@ -5,7 +5,7 @@ import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { TIERS, RULES, PAIRS, STOPS, PICKUPS, DROPOFFS, distOf, tierOf, handOf } from '../../src/activities/courier/courierdata.js';
 import { COURIER, courierPay } from '../../src/economy/prices.js';
 import { PAYOUTS, WALLET_MAX } from '../../src/economy/actions.js';
-import { getCourier, postCourier, boardOf, windowOf, FASTEST, quoteOf } from '../courier.js';
+import { getCourier, postCourier, boardOf, windowOf, FASTEST, quoteOf, creditQuoted } from '../courier.js';
 import { medalsOf } from '../../src/activities/courier/courierdata.js';
 import { COURIER_SPEED } from '../../src/economy/prices.js';
 import { grantOnce } from '../econ.js';
@@ -617,6 +617,47 @@ describe('courier quotes (COURIER_QUOTES)', () => {
     const r = (await call(c, getCourier, { ...q, now: T0 + 1000 })).data;
     expect(r.last).toEqual({ job: b.id, pay: job.quote.late, paid: job.quote.late, pending: 0 });
     expect((await wallet(c)) - before).toBe(job.quote.late);
+  });
+
+  const churn = async (id, n, t) => {
+    for (let i = 0; i < n; i++) await grantOnce(env, id, 'courier', 1, 'other:' + i, t);
+  };
+
+  it('never pays a held remainder twice when a stalled claim resumes after its key has left the save', async () => {
+    const c = await player(), b = near(c);
+    await grantOnce(env, c.id, 'courier', 1, 'seed', T0);
+    await fullAt(c, b);
+    await setWallet(c.id, WALLET_MAX - 100);
+    const d = (await dropAt(c, b, b.par + 1000)).data;
+    const stale = { job: b.id, pay: d.pay, paid: 100 };
+    await setWallet(c.id, 0);
+    await call(c, getCourier, { ...q, now: T0 + b.par + 2000 });
+    expect(await wallet(c)).toBe(d.pay - 100);
+    await churn(c.id, 70, T0 + b.par + 3000);
+    const before = await wallet(c);
+    expect(await creditQuoted(env, c.id, stale, T0 + b.par + 4000)).toBe(d.pay);
+    expect(await wallet(c)).toBe(before);
+    expect((await row(c.id, b.id)).paid).toBe(d.pay);
+  });
+
+  it('commits a quoted credit and its delivery mark together: a crash before the batch credits nothing, one after it nothing twice', async () => {
+    const c = await player(), b = near(c);
+    const { job } = await quoted(c, b);
+    await env.DB.prepare("UPDATE deliveries SET state = 'late', done_at = ?, pay = ? WHERE account_id = ? AND job = ?").bind(T0, job.quote.late, c.id, b.id).run();
+    const start = await wallet(c), r = { job: b.id, pay: job.quote.late, paid: null };
+    const crashed = { ...env, DB: new Proxy(env.DB, { get: (db, k) => (k === 'batch' ? async () => { throw new Error('crash'); } : typeof db[k] === 'function' ? db[k].bind(db) : db[k]) }) };
+    await expect(creditQuoted(crashed, c.id, r, T0 + 100)).rejects.toThrow('crash');
+    expect(await wallet(c)).toBe(start);
+    expect((await row(c.id, b.id)).paid).toBeNull();
+    await churn(c.id, 70, T0 + 500);
+    const mid = await wallet(c);
+    expect(await creditQuoted(env, c.id, r, T0 + 1000)).toBe(job.quote.late);
+    expect((await wallet(c)) - mid).toBe(job.quote.late);
+    await churn(c.id, 70, T0 + 2000);
+    const after = await wallet(c);
+    expect(await creditQuoted(env, c.id, r, T0 + 3000)).toBe(job.quote.late);
+    await call(c, getCourier, { ...q, now: T0 + 4000 });
+    expect(await wallet(c)).toBe(after);
   });
 
   it('answers a retried take of the open job with its original terms, collecting only when asked and beside the sender', async () => {
