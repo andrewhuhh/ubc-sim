@@ -2,7 +2,7 @@ import './render/instancecolor.js';
 import './render/lightloop.js';
 import { note, prof, programOwner, sampleEvery, gpuName, gpuFamily, heap, countUploads } from './core/diag.js';
 import { guardUpdates, keepAlive } from './core/guard.js';
-import { setEscBase, unlockPointer } from './core/escape.js';
+import { setEscBase, unlockPointer, WORLD_ESC } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { keepClear } from './world/clear.js';
@@ -904,6 +904,10 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (busStops.open) return;
+  if (K.is(e, 'handbook') && handbook.openKey(e) && held.open('notebook')) {
+    e.preventDefault();
+    return setState('play');
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
@@ -941,7 +945,6 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
   if (K.is(e, 'parcels') && held.open('parcels')) setState('play');
-  if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
     store.set('northUp', minimap.northUp);
@@ -1417,7 +1420,8 @@ held = new Held({
   stow: (on) => { clubGear.stowed = fight.stowed = fishing.stowed = on; },
   posing: () => !!selfie,
 });
-held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
+handbook.cueOwner = () => !mp.chat.isOpen && !busStops.open && !knockcam.active && (held.free ? held.esc : WORLD_ESC);
+held.register({ id: 'notebook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => handbook.onKey(e), onOpen: () => handbook.show(true, held.esc), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
   if (!app) return phone.onKey(e, held.esc);
