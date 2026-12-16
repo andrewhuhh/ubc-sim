@@ -146,6 +146,7 @@ const UI = {
       sheet.pick = { unit: pu, b: pb || null };
       sheet.render();
     }
+    if (q.has('homekeys')) window.homeFixture = { sheet };
     await frames(2);
   },
   /**
@@ -768,6 +769,7 @@ const UI = {
     const shop = DECOR_PIECES.filter((p) => !p.store).map((p) => [p.id, '$' + decorPrice(p.id) / 100]);
     if (prints) bar.fill([['bookshelf', '1'], ['print:3', '', posterAt(1)]], [['print', '', 'add'], ...shop], 'print', [1, 2, 3].map((n) => ['poster:' + posterAt(n), n === 1 ? '✓' : '+', posterAt(n)]));
     else bar.fill(buy ? [['bookshelf', '1']] : [], shop, buy ? 'beanbag' : 'bookshelf');
+    if (q.has('homekeys')) window.homeFixture = { bar };
     await bar.thumbs.load('all');
     await new Promise((r) => setTimeout(r, 400));
   },
@@ -776,6 +778,7 @@ const UI = {
     const bar = new PaintBar(PAINTS);
     bar.show({ pick() {}, paint() {}, cancel() {} });
     bar.set(2, 0, 'Paint · ' + money(HOME.paint), true);
+    if (q.has('homekeys')) window.homeFixture = { bar };
     await new Promise((r) => setTimeout(r, 400));
   },
   async busboard(arg) {
@@ -1590,6 +1593,7 @@ const UI = {
     phone.addApp(decorApp({ decor: { start: noop }, units: { inside: arg !== 'away' }, close: noop, toast: noop, sound: null, goHome: noop }));
     phone.openApp('decor');
     if (arg === 'item') document.querySelector('[data-open="beanbag"]').click();
+    if (q.has('homekeys')) window.homeFixture = { phone };
     await new Promise((done) => setTimeout(done, 400));
     await frames(4);
   },

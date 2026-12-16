@@ -57,7 +57,10 @@ export class Decor {
     addEventListener('keydown', (e) => {
       if (!this.editing || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       const hit = keys.find(([id]) => K.is(e, id));
-      if (!hit) return;
+      if (!hit) {
+        if (this.bar.press(e, this.esc)) e.stopImmediatePropagation();
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat || hit[2]) hit[1]();
@@ -84,6 +87,7 @@ export class Decor {
     if (!this.ctx.units.inside || !b) return false;
     if (!this.editing) {
       this.editing = true;
+      this.bar.home = b.unit?.id || '';
       pushEsc(this.esc);
       this.bar.show({ done: () => this.stop(), turn: () => this.turn(), turnback: () => this.turn(-1), smaller: () => this.scale(-1), bigger: () => this.scale(1), nudge: (dir) => this.nudge(dir), store: () => this.store(), next: () => this.next(), place: () => this.use(), pick: (id) => this.choose(id) });
       this.fill();

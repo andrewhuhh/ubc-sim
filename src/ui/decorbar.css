@@ -27,6 +27,13 @@
 .dc-bar .ui-btn[hidden] { display: none; }
 .dc-bar.dc-icons .ui-btn:not(.dc-keep) span, .dc-bar .ui-btn.dc-sq span { display: none; }
 .dc-bar .ui-btn.dc-sq kbd { margin-left: var(--ui-s0); }
+.dc-bar kbd[hidden], .dc-bar .ui-btn:disabled kbd { display: none; }
+.dc-bar .ui-btn:not(.dc-sq) kbd { margin: 0 calc(-1 * var(--ui-s1)) 0 0; }
+.dc-shelf { display: flex; align-items: center; gap: var(--ui-gap-xs); max-width: 100%; }
+.dc-shelf .dc-tray { min-width: 0; }
+.dc-step { flex: none; min-width: var(--ui-hit); min-height: var(--ui-hit); padding: 0; border: 0; background: transparent; box-shadow: none; }
+.dc-step:not([data-keycap]) { display: none; }
+.dc-step[data-keycap]::before { margin: 0; }
 .dc-gap { flex: none; align-self: stretch; width: var(--ui-bw); margin: var(--ui-s1) 0; background: var(--ui-line-soft); }
 .dc-bar.dc-icons .ui-btn.dc-buy span { display: inline; }
 .dc-tray { max-width: 100%; align-items: center; overflow-x: auto; border-radius: var(--ui-r-xl); scrollbar-width: none; }
@@ -40,3 +47,5 @@
 .dc-piece b.own { background: var(--ui-gold); color: var(--ui-on-gold); }
 .dc-piece.dc-art { display: grid; place-items: center; color: var(--ui-text-2); }
 .dc-piece.dc-up canvas { opacity: 0.5; }
+.dc-piece.dc-key { outline: var(--ui-bw-strong) solid var(--ui-text-strong); outline-offset: var(--ui-bw-strong); }
+.dc-print[hidden] { display: none; }
