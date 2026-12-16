@@ -1,6 +1,7 @@
 import { bindings as K, keyHtml, norm } from '../../core/bindings.js';
 import { ownsEsc } from '../../core/escape.js';
 import { TOUCH } from '../../core/quality.js';
+import { armedButton } from '../kit/arm.js';
 import { canShortcut, pressShortcut, setShortcut } from '../kit/shortcut.js';
 
 const ITEM = 'button:is([data-go], [data-quest], [data-finish])';
@@ -10,12 +11,12 @@ const free = (code) => !['Shift', 'Alt', 'Meta', 'Ctrl'].includes(code) && !K.is
 const bound = (id) => K.live(id) ? K.bound(id) : [];
 const legend = (keys, label) => keys ? '<span>' + keys + ' ' + label + '</span>' : '';
 
-export function canUseBookKey(e, target, owner, selected) {
-  if (!TOUCH) return canShortcut(e, target, owner, selected);
+export function canUseBookKey(e, target, owner, selected, putAway = false) {
+  if (!TOUCH && !putAway) return canShortcut(e, target, owner, selected);
   const focus = document.activeElement;
-  return !e.repeat && !e.defaultPrevented && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
+  return e.type === 'keydown' && (TOUCH || !e.touch) && !e.repeat && !e.defaultPrevented && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
     && (e.target === window || e.target === focus) && (focus === document.body || focus === target || focus === selected)
-    && ownsEsc(owner) && document.hasFocus() && available(target);
+    && ownsEsc(owner) && !armedButton() && document.hasFocus() && available(target);
 }
 
 export function restoreBookFocus(root, old) {
@@ -28,6 +29,7 @@ export class BookKeys {
   constructor(book, closeKey) {
     this.book = book;
     this.closeKey = closeKey;
+    this.close = () => book.close();
     this.hint = book.root.querySelector('.nb-hint');
     this.tabs = [...book.root.querySelectorAll('[data-sec]')];
     this.prev = book.root.querySelector('.prev');
@@ -64,7 +66,7 @@ export class BookKeys {
       for (const c of keys) this.actions.set(c, action);
       return !TOUCH && keys.length ? key(keys[0]) : '';
     };
-    const close = bind(bound(this.closeKey), () => book.close());
+    const close = bind(bound(this.closeKey), this.close);
     let html = '';
     if (!book.turning) {
       const left = bound('left'), right = bound('right');
@@ -118,7 +120,8 @@ export class BookKeys {
     const action = this.actions.get(code);
     if (!action) return !!this.quest && pressShortcut(e, this.quest, this.book.esc, this.focus);
     const target = typeof action === 'function' ? this.book.root : action;
-    if (!canUseBookKey(e, target, this.book.esc, this.focus)) return native;
+    const putAway = action === this.close && this.closeKey === 'handbook';
+    if (!canUseBookKey(e, target, this.book.esc, this.focus, putAway)) return native;
     if (target === this.book.root) action();
     else target.click();
     return true;
