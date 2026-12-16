@@ -128,7 +128,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       + heart(p) + '</div>'
       + '<p class="ph-shop-sub">' + rarity(p) + ' · ' + SLOT_NAMES[p.slot] + '</p>' + ways
       + '<div class="ph-shop-acts">' + tryBtn('p:' + p.id) + buyBtn('buy', pieceShopPrice(p), { have: owns(p.id, c), item: [pieceName(p), wayName(p, c)].filter(Boolean).join(' · '), sale }) + '</div>'
-      + (outfit ? '<button type="button" class="ph-shop-outfit" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
+      + (outfit ? '<button type="button" class="ph-shop-outfit" data-choice-key="8" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
   };
 
   /** A theme's collection: its pieces, and how many of them you own in any colour. */
@@ -207,7 +207,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       const button = el.querySelector(selector);
       if (button) setPhoneShortcut(button, action);
     }
-    const choices = all('[data-open]:not(.ph-shop-outfit), [data-way]');
+    const choices = all('[data-open], [data-way]');
     cursor.update([[all('[data-slot]:not([data-slot="wish"])')], [choices, 6]], el.querySelector('[data-way].on') || choices[0], key);
   };
   const render = (key) => {
