@@ -4,9 +4,8 @@ import { SOCIAL, cleanMessage } from '../../net/protocol.js';
 import { face, paintFaces } from '../face.js';
 import { safetyAct } from './safetyacts.js';
 import { DM_ERRORS, NEW_PLAYER } from './socialerrors.js';
-import { socialKeys } from './socialkeys.js';
-import { setPhoneShortcut } from './shortcuts.js';
 import { armedButton } from '../kit/arm.js';
+import { keyConfirm, socialAsk } from './keyconfirm.js';
 
 const said = (body) => cleanMessage(body) || '';
 
@@ -16,7 +15,6 @@ const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric'
 const when = (t) => (Date.now() - t < 20 * 3600 * 1000 ? timeFmt.format(t) : dayFmt.format(t));
 
 export function messagesApp({ social, safety, isOpen, toast, tips }) {
-  const keys = socialKeys();
   let el = null, list = null, view = null, code = null, messages = [], name = '', loading = 0;
   const drawList = () => {
     view.hidden = true;
@@ -25,7 +23,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
       ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' + esc(said(t.last.body)) : esc(safety.show(said(t.last.body)))) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
       : '<p class="ui-empty">No messages yet.</p>';
     paintFaces(list);
-    keys.draw(list);
   };
   const drawThread = (scroll) => {
     const log = view.querySelector('.ms-log');
@@ -40,7 +37,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     log.lastElementChild?.scrollIntoView({ block: 'nearest' });
   };
   const openThread = async (c) => {
-    keys.reset();
     code = c;
     name = social.name(c) || 'Player';
     messages = [];
@@ -52,8 +48,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     input.dataset.to = c;
     for (const b of view.querySelectorAll('[data-act]')) b.dataset.code = c;
     drawThread(true);
-    keys.draw(view);
-    if (safety.reported.has(c)) setPhoneShortcut(view.querySelector('[data-act="report"]'));
     const focus = document.activeElement;
     const mine = ++loading;
     const got = await social.conversation(c);
@@ -65,7 +59,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
   };
   const back = () => {
     if (!code) return false;
-    keys.reset('thread:' + code);
     loading++;
     code = null;
     drawList();
@@ -75,11 +68,10 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     id: 'messages',
     name: 'Messages',
     icon: ICONS.messages,
-    ...keys.routes,
     open: openThread,
     render(root) {
       el = root;
-      keys.mount(root);
+      keyConfirm(el, socialAsk);
       el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><b class="ms-with"></b><span class="fr-acts"><button type="button" class="ui-btn sm ghost" data-act="report">Report</button><button type="button" class="ui-btn sm ghost" data-act="block">Block</button></span></div><ul class="ms-log"></ul>' +
         '<form class="ms-form"><input class="ui-input" name="body" maxlength="' + SOCIAL.messageMax + '" placeholder="Message" autocomplete="off" aria-label="Message"><button class="ui-btn sm" type="submit">Send</button></form></div>';
       list = el.querySelector('.ms-list');
@@ -96,10 +88,7 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
         await safetyAct(act, target, { safety, social, toast, name });
         b.disabled = false;
         if (code !== target) return;
-        if (act === 'report' && safety.reported.has(code)) {
-          b.textContent = 'Reported';
-          setPhoneShortcut(b);
-        }
+        if (act === 'report' && safety.reported.has(code)) b.textContent = 'Reported';
         if (act === 'block' && social.relation(code) === 'blocked') back();
       });
       view.querySelector('form').addEventListener('submit', async (e) => {
@@ -138,7 +127,6 @@ export function messagesApp({ social, safety, isOpen, toast, tips }) {
     },
     onLeave() {
       loading++;
-      keys.reset();
     },
     back,
     up: () => (code ? 'Messages' : null),

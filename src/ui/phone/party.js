@@ -7,7 +7,7 @@ import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
 import { PARTY } from '../../net/protocol.js';
 import { VISIT_ERRORS } from '../../activities/residences/visits.js';
-import { socialKeys } from './socialkeys.js';
+import { keyConfirm, socialAsk } from './keyconfirm.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
@@ -19,7 +19,6 @@ const SENT_MS = 10000;
 const READ_MS = 6000;
 
 export function partyApp({ party, call, net, social, player, me, look, visits = null, crew = null, toast = () => {}, invite = null }) {
-  const keys = socialKeys();
   let el = null, timer = 0, html = '';
   const sent = new Map(), asked = new Map(), refused = new Set();
   const over = () => (visits?.hosting && crew ? crew.list((code) => social.isFriend(code), (code) => refused.has(code) || social.relation(code) === 'blocked' || visits.isGuest(code) || (social.isFriend(code) && !social.online.has(code))) : []);
@@ -71,18 +70,16 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
     const next = rows.join('');
     if (next === html) return;
     el.innerHTML = html = next;
-    keys.draw(el, party.id);
     paintFaces(el);
   };
   return {
     id: 'party',
     name: 'Party',
     icon: ICONS.party,
-    ...keys.routes,
     draw,
     render(root) {
       el = root;
-      keys.mount(root);
+      keyConfirm(el, socialAsk);
       el.addEventListener('click', (e) => {
         const b = e.target.closest('[data-act]');
         if (!b) return;
@@ -123,9 +120,6 @@ export function partyApp({ party, call, net, social, player, me, look, visits = 
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
-    onLeave() {
-      keys.reset();
-      clearInterval(timer);
-    },
+    onLeave: () => clearInterval(timer),
   };
 }

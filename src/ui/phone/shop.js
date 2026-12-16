@@ -14,8 +14,6 @@ import { armAttr } from '../kit/arm.js';
 import { icon } from '../kit/icons.js';
 import { store } from '../../core/store.js';
 import { shopLink } from './shoplink.js';
-import { shopCursor } from './shopcursor.js';
-import { setPhoneShortcut } from './shortcuts.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -54,7 +52,7 @@ const frameBeside = (device) => {
  */
 export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, selfie = () => {}, now = Date.now }) {
   let el = null, phone = null, tab = 'today', slot = 'all', wishFrom = null, open = null, way = 0, busy = false, trying = null, tier = 'style', warming = false;
-  let closetLink, fromCloset, timer, stripLeft, cursor;
+  let closetLink, fromCloset, timer, stripLeft;
   const trail = [];
   const thumbs = new Thumbs({ size: 144 }), big = new Thumbs({ size: 288, cap: 24 });
   const boxSheets = sheets(ITEMS.index);
@@ -128,7 +126,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
       + heart(p) + '</div>'
       + '<p class="ph-shop-sub">' + rarity(p) + ' · ' + SLOT_NAMES[p.slot] + '</p>' + ways
       + '<div class="ph-shop-acts">' + tryBtn('p:' + p.id) + buyBtn('buy', pieceShopPrice(p), { have: owns(p.id, c), item: [pieceName(p), wayName(p, c)].filter(Boolean).join(' · '), sale }) + '</div>'
-      + (outfit ? '<button type="button" class="ph-shop-outfit" data-choice-key="8" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
+      + (outfit ? '<button type="button" class="ph-shop-outfit" data-open="o:' + outfit.id + '">' + icon('shirt', 'sm') + '<span><b>' + esc(outfit.name) + '</b><small>See outfit</small></span>' + icon('chevron-right', 'sm') + '</button>' : '') + '</div>';
   };
 
   /** A theme's collection: its pieces, and how many of them you own in any colour. */
@@ -194,30 +192,13 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     if (label) label.textContent = 'New drop ' + timeLeft(left);
     timer = setTimeout(() => refreshAtDrop(ends), label ? Math.min(left, 60000) : left);
   };
-  const shortcuts = (key) => {
-    if (!cursor) return;
-    const all = (selector) => el.querySelectorAll(selector);
-    all('.ph-shop-seg button, button[data-tier]').forEach((b, i) => setPhoneShortcut(b, 'weapon' + (i + 1)));
-    for (const [action, selector] of [
-      ['5', '.ph-shop-page .ph-shop-hero .ph-shop-heart'],
-      ['6', '[data-act="try"]'],
-      ['7', '.ph-shop-acts .ph-go:enabled'],
-      ['8', '[data-act="wishes"], [data-slot="wish"], .ph-shop-outfit, [data-act="boxpack"]:enabled'],
-    ]) {
-      const button = el.querySelector(selector);
-      if (button) setPhoneShortcut(button, action);
-    }
-    const choices = all('[data-open], [data-way]');
-    cursor.update([[all('[data-slot]:not([data-slot="wish"])')], [choices, 6]], el.querySelector('[data-way].on') || choices[0], key);
-  };
-  const render = (key) => {
+  const render = () => {
     if (!el || (el.hidden && !warming)) return;
     clearTimeout(timer);
     const b = open?.startsWith('o:') && BUNDLE[open.slice(2)], t = open?.startsWith('b:') && THEME[open.slice(2)], p = !b && !t && open && PIECE[open];
     el.innerHTML = b ? outfitPage(b) : t ? boxPage(t) : p ? page(p) : list();
     if (!warming) {
-      closetLink.show(!fromCloset || !!trail.length || !!wishFrom);
-      shortcuts(key);
+      closetLink(!fromCloset || !!trail.length || !!wishFrom);
       refreshAtDrop(dropDay(now()).ends);
     }
     if (phone) phone.title.textContent = titleOf(open);
@@ -247,7 +228,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     stopTrying();
     open = to.open;
     way = to.way;
-    render(to.key ?? null);
+    render();
     phone.body.scrollTop = to.scroll ?? 0;
   };
 
@@ -269,8 +250,6 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   onEconomy(() => !el?.hidden && !busy && render());
   return {
     id: 'shop', name: 'Shop', icon: icon('shopping-bag'),
-    shortcutRoot: () => (el && !el.hidden ? [el, closetLink.link] : null),
-    shortcutSelection: () => cursor?.selected,
     back() {
       if (trail.length) go(trail.pop());
       else if (wishFrom && !open) {
@@ -285,7 +264,6 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     render(root, host) {
       el = root;
       phone = host;
-      cursor = shopCursor(el);
       closetLink = shopLink(phone, 'look', () => {
         const p = PIECE[open];
         if (!p) return { slot: tab === 'catalogue' && !wishFrom ? slot : 'all' };
@@ -314,7 +292,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
         if (b.dataset.way) {
           way = +b.dataset.way;
           if (trying) startTrying(trying);
-          return render(b.dataset.way);
+          return render();
         }
         const act = b.dataset.act;
         if (b.dataset.tier) {
@@ -337,7 +315,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           return render();
         }
         if (b.dataset.open) {
-          trail.push({ ...position(), key: cursor?.keyOf(b) });
+          trail.push(position());
           go({ open: b.dataset.open, way: +b.dataset.wayOpen || 0 });
         }
       });
@@ -369,11 +347,11 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
           tab = topic === 'boxes' ? 'boxes' : slot !== 'all' && catalogue().some((p) => p.slot === slot) ? 'catalogue' : 'today';
         }
       }
-      render(topic?.resume ? cursor?.key : null);
+      render();
     },
     onLeave() {
       clearTimeout(timer);
-      closetLink.show(false);
+      closetLink(false);
       stopTrying();
     },
   };

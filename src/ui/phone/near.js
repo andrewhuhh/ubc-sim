@@ -9,7 +9,7 @@ import { face, paintFaces } from '../face.js';
 import { RT } from '../../net/protocol.js';
 import { BUSY, status, requestedBtn, confirmCancel, selfRow } from './people.js';
 import { nameBadges } from '../badges.js';
-import { socialKeys } from './socialkeys.js';
+import { keyConfirm, socialAsk } from './keyconfirm.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
@@ -21,7 +21,6 @@ const ARM_MS = 3000;
 export function nearApp({ mp, social, list, people, profile, message, toast, me, visits = null, invite = null }) {
   let leaving = null;
   let el = null, timer = 0, html = '';
-  const keys = socialKeys();
   const guest = (code) => visits?.isGuest(code) && (people.peer(code) || code);
   const draw = () => {
     const net = mp.net;
@@ -60,7 +59,6 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
         '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
     el.innerHTML = html = next;
-    keys.draw(el);
     paintFaces(el);
   };
   const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
@@ -68,10 +66,9 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
     id: 'near',
     name: 'Nearby',
     icon: ICONS.near,
-    ...keys.routes,
     render(root) {
       el = root;
-      keys.mount(root);
+      keyConfirm(el, socialAsk);
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-act]');
         if (!b) return;
@@ -113,7 +110,6 @@ export function nearApp({ mp, social, list, people, profile, message, toast, me,
     },
     onLeave: () => {
       leaving = null;
-      keys.reset();
       clearInterval(timer);
       list.watch('near', false);
     },

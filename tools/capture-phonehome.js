@@ -2,10 +2,11 @@
 // players, friends, a party, transfers, Progress and photos: ui=phonehome&arg=<persona>[.<view>]. persona: new (a
 // fresh account), resident (a residence, a poster bought, Progress revealed, friends, a friend request, a party
 // invite, unread messages and a transfer waiting) or staff (a moderator with a residence and Progress). view: home
-// (default), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos, bank,
+// (default), input (tools/capture-phoneinput.js: input[.<view>]), people, friends, near, party, settings, online (Settings on its Online tab), about, mod, me, transcript, camera, photos, bank,
 // booth (the Photobooth from My profile's button: booth[.<pose>[.<backdrop>[.<outfit piece id>]]], stats: programs compiled after the
 // profile's portrait, 0) or card (the same card alone at its own size). window.__phone
-// is the Phone and window.__cam the camera, for tools/phonehome-test.mjs.
+// is the Phone and window.__cam the camera, for tools/phonehome-test.mjs; window.__transfers and __social the bank and
+// social fixtures, for tools/keyconfirm-test.mjs.
 export async function phonehome(arg = 'new', frames) {
   const [persona, view = 'home', ...rest] = String(arg).split('.');
   const resident = persona !== 'new', staff = persona === 'staff', busy = persona === 'resident';
@@ -73,6 +74,7 @@ export async function phonehome(arg = 'new', frames) {
   const noop = () => {};
   const phone = new Phone({ root, place: 'UBC', name: () => me.name, look: () => me, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, isOut: () => true, putAway: noop, buzz: noop });
   window.__phone = phone;
+  Object.assign(window, { __transfers: transfers, __social: social });
   phone.setClock('2:40 PM', weatherAt(now), '17', 14);
   const stub = (id, name, glyph) => ({ id, name, icon: ICONS[id] || icon(glyph || 'circle') });
   const profileOf = (code, from) => { profile.show(code ? { code } : { self: true }, from); phone.openApp('profile'); };
@@ -130,8 +132,8 @@ export async function phonehome(arg = 'new', frames) {
     where: () => ({ name: 'Main Mall', x: 0, z: 0 }), site: () => null, photos: () => { root.hidden = false; phone.openApp('photos'); } });
   window.__cam = cam;
   await cam.sync();
-  if (view === 'keys') {
-    await (await import('./capture-shellkeys.js')).mountKeys(phone, rest[0]);
+  if (view === 'input') {
+    await (await import('./capture-phoneinput.js')).mountInput(phone, rest[0]);
   } else if (view === 'camera') {
     root.hidden = true;
     document.getElementById('stage').style.background = 'linear-gradient(#8fb6d9, #c9d8e4 58%, #6d7f5a 58%, #4f5f3f)';

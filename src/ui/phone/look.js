@@ -15,8 +15,6 @@ import { LookControls } from './lookctl.js';
 import { nameField } from './namefield.js';
 import { HAIR, HAIR_LIST } from '../../player/hairdata.js';
 import { shopLink } from './shoplink.js';
-import { shopCursor } from './shopcursor.js';
-import { setPhoneShortcut } from './shortcuts.js';
 
 const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras' };
@@ -70,7 +68,7 @@ function avatarShot(L, region) {
 export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, closet, wearLocal, light, drop }) {
   let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
-  let shop, visit, prior, cursor;
+  let shop, visit, prior;
   let ctl = null, thumbs = null, big = null, portrait = null, open = false, onboard = false, base = null, peeked = null;
   const look = () => base || saved();
   const update = (patch) => {
@@ -116,34 +114,8 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
   const tile = (x, fit) => {
     const p = PIECE[x.id], name = esc(pieceName(p, x.c));
     const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
-    const stack = x.copies?.length > 1;
-    const button = '<button type="button" class="' + cls + '" ' + (x.linked ? 'aria-current="true" ' : '') + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + '">'
-      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-on">' + icon('check') + '</i>') + (stack && !cursor ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + (x.linked && x.ghost ? '<br>Not owned' : '') + '</span></button>';
-    return stack && cursor ? '<div class="lk-stack">' + button + '<button type="button" class="lk-n" data-g="' + esc(x.key) + '" data-copies aria-label="Choose copy">x' + x.copies.length + '</button></div>' : button;
-  };
-
-  const shortcuts = (key) => {
-    if (!cursor || !open || onboard || !ctl.on) return;
-    const all = (selector) => el.querySelectorAll(selector);
-    const rows = [
-      [ctl.root.querySelectorAll('button')],
-      [all('.lk-slots button'), 9],
-      [all('.lk-copies [data-cu]')],
-      [all('.lk-tile'), PAGE, list.length, more],
-    ];
-    for (const group of all('[data-pane="basics"] .ui-row')) rows.push([group.querySelectorAll('button:not(#char-save)')]);
-    const preferred = el.querySelector('.lk-pane:not([hidden]) :is(.lk-copies:not([hidden]) [data-cu], .lk-tile, .outfits button:enabled)');
-    cursor.update(rows, preferred, key);
-    const close = bar.querySelector('.lk-x');
-    if (close) setPhoneShortcut(close, '6');
-  };
-
-  /** Save's hint: Enter while the name field would commit on it, otherwise its own key. */
-  const saveKey = () => {
-    const save = el.querySelector('#char-save'), live = open && !onboard;
-    const enter = live && document.activeElement === el.querySelector('#char-name') && !save.disabled;
-    setPhoneShortcut(save, live && !enter ? '8' : undefined);
-    if (enter) save.dataset.keycap = 'Enter';
+    return '<button type="button" class="' + cls + '" ' + (x.linked ? 'aria-current="true" ' : '') + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + '">'
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + (x.linked && x.ghost ? '<br>Not owned' : '') + '</span></button>';
   };
 
   /** The copy picker for one group: each copy in the order you got it, the worn one marked; picking one wears it. */
@@ -153,11 +125,11 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     if (!g) return;
     const fit = look().fit || {}, p = PIECE[g.id];
     bar.style.setProperty('--band', BANDS[p.band].color);
-    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="' + (cursor ? 'ui-btn lk-close' : 'ui-x') + ' lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x, i) => '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '>' + (i + 1) + '</button>').join('') + '</div>';
+    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="ui-x lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x, i) => '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '>' + (i + 1) + '</button>').join('') + '</div>';
   };
 
-  const more = (count = PAGE) => {
-    const fit = look().fit || {}, next = list.slice(shown, shown + count);
+  const more = () => {
+    const fit = look().fit || {}, next = list.slice(shown, shown + PAGE);
     copies();
     grid.querySelector('.lk-more')?.remove();
     grid.insertAdjacentHTML('beforeend', next.map((x) => tile(x, fit)).join(''));
@@ -174,11 +146,10 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       grid.insertAdjacentHTML('beforeend', '<i class="lk-more"></i>');
       pager.observe(grid.querySelector('.lk-more'));
     }
-    shortcuts();
   };
   const pager = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && more(), { rootMargin: '200px' });
 
-  const fill = (filtered = false, keepPage = false) => {
+  const fill = (filtered = false) => {
     if (filtered && visit) visit.id = null;
     if (f.owned === null) f.owned = owned().length > 0;
     el.querySelector('.lk-owned').classList.toggle('on', f.owned);
@@ -186,13 +157,12 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       b.classList.toggle('on', b.dataset.slot === f.slot);
       b.setAttribute('aria-selected', String(b.dataset.slot === f.slot));
     }
-    const count = keepPage && cursor ? Math.max(shown, PAGE) : PAGE;
     list = items();
     shown = 0;
     pager.disconnect();
     grid.innerHTML = '';
     el.querySelector('.lk-empty').hidden = list.length > 0;
-    more(count);
+    more();
   };
 
   /** Shows the look, with the previewed piece on: on the avatar in play, in the portrait in the onboarding. */
@@ -219,9 +189,8 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     stageLook();
     const s = owned().map((x) => x.u + (isWorn(fit, x) ? '*' : '')).join(',');
     if (s !== sig) {
-      const keepPage = sig !== null;
       sig = s;
-      fill(false, keepPage);
+      fill();
     }
     for (const b of grid.querySelectorAll('.lk-tile.ghost')) b.classList.toggle('peek', preview?.[0] === b.dataset.id);
     const base = { ...L, fit: null, outfit: 'none' };
@@ -246,13 +215,11 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     for (const group of el.querySelectorAll('[data-key]')) {
       for (const b of group.querySelectorAll('button[data-v]')) b.classList.toggle('on', b.dataset.v === L[group.dataset.key] && !(group.dataset.key === 'outfit' && fit.outfit));
     }
-    shortcuts();
   };
 
   const tab = (t) => {
     for (const b of el.querySelectorAll('.lk-tabs button')) b.classList.toggle('on', b.dataset.tab === t);
     for (const p of el.querySelectorAll('.lk-pane')) p.hidden = p.dataset.pane !== t;
-    shortcuts(null);
   };
 
   const mount = () => {
@@ -261,7 +228,6 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     grid = el.querySelector('.lk-grid');
     bar = el.querySelector('.lk-copies');
     ctl = new LookControls({ device: el.closest('.ph-device'), light, drop });
-    ctl.root.addEventListener('click', () => shortcuts());
     ctl.tag.addEventListener('click', () => {
       preview = null;
       sync();
@@ -310,8 +276,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       }
       if (e.target.closest('.lk-x')) {
         picking = null;
-        copies();
-        return shortcuts();
+        return copies();
       }
       const copy = e.target.closest('[data-cu]');
       if (copy) {
@@ -326,9 +291,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
         if (!g) return;
         if (e.target.closest('[data-copies]')) {
           picking = picking === g.key ? null : g.key;
-          copies();
-          shortcuts(picking ? null : g.key);
-          return;
+          return copies();
         }
         const on = g.copies.find((x) => isWorn(fit, x));
         update({ fit: on ? takeOff(fit, fitKey(PIECE[g.id])) : wearPiece(fit, entryOf(g.copies[0])) });
@@ -339,9 +302,7 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       const key = b.closest('[data-key]').dataset.key;
       update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
     });
-    const name = el.querySelector('#char-name'), save = el.querySelector('#char-save');
-    syncName = nameField(name, save, el.querySelector('#char-name-note'), { name: () => look().name, rename });
-    if (cursor) for (const type of ['focus', 'blur', 'input']) name.addEventListener(type, saveKey);
+    syncName = nameField(el.querySelector('#char-name'), el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
     el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
     el.querySelector('#char-random').addEventListener('click', () => update(starterLook(look().name)));
     tab(owned().length ? 'closet' : 'basics');
@@ -354,14 +315,11 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     sync,
     render(root, host) {
       el = root;
-      cursor = shopCursor(el);
       shop = shopLink(host, 'shop', () => ({
         slot: el.querySelector('[data-pane="closet"]').hidden ? 'all' : f.slot,
         id: preview?.[0], c: preview?.[1],
       }));
     },
-    shortcutRoot: () => (open && !onboard && !el.hidden ? [el, shop.link, ctl.root] : null),
-    shortcutSelection: () => cursor?.selected,
     up: () => (visit ? 'Shop' : null),
     back: () => visit?.back() ?? false,
     /** The pose the avatar holds while the app is up and it stands still. */
@@ -385,10 +343,9 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       if (!thumbs) mount();
       open = true;
       onboard = !!el.closest('.ph-look-slot');
-      const key = prior ? prior.key : cursor?.key;
       if (topic?.back) {
         visit = topic;
-        prior ??= { filters: { ...f }, pane: el.querySelector('.lk-tabs .on').dataset.tab, picking, shown, key };
+        prior ??= { filters: { ...f }, pane: el.querySelector('.lk-tabs .on').dataset.tab, picking, shown };
         picking = null;
         tab('closet');
         const have = owned().some((x) => topic.id ? x.id === topic.id && x.c === topic.c : topic.slot === 'all' || PIECE[x.id].slot === topic.slot);
@@ -405,23 +362,13 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       if (topic?.resume && prior) while (shown < Math.min(prior.shown, list.length)) more();
       if (!visit) prior = null;
       if (onboard) return;
-      shop.show(!visit);
+      shop(!visit);
       ctl.show(true);
       selfie(ctl.frame);
-      if (cursor) {
-        for (const [action, selector] of [
-          ['weapon1', '[data-tab="closet"]'], ['weapon2', '[data-tab="basics"]'], ['weapon3', '.lk-owned'],
-          ['6', '#char-random'], ['7', '#char-reset'],
-        ]) setPhoneShortcut(el.querySelector(selector), action);
-        saveKey();
-        shortcuts(visit ? null : key);
-      }
       if (visit?.id) grid.firstElementChild.scrollIntoView({ block: 'nearest' });
     },
     onLeave() {
-      cursor?.hide();
-      delete el.querySelector('#char-save').dataset.keycap;
-      shop.show(false);
+      shop(false);
       visit = null;
       preview = null;
       if (!onboard) stageLook();

@@ -1,5 +1,5 @@
 // Dialog dismissal and its desktop hints, on the real modules through tools/capture.html with inert callbacks: Feedback
-// and the report dialog show an Esc cap and a Ctrl/Cmd+Enter cap on Send only while it can send; Esc closes them once,
+// shows an Esc cap and a Ctrl/Cmd+Enter cap on Send only while it can send, the phone's report dialog shows no cap; Esc closes them once,
 // even pressed again mid-transition; a held Ctrl+Enter or one inside IME composition sends nothing; a double Send
 // submits once; a held Enter or NumpadEnter on Reconnect never reaches the next focused button, while a fresh press
 // (after keyup, focus loss or a missed keyup) does; the sign-in Back step takes Esc once and shows its cap before play; Reconnect takes Enter once (a held
@@ -77,9 +77,9 @@ for (const touch of [false, true]) {
     await ctx.close();
   });
 
-  await check(tag + 'report dialog Esc cap and one close', async () => {
+  await check(tag + 'report dialog without caps and one close', async () => {
     const { page, errors, ctx } = await open('ui=report', touch);
-    assert.equal((await page.locator('.rp-dialog .rp-esc').count()) > 0, !touch);
+    assert.equal(await page.locator('.rp-dialog kbd, .rp-dialog [data-keycap]').count(), 0);
     await shot(page, 'report-' + (touch ? 'touch' : 'desktop'));
     await key(page, 'Escape');
     await key(page, 'Escape');

@@ -8,15 +8,13 @@ import { HOME_ROOM } from '../../net/protocol.js';
 import { atHome } from '../../activities/residences/homedata.js';
 import { hubOf } from '../../interiors/hubdata.js';
 import { requestedBtn, confirmCancel, selfRow } from './people.js';
-import { TOUCH } from '../../core/quality.js';
-import { socialKeys } from './socialkeys.js';
+import { keyConfirm, socialAsk } from './keyconfirm.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 
 export function friendsApp({ social, wave = null, where, me, marks, message, ping, call, profile, toast, visits = null, invite = null }) {
-  const keys = socialKeys();
   let el = null, timer = 0, html = '', note = '';
   const status = (code) => {
     const o = social.online.get(code);
@@ -41,7 +39,6 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
       const next = selfRow(me(), !!invite) + '<p class="ui-empty">Friends need a connection.</p>';
       if (next === html) return;
       el.innerHTML = html = next;
-      keys.draw(el);
       paintFaces(el);
       return;
     }
@@ -58,14 +55,13 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
       '<h3 class="ui-h">Friends · ' + friends.filter((f) => social.online.has(f.code)).length + ' online</h3>' +
       (friends.length ? '<ul class="ui-group fr-list">' + friends.map(friendRow).join('') + '</ul>' : '<p class="ui-empty">Add players from Nearby, or by their code.</p>') +
       '<h3 class="ui-h">Add by code</h3><div class="ui-group"><div class="ui-row fr-mine">' + face(me(), 'Me') + '<span>Your code</span><b>' + esc(social.code || '…') + '</b><button type="button" class="ui-btn sm ghost" data-act="copy">Copy</button></div>' +
-      '<form class="ui-row fr-add">' + (TOUCH ? '' : '<button type="button" class="ui-btn sm ghost" aria-label="Enter friend code"></button>') + '<input class="ui-input" name="code" maxlength="9" placeholder="Friend code" autocomplete="off" spellcheck="false" aria-label="Friend code"><button class="ui-btn sm" type="submit">' + (TOUCH ? '' : '<kbd class="ui-key sm">Enter</kbd>') + 'Add</button></form></div>' +
+      '<form class="ui-row fr-add"><input class="ui-input" name="code" maxlength="9" placeholder="Friend code" autocomplete="off" spellcheck="false" aria-label="Friend code"><button class="ui-btn sm" type="submit">Add</button></form></div>' +
       (note ? '<p class="fr-note">' + esc(note) + '</p>' : '') +
       (social.outgoing.length ? '<h3 class="ui-h">Sent</h3><ul class="ui-group fr-list">' + social.outgoing.map((f) => person(f, requestedBtn(f.code, ' sm', ' data-code="' + esc(f.code) + '"'), '')).join('') + '</ul>' : '') +
       (social.blocked.length ? '<h3 class="ui-h">Blocked</h3><ul class="ui-group fr-list">' + social.blocked.map((f) => person(f, btn('unblock', f.code, 'Unblock', ' ghost'), '')).join('') + '</ul>' : '');
     if (next === html) return;
     const input = el.querySelector('.fr-add input'), typed = input?.value, focused = document.activeElement === input;
     el.innerHTML = html = next;
-    keys.draw(el);
     paintFaces(el);
     const fresh = el.querySelector('.fr-add input');
     if (typed) fresh.value = typed;
@@ -76,13 +72,11 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
     id: 'friends',
     name: 'Friends',
     icon: ICONS.friends,
-    ...keys.routes,
     redraw,
     render(root) {
       el = root;
-      keys.mount(root);
+      keyConfirm(el, socialAsk);
       el.addEventListener('click', async (e) => {
-        if (e.target.closest('.fr-add [type="button"]')) return el.querySelector('.fr-add input').focus();
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const act = b.dataset.act, code = b.dataset.code;
@@ -135,9 +129,6 @@ export function friendsApp({ social, wave = null, where, me, marks, message, pin
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
-    onLeave() {
-      keys.reset();
-      clearInterval(timer);
-    },
+    onLeave: () => clearInterval(timer),
   };
 }
