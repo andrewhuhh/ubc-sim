@@ -183,7 +183,7 @@ async function check(width, height, deviceScaleFactor) {
   await press('2');
   await page.evaluate(() => K.reset());
   await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'Digit2', isComposing: true })));
-  await press('Shift+2', 'Control+2', '2', ']', '1');
+  await press('Shift+2', 'Control+2', '2', ']', ']', '1');
   await expect('message:C0');
   await page.keyboard.type('ABC123');
   await shot('code');
@@ -269,7 +269,7 @@ async function check(width, height, deviceScaleFactor) {
   await expect();
   assert.equal(await page.evaluate(() => phone.app), 'party');
   await shot('party');
-  await press('3', '7', ']', '3', '3');
+  await press(']', '3', '7', ']', '3', '3');
   await expect('yes:C4', 'no:C4', 'invite:C0');
   await press('[', '2', '3', '3', '7');
   await expect('join', 'mute', 'mute', 'hang');
@@ -284,7 +284,7 @@ async function check(width, height, deviceScaleFactor) {
   await expect();
   await page.evaluate(() => { party.leading = false; visits.hosting = true; });
   await app('party');
-  await press('2', '2');
+  await press(']', '2', '2');
   await expect('visit:C0');
   await press(']');
   await page.evaluate(() => { party.invites.get('C4').at = -Infinity; });
