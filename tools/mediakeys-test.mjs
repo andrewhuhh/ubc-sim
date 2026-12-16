@@ -112,13 +112,12 @@ async function desktop() {
   await wait(page, 300);
   assert.equal(await pinned(), was);
 
-  // exact Delete arm: first press arms, held press and a double press do nothing, the second fresh press deletes
+  // Delete keeps its local two-step arm (no timeout): first fresh press arms, a held press never confirms, the next fresh press deletes
   const n = await count(page);
   await press('Digit9');
   assert.equal(await page.locator('.pr-del.armed').count(), 1);
-  await press('Digit9');
-  assert.equal(await count(page), n, 'a press inside the arm guard never confirms');
-  await wait(page, 500);
+  await wait(page, 4000);
+  assert.equal(await page.locator('.pr-del.armed').count(), 1, 'no new timeout');
   await page.keyboard.down('Digit9');
   await page.keyboard.down('Digit9');
   await page.keyboard.up('Digit9');
@@ -134,8 +133,10 @@ async function desktop() {
   await press('Digit9');
   await press('Escape');
   assert.equal(await page.locator('.pr-del.armed').count(), 0);
-  assert.equal(await page.locator('.pr-full').count(), 1, 'Escape disarms first');
+  assert.equal(await page.locator('.pr-full').count(), 0, 'Escape leaves the photo, cancelling the arm');
   assert.equal(await count(page), n - 1);
+  await press('Digit1');
+  await page.locator('.pr-full').waitFor();
 
   // newsletter submission: Open and Cancel have keys, consent and withdrawal have none
   assert.equal(await page.locator('[data-act="nl-open"]').getAttribute('data-keycap'), '2');
@@ -287,6 +288,9 @@ async function touch(arg) {
     await page.locator('.pr-del').tap();
     assert.equal(await page.locator('.pr-del.armed').count(), 1);
     await page.keyboard.press('Digit1');
+    assert.equal(await page.locator('.pr-del.armed').count(), 1, 'touch Delete keeps its tap arm');
+    await page.locator('.pr-del').tap();
+    await page.waitForFunction(() => !document.querySelector('.pr-del.armed') || document.querySelector('.pr-full b')?.textContent !== 'Spot 30');
   }
   if (arg === 'news') {
     await page.locator('[data-tab="past"]').tap();

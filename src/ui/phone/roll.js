@@ -4,7 +4,8 @@ import { list, get, remove, update, subscribe, PHOTO_CAP } from './photos.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { ownsEsc } from '../../core/escape.js';
-import { armAttr, armedButton, armEsc } from '../kit/arm.js';
+import { armedButton, armEsc } from '../kit/arm.js';
+import { CONFIRM, guardRepeat } from '../kit/confirm.js';
 import { newsPanel } from './newsphoto.js';
 import { phoneShortcutAttr, setPhoneShortcut } from './shortcuts.js';
 
@@ -14,7 +15,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const fileName = (t) => { const d = new Date(t); return 'ubc-sim-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.jpg'; };
 
 export function photosApp() {
-  let el = null, shots = [], open = null, url = null, live = false, rec = null, sel = null, seq = 0, selAt = 0, reveal = false;
+  let el = null, shots = [], open = null, url = null, armed = false, live = false, rec = null, sel = null, seq = 0, selAt = 0, reveal = false;
   const nl = newsPanel({ save: (id, patch) => update(id, patch), redraw: () => { if (live && open != null) view(open); } });
   const drop = () => { if (url) URL.revokeObjectURL(url); url = null; };
 
@@ -59,10 +60,11 @@ export function photosApp() {
     drop();
     open = id;
     sel = id;
+    armed = false;
     url = URL.createObjectURL(rec.blob);
     el.innerHTML = '<div class="pr-full"><img src="' + url + '" alt=""><div class="pr-cap"><b>' + esc(rec.where || 'Somewhere') + '</b><small>' + when.format(rec.at) + '</small></div>'
       + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="prev" aria-label="Previous"' + cap('←') + (i > 0 ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><button type="button" class="ui-btn sm" data-act="next" aria-label="Next"' + cap('→') + (i < shots.length - 1 ? '' : ' disabled') + '>' + icon('chevron-right') + '</button></div>'
-      + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin"' + phoneShortcutAttr('weapon1') + '>' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del" data-photo="' + id + '"' + armAttr('Delete photo?') + phoneShortcutAttr('9') + '>Delete</button></div>' + nl.html(rec) + '</div>';
+      + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin"' + phoneShortcutAttr('weapon1') + '>' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del" data-photo="' + id + '"' + phoneShortcutAttr('9') + '>Delete</button></div>' + nl.html(rec) + '</div>';
     const input = el.querySelector('[data-nl="caption"]');
     if (input && document.activeElement !== input && !input.disabled) input.focus({ preventScroll: true });
   };
@@ -83,6 +85,14 @@ export function photosApp() {
       return;
     }
     if (a !== 'del') return;
+    if (!armed) {
+      armed = true;
+      b.classList.add('armed');
+      b.addEventListener('keydown', guardRepeat);
+      b.setAttribute('aria-description', 'Delete photo');
+      b.textContent = CONFIRM;
+      return;
+    }
     const i = shots.findIndex((p) => p.id === open);
     const next = shots[i + 1] || shots[i - 1];
     await remove(open);
