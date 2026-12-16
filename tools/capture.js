@@ -180,7 +180,8 @@ const UI = {
     if (arg === 'swap') {
       const { QuickSwap } = await import('../src/ui/kit/quickswap.js');
       const swap = new QuickSwap({ hud, id: 'rod-swap', verb: 'Equip' });
-      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short }))].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
+      const more = Array.from({ length: Math.max(0, +q.get('n') - RODS.length - 1) || 0 }, (_, i) => ({ id: 'x' + i, name: 'Rod ' + (RODS.length + i + 2) }));
+      const list = [{ id: null, name: 'Starter Rod' }, ...RODS.map((r) => ({ id: r.id, name: r.short })), ...more].map((r) => ({ ...r, icon: 'fish', card: rodCard(ROD[r.id] ?? null) }));
       swap.show(list, list.findIndex((r) => r.id === id), () => {});
     } else if (arg === 'tools') {
       const [{ fresh }, { store }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js')]);
@@ -1868,6 +1869,80 @@ const UI = {
     await frames(6);
   },
   /**
+   * The media apps' shortcuts (ui/phone/roll.js, newsletter.js, newsphoto.js, camera.js) with inert callbacks and stand-in routes:
+   * the real Phone and Held with Photos (30 stand-in photos) and Newsletter, and the real PhoneCamera over a fake drone, inside
+   * tools/mediakeys-test.mjs. arg: photos, photo (one open), form (its newsletter form), news, past (issue list, one selected) or camera.
+   */
+  async mediakeys(arg = 'photos') {
+    localStorage.clear();
+    await fakeNewsletter(false);
+    const calls = [], real = window.fetch;
+    window.fetch = async (url, o) => {
+      const path = new URL(url, location.href).pathname;
+      if (!path.startsWith('/api/photos')) return real(url, o);
+      calls.push((o?.method || 'GET') + ' ' + path);
+      return new Response(JSON.stringify({ can: true, left: 2, photos: [] }), { headers: { 'Content-Type': 'application/json' } });
+    };
+    await new Promise((done) => {
+      const del = indexedDB.deleteDatabase('ubcsim');
+      del.onsuccess = del.onerror = del.onblocked = done;
+    });
+    const { scene } = await import('./capture-newsphotos.js');
+    const photos = await import('../src/ui/phone/photos.js');
+    for (let i = 0; i < 30; i++) {
+      const big = scene(i, 640, 360), blob = await new Promise((done) => big.toBlob(done, 'image/jpeg', 0.7));
+      await photos.add({ blob, thumb: scene(i, 120, 68).toDataURL('image/jpeg', 0.7), w: 640, h: 360, at: Date.UTC(2026, 11, 1) + i * 3600e3, where: 'Spot ' + (i + 1), pinned: i % 3 !== 0 });
+    }
+    const [{ Phone }, { photosApp }, { newsletterApp }, { PhoneCamera }, { TOUCH }, { Held }, { bindings: K }, { pushEsc, popEsc }, { opensChat }] = await Promise.all([import('../src/ui/phone/phone.js'),
+      import('../src/ui/phone/roll.js'), import('../src/ui/phone/newsletter.js'), import('../src/ui/phone/camera.js'), import('../src/core/quality.js'), import('../src/player/held.js'),
+      import('../src/core/bindings.js'), import('../src/core/escape.js'), import('../src/core/chatkey.js')]);
+    const lookups = { n: 0 }, live = K.live;
+    K.live = (...a) => (lookups.n++, live(...a));
+    addEventListener('keydown', (e) => {
+      if (!opensChat(e, true)) return;
+      calls.push('chat');
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+    }
+    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
+    document.body.append(root, Object.assign(document.createElement('div'), { id: 'hud' }));
+    const noop = () => {};
+    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
+    lookups.n = 0;
+    phone.addApp(photosApp());
+    phone.addApp(newsletterApp());
+    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.open('phone');
+    root.classList.add('held-in');
+    const drone = { on: false, fov: 60, roll: 0, edge: 0, dist: 0, start() { this.on = true; calls.push('drone start'); }, stop() { this.on = false; }, reset: () => calls.push('reset'), portrait: () => calls.push('portrait'), zoom: noop };
+    K.context(() => ({ camera: drone.on }));
+    const camera = new PhoneCamera({ canvas: document.createElement('canvas'), camera: {}, drone, held: { close: noop }, sound: { shutter: () => calls.push('shutter') }, lock: noop, busy: () => false, where: () => ({ name: 'Here', x: 0, z: 0 }), site: () => null, photos: () => calls.push('photos') });
+    window.__media = { phone, held, camera, drone, K, calls, photos, pushEsc, popEsc, lookups: lookups.n };
+    if (arg === 'camera') {
+      held.close();
+      camera.open();
+    } else phone.openApp(arg === 'news' || arg === 'past' ? 'news' : 'photos', arg === 'past' ? 'past' : undefined);
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    if (arg === 'photo' || arg === 'form') {
+      await wait(300);
+      root.querySelector('[data-id]')?.click();
+      await wait(300);
+      if (arg === 'form') (root.querySelector('[data-act="nl-open"]')?.click(), await wait(200));
+    }
+    if (arg === 'past') {
+      await wait(200);
+      root.querySelector('[data-step="1"]')?.click();
+    }
+    phone.syncShortcuts(held.esc);
+    await wait(900);
+    await frames(6);
+  },
+  /**
    * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a Level 3 board, the far tier locked),
    * active (a picked-up job with its clock running) or late (the same past its par).
    */
@@ -2094,7 +2169,8 @@ const UI = {
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
    * Global, the default, with unread counts and the first-time tip (no arg), closed with the unread chips (closed), on
    * Party out of a party (noparty), on Nearby (nearby), open on Nearby after 40 more lines (long), or on a conversation
-   * tab beside two more with unread messages, open (dm) or closed with their chips (dmclosed).
+   * tab beside two more with unread messages, open (dm) or closed with their chips (dmclosed). Actions: a live
+   * call with On my way selected (actions), or the player menu (menu).
    */
   async chat(arg) {
     localStorage.clear();
@@ -2109,6 +2185,16 @@ const UI = {
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
     window.chat = chat;
+    if (arg === 'actions' || arg === 'menu') {
+      if (TOUCH) {
+        document.documentElement.style.setProperty('--ui-safe-t', '40px');
+        document.documentElement.style.setProperty('--ui-safe-b', '24px');
+      }
+      const { chatMenu } = await import('../src/ui/chatmenu.js');
+      chat.safety.report = noop;
+      chatMenu({ chat, social: { ready: true, relation: noop, act: noop }, safety: chat.safety, toast: noop, profile: noop, message: noop });
+      chat.onGo = noop;
+    }
     if (arg === 'noparty') chat.setScope('party');
     else if (arg === 'nearby' || arg === 'long') chat.setScope('local');
     chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
@@ -2118,7 +2204,7 @@ const UI = {
     chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
-    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball', ...(arg === 'actions' ? { id: 'a1', ms: 600000 } : {}) });
     if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
     if (arg === 'dm' || arg === 'dmclosed') {
       const unread = { MIKA234: 2, KGHOST2: 1 };
@@ -2136,6 +2222,8 @@ const UI = {
     }
     if (arg !== 'closed' && arg !== 'dmclosed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
+    if (arg === 'actions' && !TOUCH) chat.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', cancelable: true }));
+    if (arg === 'menu') chat.log.querySelector('[data-code="ROWAN23"] .who').click();
     await frames(4);
   },
   /**

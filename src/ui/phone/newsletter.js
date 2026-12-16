@@ -14,13 +14,15 @@ import { NW } from '../kit/worth.js';
 import { ICONS } from './icons.js';
 import { photoUrl, reportPhoto } from '../../net/newsphotos.js';
 import { reportDialog } from './reportpick.js';
+import { TOUCH } from '../../core/quality.js';
+import { phoneShortcutAttr, setPhoneShortcut } from './shortcuts.js';
 
 /** ubcsim.newsletter.seen: the publish time of the newest snapshot this device has had a notice for. */
 const SEEN = 'newsletter.seen';
 /** A snapshot older than this at page load gets no notice. */
 const FRESH_MS = 4 * 86400e3;
 const LIVE_MS = 60e3;
-const TABS = [['issue', 'Issue'], ['midweek', 'Midweek'], ['past', 'Past'], ['live', 'Live']];
+const TABS = [['issue', 'Issue', 'weapon1'], ['midweek', 'Midweek', 'weapon2'], ['past', 'Past', 'weapon3'], ['live', 'Live', '4']];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -108,20 +110,43 @@ export function bindHidden(input) {
 
 /** The app. */
 export function newsletterApp() {
-  let el = null, pane = null, tabs = null, tab = 'issue', open = false, live = null, liveAt = 0, reading = null, asked = 0;
+  let el = null, pane = null, tabs = null, tab = 'issue', open = false, live = null, liveAt = 0, reading = null, asked = 0, sel = null, selAt = 0;
   const draw = () => {
     if (!el) return;
     const { issue, tally, issues } = newsletter();
     for (const b of tabs.querySelectorAll('[data-tab]')) {
       b.classList.toggle('on', b.dataset.tab === tab);
       if (b.dataset.tab === 'midweek') b.hidden = !tally;
+      setPhoneShortcut(b, TABS.find(([id]) => id === b.dataset.tab)[2]);
     }
     if (tab === 'midweek' && !tally) tab = 'issue';
     if (tab === 'issue') pane.innerHTML = issue ? issueHtml(issue) : '<p class="nl-empty">First issue ' + esc(when(weekEnd(weekStart(serverNow())))) + '</p>';
     else if (tab === 'midweek') pane.innerHTML = issueHtml(tally);
     else if (tab === 'live') pane.innerHTML = live ? issueHtml(live, 'live') : '<p class="nl-empty">' + (live === null ? 'Offline' : '') + '</p>';
-    else if (reading) pane.innerHTML = '<button type="button" class="ui-btn nl-back">' + icon('chevron-left', 'sm') + 'Past</button>' + issueHtml(reading);
-    else pane.innerHTML = issues.length ? '<ul class="ui-group nl-past">' + issues.map(([n, week]) => '<li><button type="button" class="ui-row" data-n="' + n + '"><span>No. ' + n + '</span><small>' + esc(weekLabel(week)) + '</small></button></li>').join('') + '</ul>' : '<p class="nl-empty">No issues yet</p>';
+    else if (reading) pane.innerHTML = '<button type="button" class="ui-btn nl-back"' + phoneShortcutAttr('5') + '>' + icon('chevron-left', 'sm') + 'Past</button>' + issueHtml(reading);
+    else {
+      pane.innerHTML = issues.length ? steps(issues.length) + '<ul class="ui-group nl-past">' + issues.map(([n, week]) => '<li><button type="button" class="ui-row" data-n="' + n + '"><span>No. ' + n + '</span><small>' + esc(weekLabel(week)) + '</small></button></li>').join('') + '</ul>' : '<p class="nl-empty">No issues yet</p>';
+      mark(issues);
+    }
+  };
+  const steps = (n) => (TOUCH || n < 2 ? '' : '<div class="nl-steps"><span>' + ['Previous', 'Next'].map((dir, i) =>
+    '<button type="button" data-step="' + (i ? 1 : -1) + '" aria-label="' + dir + ' issue"' + phoneShortcutAttr(i ? 'PageDown' : 'PageUp') + '></button>').join('') + 'Issue</span></div>');
+  const mark = (issues) => {
+    if (sel != null && !issues.some(([n]) => n === sel)) sel = issues[Math.min(selAt, issues.length - 1)]?.[0] ?? null;
+    selAt = Math.max(0, issues.findIndex(([n]) => n === sel));
+    for (const b of pane.querySelectorAll('[data-n]')) {
+      const on = Number(b.dataset.n) === sel;
+      b.classList.toggle('nl-sel', on);
+      setPhoneShortcut(b, on ? '5' : '');
+    }
+  };
+  const pickRow = (d) => {
+    const issues = newsletter().issues;
+    if (!issues.length) return;
+    const i = issues.findIndex(([n]) => n === sel);
+    sel = issues[i < 0 ? (d < 0 ? issues.length - 1 : 0) : (i + d + issues.length) % issues.length][0];
+    mark(issues);
+    pane.querySelector('.nl-sel')?.scrollIntoView({ block: 'nearest' });
   };
   const loadLive = async () => {
     if (live && Date.now() - liveAt < LIVE_MS) return;
@@ -144,6 +169,8 @@ export function newsletterApp() {
   onNewsletter(() => { if (open) draw(); });
   return {
     id: 'news', name: 'Newsletter', icon: ICONS.news,
+    shortcutRoot: () => el,
+    shortcutSelection: () => pane?.querySelector('.nl-sel'),
     render(root) {
       el = root;
       root.innerHTML = '<div class="nl"><div class="ui-tabs nl-tabs" role="tablist">' + TABS.map(([id, name]) => '<button type="button" role="tab" data-tab="' + id + '">' + name + '</button>').join('') + '</div><div class="nl-pane"></div></div>';
@@ -158,6 +185,8 @@ export function newsletterApp() {
         if (fig) fig.hidden = true;
       }, true);
       pane.addEventListener('click', async (e) => {
+        const st = e.target.closest('[data-step]');
+        if (st) return pickRow(Number(st.dataset.step));
         if (e.target.closest('.nl-back')) return pick('past');
         const rep = e.target.closest('[data-report]');
         if (rep) {
