@@ -6,7 +6,8 @@
 // first, then chat. A press inside it never moves focus (Safari and Firefox don't focus a clicked button, so chat would
 // close and the game relock the pointer under the click), and Profile and Message open the phone before chat closes, so
 // closing chat doesn't relock the pointer and shut the phone again.
-import { pushEsc, popEsc } from '../core/escape.js';
+import { ownsEsc, pushEsc, popEsc } from '../core/escape.js';
+import { actionKeys, chatHit } from './chatactions.js';
 import { safetyButtons, safetyAct } from './phone/safetyacts.js';
 import { reportForm, pickReason, readReport } from './phone/reportpick.js';
 import { modActs } from './phone/modacts.js';
@@ -27,7 +28,8 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   el.setAttribute('role', 'menu');
   el.hidden = true;
   document.body.append(el);
-  let who = null, pressed = 0, anchor = null, reporting = false;
+  let who = null, pressed = 0, anchor = null, reporting = false, drawing = false;
+  const pending = new Set();
   const mod = modActs({ toast });
   const focusFirst = () => ((!TOUCH && el.querySelector('.ui-confirm input')) || el.querySelector('button:not([disabled]):not([data-arm])'))?.focus({ preventScroll: true });
 
@@ -38,10 +40,13 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
       el.firstChild.textContent = 'Report ' + who.name;
       return;
     }
-    const friend = !ready || rel === 'friend' || rel === 'blocked' ? '' : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend');
+    const friend = !ready || rel === 'friend' || rel === 'blocked' ? ''
+      : rel === 'outgoing' ? btn('add', code, 'Requested', '', ' disabled')
+      : btn(rel === 'incoming' ? 'accept' : 'add', code, rel === 'incoming' ? 'Accept' : 'Add friend', '', pending.has(code) ? ' disabled' : '');
     const badges = nameBadges(code);
     el.innerHTML = '<b class="cm-name">' + esc(who.name) + '</b>' + (badges ? '<div class="cm-row cm-badges">' + badges + '</div>' : '') +
-      '<div class="cm-row">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
+      '<div class="cm-row cm-actions">' + (ready ? btn('profile', code, 'Profile') : '') + friend + (ready && rel !== 'blocked' ? btn('message', code, 'Message') : '') + '</div>' +
+      (ready && !TOUCH ? '<div class="ui-legend">' + actionKeys + '<span><kbd>Enter</kbd>Choose</span></div>' : '') +
       (mod.can(code) ? mod.buttons(code, btn, { name: who.name }) : '<div class="cm-row">' + safetyButtons(safety, code, (act, c, text, cls) => btn(act, c, text, cls)) + '</div>');
   };
 
@@ -69,21 +74,21 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
 
   const open = (code, name, at) => {
     if (!code || code === social.code) return;
-    who = { code, name };
+    who = { code, name, scope: chat.scope };
     anchor = at;
     reporting = false;
     mod.reset();
     draw();
     el.hidden = false;
-    place();
     pushEsc(close);
     focusFirst();
+    place();
   };
 
   chat.onName = open;
   chat.keepOpen = (to) => (!!to && el.contains(to)) || (!el.hidden && performance.now() - pressed < 500);
   chat.beforeClose = close;
-  el.addEventListener('focusout', (e) => { if (!el.hidden && e.target.isConnected && performance.now() - pressed > 500 && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
+  el.addEventListener('focusout', (e) => { if (!drawing && !el.hidden && e.target.isConnected && performance.now() - pressed > 500 && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
   addEventListener('pointerdown', (e) => { if (!el.hidden && !el.contains(e.target) && !e.target.closest?.('.who')) close(); }, true);
   const press = (e) => {
     pressed = performance.now();
@@ -92,12 +97,50 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   el.addEventListener('pointerdown', press);
   el.addEventListener('mousedown', press);
   const redraw = () => {
+    drawing = true;
     draw();
+    drawing = false;
     place();
-    focusFirst();
+    if (ownsEsc(close)) focusFirst();
+  };
+  chat.menuKey = (e) => {
+    const b = e.target;
+    if (el.hidden || !b.matches?.('button') || !el.contains(b)) return false;
+    const enter = e.key === 'Enter';
+    if (enter && (e.repeat || e.isComposing || e.keyCode === 229)) e.preventDefault();
+    if (!ownsEsc(close)) {
+      if (b.closest('.cm-actions') && (enter || e.code === 'Space')) {
+        e.preventDefault();
+        return true;
+      }
+      return false;
+    }
+    if (TOUCH || !b.closest('.cm-actions')) return true;
+    const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if ((!dir && !enter && e.code !== 'Space') || e.defaultPrevented) return true;
+    if (e.isComposing || e.keyCode === 229 || e.touch || e.repeat || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey ||
+        !document.hasFocus() || document.activeElement !== b || !chatHit(b)) {
+      e.preventDefault();
+      return true;
+    }
+    const { code, act } = b.dataset, rel = social.relation(code);
+    if (!chat.enabled || who?.scope !== chat.scope || !chat.log.contains(anchor) || anchor.dataset.code !== code || who?.code !== code || !social.ready ||
+        !['profile', 'message', 'add', 'accept'].includes(act) ||
+        (act === 'add' && rel) || (act === 'accept' && rel !== 'incoming') || (act === 'message' && rel === 'blocked')) {
+      e.preventDefault();
+      close();
+      return true;
+    }
+    if (dir) {
+      e.preventDefault();
+      const items = [...el.querySelectorAll('.cm-actions button:enabled')].filter(chatHit);
+      items[(items.indexOf(b) + dir + items.length) % items.length]?.focus({ preventScroll: true });
+    }
+    return true;
   };
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('.rp-note')) el.querySelector('[data-act="rsend"]')?.click();
+    if (chat.menuKey(e)) return e.stopPropagation();
+    if (e.key === 'Enter' && !e.defaultPrevented && !e.repeat && !e.isComposing && e.keyCode !== 229 && ownsEsc(close) && e.target.matches('.rp-note')) el.querySelector('[data-act="rsend"]')?.click();
   });
   el.addEventListener('click', async (e) => {
     const r = e.target.closest('[data-reason]');
@@ -127,13 +170,20 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
     const done = mod.can(code) ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name, null, b) : null;
     if (done === 'done') return close();
     if (done) return redraw();
+    const friend = act === 'add' || act === 'accept';
+    if (friend) {
+      if (pending.has(code)) return;
+      pending.add(code);
+      if (b === document.activeElement) focusFirst();
+    }
     b.disabled = true;
     if (!(await safetyAct(act, code, { safety, social, toast }))) {
       const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
+      pending.delete(code);
       if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
     }
     if (act === 'block' || act === 'mute') return close();
-    if (who) draw();
+    if (who?.code === code && !reporting) redraw();
   });
   return { close };
 }
