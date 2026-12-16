@@ -46,6 +46,7 @@ export async function quickswapShot(arg = 'car') {
     clubGear: { active: false, ads: false, list: [], weapon: { name: '' }, releaseFire() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {}, sound: { start() {} }, sling() {},
   });
   const prompt = document.getElementById('prompt');
+  window.__qs.touch = touch;
   window.__qs.frame = () => {
     const p = arg.startsWith('car') ? '' : fishing.prompt;
     prompt.hidden = !p;
