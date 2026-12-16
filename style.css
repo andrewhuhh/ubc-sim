@@ -709,6 +709,7 @@ body.touch .ph-keys { display: none; }
 .ph-pagedots.next::after { content: '→'; }
 .ph-onboard .ph-switch:not(:focus-within) kbd { display: none; }
 .ph-note-open, .ph-banner-open { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; box-shadow: none; background: none; font: inherit; color: inherit; text-align: start; text-transform: none; letter-spacing: normal; }
+.ph-note-open:is(:hover, :active), .ph-banner-open:is(:hover, :active) { background: none; }
 .ph-note-open { display: grid; grid-template-columns: minmax(0, 1fr); }
 .ph-note-open[data-keycap] { grid-template-columns: auto minmax(0, 1fr); }
 .ph-note-open[data-keycap]::before { grid-row: 1 / span 3; align-self: center; }
