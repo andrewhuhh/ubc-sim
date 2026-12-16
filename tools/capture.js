@@ -1945,7 +1945,7 @@ const UI = {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
     }
-    const hud = arg === 'hud' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
+    const hud = arg === 'hud' || arg === 'call' || arg === 'stale' || arg === 'who' || arg === 'fixed' || arg === 'visit' || arg === 'joined' || arg === 'wave';
     if (hud) stage.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 60%, #6d7f5a 60%)';
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
     const el = document.getElementById('toast');
@@ -1960,7 +1960,11 @@ const UI = {
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => !hud, putAway: noop, buzz: noop, play: noop });
     phone.home();
-    const notices = new Notices({ phone, el, toast, out: () => !hud, open: noop });
+    const { pushEsc } = await import('../src/core/escape.js');
+    const phoneEsc = () => phone.back();
+    if (!hud) pushEsc(phoneEsc);
+    const notices = new Notices({ phone, el, toast, out: () => !hud, phoneEsc: () => phoneEsc, open: noop });
+    window.__notices = notices;
     const incoming = new Set(['CODE001']);
     const social = { relation: (c) => (incoming.has(c) ? 'incoming' : null), isFriend: (c) => c === 'CODE005', act: async () => null, name: (c) => (c === 'CODE005' ? 'Sophie L' : null), canWave: () => true, wave: async () => 'ok' };
     const party = { id: null, invites: new Map([['CODE002', {}]]), accept: () => true, decline: noop };
@@ -1976,6 +1980,7 @@ const UI = {
       notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
       notices.post(partyNote(party, 'CODE002', 'maya.k'));
     } else if (arg === 'phone') notices.post(friendNote(social, { code: 'CODE001', name: 'Sophie L' }));
+    else if (arg === 'call') notices.post(callNote(calls, 'Priya is calling'));
     else if (arg === 'who' || arg === 'whotray') {
       const { FUNNEL } = await import('../src/net/protocol.js');
       if (arg === 'whotray') {
@@ -2014,7 +2019,8 @@ const UI = {
       incoming.clear();
       await notices.answer(notices.top.note, 0);
     } else notices.post(partyNote(party, 'CODE002', 'maya.k'));
-    notices.arm(true);
+    if (!hud) phone.syncShortcuts(phoneEsc);
+    notices.arm(notices.target()?.notice);
     await frames(6);
   },
   /**

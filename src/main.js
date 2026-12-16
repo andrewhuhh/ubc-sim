@@ -348,7 +348,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', open: (app, topic) => openPhone(app, false, topic) });
+const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => openPhone(app, false, topic) });
 const shownName = () => (account.online && account.name) || myLook().name;
 const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
 onAccount(askNameInPlay);
@@ -886,7 +886,9 @@ addEventListener('keydown', (e) => {
 
 const press = new PressHold();
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'interact') || e.repeat || isTyping(e) || state !== 'play' || focused() || !target?.act) return;
+  if (isTyping(e) || state !== 'play' || focused()) return;
+  if (notices.onKey(e, target)) return e.stopImmediatePropagation();
+  if (e.repeat || !K.is(e, 'interact') || !target?.act) return;
   e.stopImmediatePropagation();
   if (target.hold) press.down(target, performance.now(), !!e.touch);
   else target.act();
@@ -1791,7 +1793,7 @@ function updatePrompt() {
   const held = target?.press || press;
   el.style.setProperty('--hold', held.step(target, performance.now()).toFixed(3));
   el.classList.toggle('intent', held.intent);
-  notices.arm(!!target?.notice);
+  notices.arm(target?.notice);
 }
 
 function hourSetting() {
