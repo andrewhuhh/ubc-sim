@@ -5,7 +5,10 @@ import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { CROPS, TIERS as GROWN_TIERS, formatMeasure } from '../../activities/farm/farmloot.js';
 import { onBag } from '../../economy/inventory.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
-import { bindings as K } from '../../core/bindings.js';
+import { ACTIONS, bindings as K, keyHtml, keyName, norm } from '../../core/bindings.js';
+import { ownsEsc, WORLD_ESC } from '../../core/escape.js';
+import { TOUCH } from '../../core/quality.js';
+import { BookKeys, canUseBookKey, restoreBookFocus } from './bookkeys.js';
 import { icon } from '../kit/icons.js';
 import { worthHtml } from '../kit/worth.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
@@ -54,6 +57,7 @@ function load() {
 export class Notebook {
   constructor({ player, bike, sound, close, name, look, photo, quests }) {
     this.quests = quests;
+    this.cueOwner = () => WORLD_ESC;
     if (quests) quests.onChange = () => this.refreshQuests();
     this.P = player;
     this.look = look;
@@ -139,6 +143,9 @@ export class Notebook {
   }
 
   update(dt, playing) {
+    this.playing = playing;
+    if (this.open) this.keys.sync();
+    else if (!TOUCH && this.cueCode !== this.openCode()) this.cueSync();
     if (this.open && this.develop.length) this.developPhotos();
     if (!playing) return;
     const { P, bike } = this, D = P.driving, pos = P.pos;
@@ -182,8 +189,8 @@ export class Notebook {
     this.book = root.querySelector('.nb-book');
     this.left = root.querySelector('.nb-page.l');
     this.right = root.querySelector('.nb-page.r');
-    this.hint = root.querySelector('.nb-hint');
     this.hands = root.querySelector('.nb-hands');
+    this.keys = new BookKeys(this, 'handbook');
     root.querySelector('.prev').addEventListener('click', () => this.flip(-1));
     root.querySelector('.next').addEventListener('click', () => this.flip(1));
     for (const b of root.querySelectorAll('[data-sec]')) b.addEventListener('click', () => { b.blur(); this.goSection(b.dataset.sec); });
@@ -208,15 +215,38 @@ export class Notebook {
     cue.type = 'button';
     cue.className = 'hud-btn';
     cue.setAttribute('aria-label', 'Notebook');
-    cue.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18"/></svg><i></i><kbd class="hud-key" data-act="handbook"></kbd>';
-    cue.addEventListener('click', () => this.onCue?.());
+    cue.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18"/></svg><i></i><kbd class="hud-key"></kbd>';
+    cue.addEventListener('click', () => { cue.blur(); this.onCue?.(); });
+    cue.addEventListener('keydown', (e) => {
+      if (['Enter', 'Space'].includes(norm(e.code)) && (e.repeat || e.isComposing || !ownsEsc(this.cueOwner()))) e.preventDefault();
+    });
     (document.getElementById('hud-btns') || document.body).append(cue);
-    this.cueSync();
+    const rebind = () => {
+      this.cueCodes = K.bound('handbook').filter((c) => !['Shift', 'Alt', 'Meta', 'Ctrl'].includes(c)).map((code) => ({
+        code, conflicts: ACTIONS.filter((a) => a.id !== 'handbook' && K.keys(a.id).includes(code)).map((a) => a.id),
+      }));
+      this.cueSync();
+    };
+    rebind();
+    K.on(rebind);
+  }
+
+  openCode(code) {
+    if (!this.playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
+      || (document.activeElement !== document.body && document.activeElement !== this.cue)) return;
+    return this.cueCodes.find((c) => (!code || c.code === code) && !c.conflicts.some(K.live))?.code;
+  }
+
+  openKey(e) {
+    return !!this.openCode(norm(e.code)) && canUseBookKey(e, this.cue, this.cueOwner());
   }
 
   cueSync() {
     this.cue.classList.toggle('on', this.data.unread.length > 0);
-    this.cue.title = 'Notebook (' + K.text('handbook') + ')' + (this.data.unread.length ? ' · something new' : '');
+    const code = this.cueCode = !TOUCH && this.openCode(), cap = this.cue.querySelector('kbd');
+    cap.hidden = !code;
+    cap.innerHTML = code ? keyHtml(code) : '';
+    this.cue.title = 'Notebook' + (code ? ' (' + keyName(code) + ')' : '') + (this.data.unread.length ? ' · something new' : '');
   }
 
   layout() {
@@ -261,9 +291,10 @@ export class Notebook {
     page.html = this.questPage();
     const el = this.pages[this.page] === page ? this.left : !single() && this.pages[this.page + 1] === page ? this.right : null;
     if (!el) return;
-    const focus = document.activeElement?.dataset.quest;
+    const focus = document.activeElement;
     el.innerHTML = page.html;
-    if (focus) Array.from(el.querySelectorAll('[data-quest]')).find((b) => b.dataset.quest === focus)?.focus();
+    restoreBookFocus(el, focus);
+    this.keys.refresh();
   }
 
   contents(list) {
@@ -279,7 +310,8 @@ export class Notebook {
 
   stamp(s, a) {
     const t = this.data.stamps[s.id];
-    return '<div class="nb-stamp' + (t ? ' got' : '') + (this.wet.has(s.id) ? ' wet' : '') + '" style="--r:' + ((s.id.length * 37) % 22 - 11) + 'deg"' + (a ? ' data-go="a:' + a.id + '"' : '') + '><b>' + esc(s.label) + '</b>' + (t ? '<small>' + day(t) + '</small>' : '') + '</div>';
+    const tag = a ? 'button' : 'div';
+    return '<' + tag + ' class="nb-stamp' + (t ? ' got' : '') + (this.wet.has(s.id) ? ' wet' : '') + '" style="--r:' + ((s.id.length * 37) % 22 - 11) + 'deg"' + (a ? ' type="button" data-item="stamp:' + s.id + '" data-go="a:' + a.id + '"' : '') + '><b>' + esc(s.label) + '</b>' + (t ? '<small>' + day(t) + '</small>' : '') + '</' + tag + '>';
   }
 
   activity(a, S) {
@@ -304,8 +336,8 @@ export class Notebook {
     const shiny = Object.values(sp).reduce((n, e) => n + (e.s || 0), 0);
     const page = new Map(pages.flatMap((list, i) => list.map(({ it }) => [it.id, 'dex' + i])));
     return '<h1>Specimens</h1><p class="nb-where">' + (got ? got + ' of ' + all.length + ' from the water, ' + fungi + ' of ' + FUNGI.length + ' fungi' + (shiny ? ', ' + shiny + ' shiny' : '') + '. ' + (S.fish.total || 0) + ' caught in all.' : 'Every catch gets its photo taped in. The rest are only rumours so far.') + '</p>'
-      + dexOf(S).map(([name, list]) => '<h2 class="nb-group">' + name + '</h2><div class="nb-dexidx">' + list.map((it) => '<button type="button" class="' + (sp[it.id] ? 'on' : '') + (sp[it.id]?.s ? ' shiny' : '') + '" data-go="' + page.get(it.id) + '" title="' + esc(sp[it.id] ? it.name : '???') + '">' + DEX_NO.get(it.id) + '</button>').join('') + '</div>').join('')
-      + '<h2 class="nb-group">Fungi</h2><div class="nb-dexidx">' + FUNGI.map((f, i) => '<button type="button" class="' + (Number.isFinite(fb[f.id]) ? 'on' : '') + '" data-go="fungi' + Math.floor(i / PER_DEX_PAGE) * PER_DEX_PAGE + '" title="' + esc(Number.isFinite(fb[f.id]) ? f.name : '???') + '">M' + String(i + 1).padStart(2, '0') + '</button>').join('') + '</div>';
+      + dexOf(S).map(([name, list]) => '<h2 class="nb-group">' + name + '</h2><div class="nb-dexidx">' + list.map((it) => '<button type="button" class="' + (sp[it.id] ? 'on' : '') + (sp[it.id]?.s ? ' shiny' : '') + '" data-item="fish:' + it.id + '" data-go="' + page.get(it.id) + '" title="' + esc(sp[it.id] ? it.name : '???') + '">' + DEX_NO.get(it.id) + '</button>').join('') + '</div>').join('')
+      + '<h2 class="nb-group">Fungi</h2><div class="nb-dexidx">' + FUNGI.map((f, i) => '<button type="button" class="' + (Number.isFinite(fb[f.id]) ? 'on' : '') + '" data-item="fungi:' + f.id + '" data-go="fungi' + Math.floor(i / PER_DEX_PAGE) * PER_DEX_PAGE + '" title="' + esc(Number.isFinite(fb[f.id]) ? f.name : '???') + '">M' + String(i + 1).padStart(2, '0') + '</button>').join('') + '</div>';
   }
 
   snap(kind, it) {
@@ -385,6 +417,7 @@ export class Notebook {
   }
 
   render() {
+    const focus = document.activeElement;
     this.layout();
     this.page = this.pageAt(this.page);
     const one = single(), L = this.pages[this.page], R = one ? null : this.pages[this.page + 1];
@@ -398,7 +431,8 @@ export class Notebook {
     for (const b of this.root.querySelectorAll('[data-sec]')) b.classList.toggle('on', b.dataset.sec === sec || b.dataset.sec === R?.sec);
     this.root.querySelector('.prev').disabled = this.step(-1) < 0;
     this.root.querySelector('.next').disabled = this.step(1) < 0;
-    this.hint.innerHTML = '<span><kbd>' + K.text('left') + '</kbd><kbd>' + K.text('right') + '</kbd> flip</span><span><kbd>1</kbd>–<kbd>' + SECTIONS.length + '</kbd> tabs</span><span><kbd>' + K.text('handbook') + '</kbd> put away</span>';
+    restoreBookFocus(this.book, focus);
+    this.keys.refresh();
   }
 
   /** The first page shown for page i: the left page of its spread, or on one page the nearest written page. */
@@ -434,6 +468,8 @@ export class Notebook {
 
   turn(dir, to) {
     if (this.turning) return;
+    this.turning = true;
+    this.keys.refresh();
     const one = single(), html = (i) => this.pages[i]?.html || '';
     const turn = one ? leaf(dir, dir > 0 ? this.left.innerHTML : html(to)) : leaf(dir, (dir > 0 ? this.right : this.left).innerHTML, html(to + (dir > 0 ? 0 : 1)));
     this.book.append(turn);
@@ -441,7 +477,6 @@ export class Notebook {
       this.hands.insertAdjacentHTML('beforeend', hand('sweep ' + (dir > 0 ? 'r' : 'l')));
       this.hands.classList.add(dir > 0 ? 'turn-r' : 'turn-l');
     }
-    this.turning = true;
     this.sound?.tick?.();
     this.page = to;
     if (!one) (dir > 0 ? this.right : this.left).innerHTML = html(to + (dir > 0 ? 1 : 0));
@@ -450,11 +485,7 @@ export class Notebook {
   }
 
   onKey(e) {
-    if (e.code === 'ArrowRight' || K.is(e, 'right')) { this.flip(1); return true; }
-    if (e.code === 'ArrowLeft' || K.is(e, 'left')) { this.flip(-1); return true; }
-    const n = Number(e.key);
-    if (n >= 1 && n <= SECTIONS.length) { this.goSection(SECTIONS[n - 1][0]); return true; }
-    return false;
+    return this.keys.onKey(e);
   }
 
   dress() {
@@ -462,12 +493,15 @@ export class Notebook {
     if (L) dressHand(this.root, L);
   }
 
-  show(on) {
+  show(on, escOwner) {
     if (on === this.open) return;
     this.open = on;
+    this.esc = escOwner;
     this.root.hidden = !on;
     if (!on) {
+      if (this.root.contains(document.activeElement)) document.activeElement.blur();
       this.wet.clear();
+      this.cueSync();
       return;
     }
     this.evaluate(false);
