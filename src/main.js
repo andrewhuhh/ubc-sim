@@ -336,6 +336,7 @@ const phone = new Phone({
   onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
+  escOwner: () => held?.esc,
   shortcutBusy: () => mp.chat.isOpen || focused() || clubs.busy,
   putAway: () => held.close(),
   noted: tabIcon.waiting,
@@ -867,6 +868,7 @@ let partyHud = null;
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
+  if (mp.chat.menuKey?.(e)) return e.stopImmediatePropagation();
   if (!opensChat(e, state === 'play' && phone.screen !== 'onboard') || !mp.openChat(chatText(e))) return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -1532,8 +1534,8 @@ const openThread = (code) => {
   messages.open(code);
 };
 const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => notices.post(callNote(calls, t)), changed: callChanged, engaged: () => partyCall.on });
-const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
+const callScreen = callApp({ calls, chip: callChip, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 fareChip($('hud'));
 function callChanged() {
   const c = calls.call;
@@ -2362,6 +2364,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    if (calls.call) callScreen.syncChip(state === 'play' && !held.active && !mp.chat.isOpen && !focused());
     sonar.frame();
     inviteLanding.update(state === 'play' && !interiors.inside && !realm.inside);
     tips.tick(dt);
