@@ -302,9 +302,47 @@ try {
   await none(p);
   if (act) await check(p, [act, act === 'place' ? await p.locator('.money-selected [data-act]').getAttribute('data-i') : row]);
   await p.evaluate(() => document.querySelector('[data-open="desklamp"] .ph-decor-name').click());
+  assert.equal(await p.locator('.ph-decor-page .money-steps').count(), 0);
   await key(p, '1');
   await check(p, ['lamp', '4']);
   await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-lamp.png' : undefined });
+  // Up to DECOR_MAX lamps of one kind can be out: every one is reachable through the lamp selection, kept by place.
+  const lamps = async () => p.evaluate(() => [...document.querySelectorAll('[data-act="lamp"]')].map((b) => [b.dataset.i, getComputedStyle(b, '::before').content !== 'none' && b.dataset.keycap ? b.dataset.keycap : null, b.classList.contains('money-selected')]));
+  const reopen = () => p.evaluate(async () => {
+    document.querySelector('.ph-up').click();
+    document.querySelector('[data-open="desklamp"] .ph-decor-name').click();
+  });
+  await p.evaluate(async () => {
+    const [{ economy }, { DECOR_MAX }] = await Promise.all([import('/src/net/ledger.js'), import('/src/activities/residences/decordata.js')]);
+    const list = economy().home.decor;
+    for (let n = 0; n < 11; n++) list.push({ id: 'desklamp', s: 0.25 + n * 0.25, t: 1, r: 0 });
+    window.lampMax = DECOR_MAX;
+  });
+  await reopen();
+  let shown = await lamps();
+  assert.equal(shown.length, 12);
+  assert.ok(await p.evaluate(() => lampMax) > 6, 'more than six lamps can be out');
+  assert.deepEqual(shown.filter(([, k]) => k).map(([i, k]) => [i, k]), [['4', '1']]);
+  for (let n = 0; n < 11; n++) await key(p, 'PageDown');
+  shown = await lamps();
+  assert.deepEqual(shown.filter(([, k]) => k).map(([i, k, on]) => [i, k, on]), [[shown.at(-1)[0], '1', true]]);
+  await key(p, '1');
+  await check(p, ['lamp', shown.at(-1)[0]]);
+  await p.evaluate(async () => { const { economy } = await import('/src/net/ledger.js'); economy().home.decor.splice(0, 1); });
+  await reopen();
+  shown = await lamps();
+  assert.equal(shown.at(-1)[1], '1', 'a removal ahead keeps the same lamp selected');
+  await key(p, '1');
+  await check(p, ['lamp', String(+shown.at(-1)[0])]);
+  await p.evaluate(async () => { const { economy } = await import('/src/net/ledger.js'); economy().home.decor.pop(); });
+  await reopen();
+  shown = await lamps();
+  assert.equal(shown.length, 11);
+  assert.equal(shown[0][1], '1', 'the selected lamp gone, the first takes Choice 1');
+  await key(p, 'PageUp');
+  shown = await lamps();
+  assert.equal(shown.at(-1)[1], '1', 'PgUp from the first wraps to the last reachable lamp');
+  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-lamps.png' : undefined });
   await p.close();
 
   for (const opts of TOUCH) {
@@ -319,7 +357,7 @@ try {
     await p.close();
   }
 
-  // The decorating dock: live caps, remaps, the tray's step keys (never the print shelf or a poster) and ownership.
+  // The decorating dock: live caps, remaps, the tray's step keys (the print shelf's button too, never a poster cell) and ownership.
   p = await mount('decorbar&arg=prints');
   await p.evaluate(() => {
     const { bar } = homeFixture;
@@ -333,15 +371,31 @@ try {
   assert.equal(await kbd('store'), 'X');
   assert.equal(await kbd('next'), 'F');
   assert.equal(await kbd('turn'), 'R');
+  const order = await p.evaluate(() => [...document.querySelectorAll('.dc-piece[data-id]')].map((b) => b.dataset.id).filter((id) => !id.startsWith('poster:')));
+  assert.deepEqual(order.slice(0, 3), ['bookshelf', 'print:' + 3, 'print']);
   await key(p, ']');
-  await check(p, ['pick', 'bookshelf']);
-  await key(p, '[');
-  const last = await p.locator('.dc-piece[data-id]').last().getAttribute('data-id');
-  await check(p, ['pick', last]);
+  await check(p, ['pick', order[3]]);
+  assert.equal(await p.locator('.dc-key').getAttribute('data-row'), 'shop');
+  await key(p, '[', '[');
+  await check(p, ['pick', 'print'], ['pick', 'print:3']);
   await p.keyboard.down(']');
   await p.keyboard.down(']');
   await p.keyboard.up(']');
-  await check(p, ['pick', 'bookshelf']);
+  await check(p, ['pick', 'print']);
+  await p.evaluate(() => {
+    const { bar } = homeFixture, [packed, shop, on, shelf] = JSON.parse(bar.key);
+    bar.key = '';
+    bar.fill(packed, shop, on, shelf);
+  });
+  assert.equal(await p.locator('.dc-key').getAttribute('data-id'), 'print');
+  for (let i = 0; i < order.length; i++) await key(p, ']');
+  const lap = await p.evaluate(() => calls.splice(0).map(([, id]) => id));
+  assert.deepEqual(lap, [...order.slice(3), ...order.slice(0, 3)]);
+  await p.locator('.dc-piece[data-id^="poster:"]').first().click();
+  await check(p, ['pick', await p.locator('.dc-piece[data-id^="poster:"]').first().getAttribute('data-id')]);
+  assert.equal(await p.locator('.dc-key').count(), 0);
+  await key(p, ']');
+  await check(p, ['pick', order[3]]);
   await p.evaluate(() => { K.set('decorStore', 0, 'KeyQ'); K.set('furnish', 0, null); K.set('furnish', 1, null); });
   assert.equal(await kbd('store'), 'Q');
   assert.equal(await kbd('done'), null);
@@ -354,7 +408,7 @@ try {
   await check(p);
   await p.keyboard.press('Escape');
   await key(p, ']');
-  await check(p, ['pick', 'bookshelf']);
+  await check(p, ['pick', order[4]]);
   await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decorbar.png' : undefined });
   await p.close();
   p = await mount('decorbar&arg=buy');
@@ -369,6 +423,7 @@ try {
 
   // The paint strip's fixed keys, and the recall button and pill.
   p = await mount('paintbar');
+  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/paintbar.png' : undefined });
   assert.equal(await cap(p, '[data-act="paint"]'), 'E');
   assert.equal(await cap(p, '[data-act="cancel"]'), 'Esc');
   assert.equal(await p.locator('.pt-keys kbd').count(), 2);
@@ -380,7 +435,7 @@ try {
   assert.equal(await p.locator('[data-act="paint"]').getAttribute('data-keycap'), 'Enter');
   await p.evaluate(() => { K.reset(); homeFixture.bar.set(2, 0, 'Paint', true); document.body.insertAdjacentHTML('beforeend', '<div id="chat" class="open"></div>'); });
   assert.equal(await p.locator('.pt-keys').evaluate((k) => getComputedStyle(k).visibility), 'hidden');
-  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/paintbar.png' : undefined });
+  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/paintbar-chat.png' : undefined });
   const recall = await p.evaluate(async () => {
     document.getElementById('chat').remove();
     const [{ Recall }, { economy }, { HOME }] = await Promise.all([import('/src/activities/residences/recall.js'), import('/src/net/ledger.js'), import('/src/economy/prices.js')]);

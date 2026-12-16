@@ -24,8 +24,9 @@ const ERR = { funds: 'Not enough on your meal plan', full: 'You can own ' + DECO
 const TABS = [['all', 'All'], ['floor', 'Floor'], ['wall', 'Wall'], ['lights', 'Lights'], ['bed', 'Bed']];
 /** A piece's tab: bedding, anything that glows, wall pieces, and the rest (floor, rugs, desk tops). */
 const groupOf = (p) => (p.kind === 'bed' ? 'bed' : p.glow ? 'lights' : p.kind === 'wall' ? 'wall' : 'floor');
-/** A placed lamp's on/off key on its page, by its place among the lamps that are out. */
-const LAMP_KEYS = ['weapon1', 'weapon2', 'weapon3', '4', '5', '6'];
+/** A placed lamp's identity through redraws and removals: the piece and where it stands (a list index shifts). */
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const lampKey = (e) => [e.id, e.s, e.t, e.y ?? '', e.r ?? 0].join(':');
 const KIND = { floor: 'Floor', flat: 'Rug', top: 'Desk', wall: 'Wall', bed: 'Bed' };
 /** A piece's kind and size: across by deep for what stands, across by tall for what hangs. */
 const sizeOf = (p) => (p.kind === 'bed' ? 'Bedding' : KIND[p.kind] + ' · ' + p.size[0] + ' × ' + (p.kind === 'wall' ? p.size[2] : p.size[1]) + ' m');
@@ -38,7 +39,7 @@ const sizeOf = (p) => (p.kind === 'bed' ? 'Bedding' : KIND[p.kind] + ' · ' + p.
  * is placed (decor.js tryOn); away, it is delivered to the decor box, packed.
  */
 export function decorApp({ decor, units, close, toast, sound, goHome }) {
-  let el = null, phone = null, tab = 'all', open = null, sel = null;
+  let el = null, phone = null, tab = 'all', open = null, sel = null, lamp = null;
   const thumbs = sheets(DECOR_THUMBS.index, 1), big = sheets(DECOR_THUMBS_BIG.index, 1);
   const state = () => {
     const h = home(), list = h.decor || [], live = keyOpens();
@@ -63,12 +64,33 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
     + (units.inside ? ' data-try' : askAttr('Buy ' + p.name + ' · ' + money(decorPrice(p.id)))) + phoneShortcutAttr('9') + (live ? '' : ' disabled') + '>' + label + '</button>';
   const placeBtn = (i, cls = 'ui-btn sm ph-decor-place', code = '9') => '<button type="button" class="' + cls + '" data-act="place" data-i="' + i + '"' + phoneShortcutAttr(code) + '>Place</button>';
 
-  /** On and off for each of this lamp's pieces that is out, numbered when there are several. */
+  /**
+   * On and off for each of this lamp's pieces that is out, numbered when there are several. On a keyboard one of them is
+   * selected (by where it stands, so a redraw or a removal keeps it, else the first) and switches on Choice 1; with
+   * several, the row keys step the selection through every one of them.
+   */
   const lampBtns = (rows) => {
     const out = rows.filter(([e]) => e.s != null);
     if (!out.length) return '';
-    return '<div class="ph-decor-lamps">' + out.map(([e, i], n) => '<button type="button" class="ui-btn sm' + (e.o === 0 ? '' : ' on') + '" data-act="lamp" data-i="' + i + '" aria-pressed="' + (e.o !== 0) + '"' + (LAMP_KEYS[n] ? phoneShortcutAttr(LAMP_KEYS[n]) : '') + '>'
-      + (out.length > 1 ? n + 1 + ' · ' : '') + (e.o === 0 ? 'Off' : 'On') + '</button>').join('') + '</div>';
+    if (!out.some(([e]) => lampKey(e) === lamp)) lamp = lampKey(out[0][0]);
+    const steps = out.length > 1 && !TOUCH ? '<div class="money-steps"><span>' + ['Previous', 'Next'].map((dir, i) => '<button type="button" data-lamp-step="' + (i ? 1 : -1) + '" aria-label="' + dir + ' lamp"' + phoneShortcutAttr(i ? 'PageDown' : 'PageUp') + '></button>').join('') + 'Lamp</span></div>' : '';
+    return steps + '<div class="ph-decor-lamps">' + out.map(([e, i], n) => {
+      const on = lampKey(e) === lamp;
+      return '<button type="button" class="ui-btn sm' + (e.o === 0 ? '' : ' on') + (on && out.length > 1 && !TOUCH ? ' money-selected' : '') + '" data-act="lamp" data-i="' + i + '" data-lamp="' + esc(lampKey(e)) + '" aria-pressed="' + (e.o !== 0) + '"' + (on ? phoneShortcutAttr('weapon1') : '') + '>'
+        + (out.length > 1 ? n + 1 + ' · ' : '') + (e.o === 0 ? 'Off' : 'On') + '</button>';
+    }).join('') + '</div>';
+  };
+  /** Steps the lamp selection and moves Choice 1 to the newly selected lamp. */
+  const stepLamp = (dir) => {
+    const list = [...el.querySelectorAll('[data-act="lamp"]')], at = list.findIndex((b) => b.dataset.lamp === lamp);
+    const next = list[(at + dir + list.length) % list.length];
+    if (!next) return;
+    lamp = next.dataset.lamp;
+    for (const b of list) {
+      b.classList.toggle('money-selected', b === next);
+      setPhoneShortcut(b, b === next ? 'weapon1' : null);
+    }
+    next.scrollIntoView({ block: 'nearest' });
   };
 
   const shown = (s) => DECOR_PIECES.filter((p) => (tab === 'all' || groupOf(p) === tab) && (!p.store || s.mine(p.id).length));
@@ -178,6 +200,7 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
         const b = e.target.closest('button');
         if (b?.disabled) return;
         if (b?.dataset.step) return step(b);
+        if (b?.dataset.lampStep) return stepLamp(+b.dataset.lampStep);
         if (b?.dataset.tab) {
           tab = b.dataset.tab;
           return render();
@@ -189,6 +212,7 @@ export function decorApp({ decor, units, close, toast, sound, goHome }) {
           return;
         }
         if (act === 'lamp') {
+          lamp = b.dataset.lamp;
           const e = home().decor?.[+b.dataset.i], r = setLamp(+b.dataset.i, e?.o === 0);
           if (!r.ok) return toast(ERR[r.err] || 'Can\'t switch that now', 2000);
           sound?.tick?.();

@@ -47,3 +47,4 @@
 .dc-piece b.own { background: var(--ui-gold); color: var(--ui-on-gold); }
 .dc-piece.dc-art { display: grid; place-items: center; color: var(--ui-text-2); }
 .dc-piece.dc-up canvas { opacity: 0.5; }
+.dc-piece.dc-key { outline: var(--ui-bw-strong) solid var(--ui-text-strong); outline-offset: var(--ui-bw-strong); }

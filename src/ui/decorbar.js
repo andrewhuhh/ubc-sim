@@ -54,7 +54,10 @@ export class DecorBar {
       if (!b || b.disabled) return;
       e.stopPropagation();
       if (b.dataset.step) this.step(+b.dataset.step);
-      else if (b.dataset.id) this.acts?.pick?.(b.dataset.id);
+      else if (b.dataset.id) {
+        this.mark(null);
+        this.acts?.pick?.(b.dataset.id);
+      }
       else this.acts?.[b.dataset.act]?.(b.dataset.dir);
     });
     this.place = this.el.querySelector('[data-act="place"]');
@@ -82,23 +85,38 @@ export class DecorBar {
     this.steps.forEach((b, i) => setShortcut(b, i ? 'BracketRight' : 'BracketLeft', RESERVED));
   }
 
-  /** The tray's step keys while decorating: one fresh press takes the next or previous piece in hand. */
+  /** The tray's step keys while decorating: one fresh press steps the tray, also after a pointer press left focus on a dock button. */
   press(e, owner) {
-    return !TOUCH && !this.dock.hidden && pressShortcut(e, this.steps, owner);
+    const focus = document.activeElement;
+    return !TOUCH && !this.dock.hidden && pressShortcut(e, this.steps, owner, focus?.matches('button') && this.dock.contains(focus) ? focus : null);
   }
 
   /**
-   * Takes the tray's next (1) or previous (-1) piece from the one in hand: your pieces packed away, your prints and the
-   * shop's pieces, each only into the hand (a shop piece is bought only when it is placed). The print shelf's button and
-   * your posters on it stay pointer-only.
+   * Steps the tray's keyboard selection to the next (1) or previous (-1) cell from the last one stepped to (else the one in
+   * hand) and runs that cell's own handler: your pieces packed away, your prints and the shop's pieces go into the hand
+   * only (a shop piece is bought only when it is placed), and the print shelf's button opens or closes the shelf (a read).
+   * Your posters on the shelf hang or take down a print at once on a press, with no step between, so they stay
+   * pointer-only and the selection passes over them.
    */
   step(dir) {
-    const cells = [...this.tray.querySelectorAll('.dc-piece[data-id]')].filter((b) => b.dataset.id !== 'print' && !b.dataset.id.startsWith('poster:'));
+    const cells = [...this.tray.querySelectorAll('.dc-piece[data-id]')].filter((b) => !b.dataset.id.startsWith('poster:'));
     if (!cells.length) return;
-    const at = cells.findIndex((b) => b.classList.contains('on'));
+    const key = (b) => b.dataset.row + ':' + b.dataset.id;
+    let at = cells.findIndex((b) => key(b) === this.sel);
+    if (at < 0) at = cells.findIndex((b) => b.classList.contains('on'));
     const next = cells[at < 0 ? (dir > 0 ? 0 : cells.length - 1) : (at + dir + cells.length) % cells.length];
-    next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.mark(key(next));
     this.acts?.pick?.(next.dataset.id);
+  }
+
+  /** Rings the tray cell the step keys last reached (kept by id through a redraw; null clears it, as a pointer pick does). */
+  mark(id) {
+    this.sel = id;
+    for (const b of this.tray.querySelectorAll('.dc-key')) b.classList.remove('dc-key');
+    const b = id && !TOUCH ? [...this.tray.querySelectorAll('.dc-piece[data-id]')].find((c) => c.dataset.row + ':' + c.dataset.id === id) : null;
+    if (!b) return;
+    b.classList.add('dc-key');
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   /** Enables the buttons that can act now: { turn, turnback, smaller, bigger, nudge, store, next, place } booleans, and `buy`, the place button's label while a piece you don't own is in hand. */
@@ -127,11 +145,12 @@ export class DecorBar {
     const face = (id, art) => (art === 'add' ? icon('image', 'lg') : '<canvas width="96" height="96" data-cell="' + id + '"' + (art ? ' data-art="' + art + '"' : '') + '></canvas>');
     const cell = ([id, badge, art], own) => {
       const up = badge === '✓';
-      return '<button type="button" class="dc-piece' + (art ? ' dc-art' : '') + (up ? ' dc-up' : '') + (id === on ? ' on' : '') + '" data-id="' + id + '" aria-label="' + (art ? 'Poster print' : id) + '">' + face(id, art) + (badge ? '<b' + (own && !up ? ' class="own"' : '') + '>' + badge + '</b>' : '') + '</button>';
+      return '<button type="button" class="dc-piece' + (art ? ' dc-art' : '') + (up ? ' dc-up' : '') + (id === on ? ' on' : '') + '" data-id="' + id + '" data-row="' + (own ? 'own' : 'shop') + '" aria-label="' + (art ? 'Poster print' : id) + '">' + face(id, art) + (badge ? '<b' + (own && !up ? ' class="own"' : '') + '>' + badge + '</b>' : '') + '</button>';
     };
     const row = (list, own) => '<div class="dc-pieces">' + list.map((p) => cell(p, own)).join('') + '</div>', sep = '<span class="dc-sep"></span>';
     const n = shelf ? shop.findIndex(([id]) => id === 'print') + 1 : 0;
     this.tray.innerHTML = (packed.length ? row(packed, true) + sep : '') + (n ? '<div class="dc-pieces">' + cell(shop[0], false) + shelf.map((p) => cell(p, true)).join('') + '</div>' + sep + row(shop.slice(n), false) : row(shop, false));
+    if (this.sel) this.mark(this.sel);
     for (const cv of this.tray.querySelectorAll('canvas')) {
       if (cv.dataset.art) this.art(cv, cv.dataset.art);
       else paintCell(cv, this.thumbs, 'all', cv.dataset.cell);
@@ -150,6 +169,7 @@ export class DecorBar {
 
   hide() {
     this.dock.hidden = true;
+    this.sel = null;
     this.acts = null;
   }
 }
