@@ -7,6 +7,8 @@ import { icon } from './kit/icons.js';
 import { TOUCH } from '../core/quality.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { setShortcut, pressShortcut } from './kit/shortcut.js';
+import { armedButton, disarm } from './kit/arm.js';
+import { askAttr, armAsks, bindAsks } from './homekeys.js';
 import { sheets, paintCell } from '../render/thumbsheets.js';
 import { DECOR_THUMBS } from '../activities/residences/decordata.js';
 import { posterImage } from '../net/posters.js';
@@ -40,13 +42,15 @@ export class DecorBar {
     this.dock = document.createElement('div');
     this.dock.className = 'dc-dock';
     this.dock.hidden = true;
-    this.dock.innerHTML = '<div class="dc-shelf">' + (TOUCH ? '' : step(-1, 'Previous piece')) + '<div class="dc-tray"></div>' + (TOUCH ? '' : step(1, 'Next piece')) + '</div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
+    this.dock.innerHTML = (TOUCH ? '' : '<div class="dc-print" hidden></div>') + '<div class="dc-shelf">' + (TOUCH ? '' : step(-1, 'Previous piece')) + '<div class="dc-tray"></div>' + (TOUCH ? '' : step(1, 'Next piece')) + '</div><div class="dc-bar' + (TOUCH ? ' dc-icons' : '') + '">'
       + [...BUTTONS, ...(TOUCH ? ['sep', ...NUDGE.map((b) => [...b, null, 1])] : []), ['place', 'map-pin', 'Place', 'decorPlace']].map((b) => (b === 'sep' ? '<span class="dc-gap" aria-hidden="true"></span>' : button(...b))).join('') + '</div>';
     document.body.append(this.dock);
     this.tray = this.dock.querySelector('.dc-tray');
     this.el = this.dock.querySelector('.dc-bar');
     this.thumbs = sheets(DECOR_THUMBS.index, 1);
     this.steps = [...this.dock.querySelectorAll('.dc-step')];
+    this.print = this.dock.querySelector('.dc-print');
+    if (this.print) bindAsks(this.print);
     this.key = '';
     K.on(() => !this.dock.hidden && this.caps());
     this.dock.addEventListener('click', (e) => {
@@ -54,6 +58,7 @@ export class DecorBar {
       if (!b || b.disabled) return;
       e.stopPropagation();
       if (b.dataset.step) this.step(+b.dataset.step);
+      else if (b.dataset.poster) this.acts?.pick?.('poster:' + b.dataset.poster);
       else if (b.dataset.id) {
         this.mark(null);
         this.acts?.pick?.(b.dataset.id);
@@ -87,26 +92,29 @@ export class DecorBar {
 
   /** The tray's step keys while decorating: one fresh press steps the tray, also after a pointer press left focus on a dock button. */
   press(e, owner) {
-    const focus = document.activeElement;
-    return !TOUCH && !this.dock.hidden && pressShortcut(e, this.steps, owner, focus?.matches('button') && this.dock.contains(focus) ? focus : null);
+    if (TOUCH || this.dock.hidden) return false;
+    const focus = document.activeElement, armed = armedButton();
+    const root = this.print.contains(armed) ? armed : [...this.steps, this.print];
+    armAsks(this.print);
+    return pressShortcut(e, root, owner, focus?.matches('button') && this.dock.contains(focus) ? focus : null);
   }
 
   /**
    * Steps the tray's keyboard selection to the next (1) or previous (-1) cell from the last one stepped to (else the one in
    * hand) and runs that cell's own handler: your pieces packed away, your prints and the shop's pieces go into the hand
    * only (a shop piece is bought only when it is placed), and the print shelf's button opens or closes the shelf (a read).
-   * Your posters on the shelf hang or take down a print at once on a press, with no step between, so they stay
-   * pointer-only and the selection passes over them.
+   * Your posters on the shelf hang or take down a print at once on a press, so stepping onto one only selects it: its
+   * action shows above the tray, and its key arms it first (mark).
    */
   step(dir) {
-    const cells = [...this.tray.querySelectorAll('.dc-piece[data-id]')].filter((b) => !b.dataset.id.startsWith('poster:'));
+    const cells = [...this.tray.querySelectorAll('.dc-piece[data-id]')];
     if (!cells.length) return;
     const key = (b) => b.dataset.row + ':' + b.dataset.id;
     let at = cells.findIndex((b) => key(b) === this.sel);
     if (at < 0) at = cells.findIndex((b) => b.classList.contains('on'));
     const next = cells[at < 0 ? (dir > 0 ? 0 : cells.length - 1) : (at + dir + cells.length) % cells.length];
     this.mark(key(next));
-    this.acts?.pick?.(next.dataset.id);
+    if (!next.dataset.id.startsWith('poster:')) this.acts?.pick?.(next.dataset.id);
   }
 
   /** Rings the tray cell the step keys last reached (kept by id through a redraw; null clears it, as a pointer pick does). */
@@ -114,9 +122,29 @@ export class DecorBar {
     this.sel = id;
     for (const b of this.tray.querySelectorAll('.dc-key')) b.classList.remove('dc-key');
     const b = id && !TOUCH ? [...this.tray.querySelectorAll('.dc-piece[data-id]')].find((c) => c.dataset.row + ':' + c.dataset.id === id) : null;
+    this.printAct(b?.dataset.id.startsWith('poster:') ? b : null);
     if (!b) return;
     b.classList.add('dc-key');
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /**
+   * The selected poster's action over the tray: Hang print (a new print of it, packed, into the hand) or, for one already
+   * up, Take down (thrown out for good). Its key arms it first ("Click to confirm" beside the action); the armed button
+   * names the poster, the action and the home, so a redraw that changes any of them disarms it.
+   */
+  printAct(cell) {
+    if (!this.print) return;
+    const id = cell?.dataset.id.slice(7), drop = !!cell?.classList.contains('dc-up');
+    const html = cell ? '<button type="button" class="ui-btn sm' + (drop ? ' danger' : '') + '" data-poster="' + id + '" data-kind="' + (drop ? 'drop' : 'hang') + '" data-home="' + (this.home || '') + '"'
+      + askAttr(drop ? 'Take this print down for good' : 'Hang a print of this poster') + ' data-arm-side="top">' + (drop ? 'Take down print' : 'Hang print') + '</button>' : '';
+    if (this.print.dataset.html === html) return;
+    if (this.print.contains(armedButton())) disarm();
+    this.print.dataset.html = html;
+    this.print.innerHTML = html;
+    this.print.hidden = !cell;
+    const b = this.print.firstElementChild;
+    if (b) setShortcut(b, 'KeyP', RESERVED);
   }
 
   /** Enables the buttons that can act now: { turn, turnback, smaller, bigger, nudge, store, next, place } booleans, and `buy`, the place button's label while a piece you don't own is in hand. */
@@ -169,7 +197,7 @@ export class DecorBar {
 
   hide() {
     this.dock.hidden = true;
-    this.sel = null;
+    this.mark(null);
     this.acts = null;
   }
 }
