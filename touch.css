@@ -195,6 +195,10 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 @media (orientation: landscape) {
   .t-ctx { --t-ctx-w: calc(100vw - 2 * (max(var(--sl), var(--sr)) + var(--ui-s7) * 5)); }
 }
+@media (orientation: portrait) and (max-height: 700px) {
+  body.touch .quickswap:not(.ring) { --qs-d: var(--ui-hit-touch); top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2)); left: var(--ui-edge); right: calc(var(--sr) + var(--ui-hud-btn) + var(--ui-s1)); width: auto; max-width: none; gap: var(--ui-s1); transform: none; animation-name: qs-in-top; }
+  body.touch .quickswap:not(.ring) .qs-row { gap: var(--ui-s1); padding: var(--ui-s1); }
+}
 @media (orientation: portrait) and (max-height: 600px) {
   body.touch:has(#touch.fish) #tip-stack:not([data-at]) { top: calc(var(--st) + var(--ui-s7) * 2 + var(--ui-s2)); left: var(--sl); right: auto; width: var(--t-left-w); }
 }
@@ -224,7 +228,10 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
   .t-pill.t-rod:not([data-leave]) { right: calc(var(--sr) + var(--ui-minimap-touch-short)); bottom: calc(var(--sb) + var(--ui-s7) + var(--ui-s6)); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
+  body.touch .quickswap:not(.ring) { --qs-d: var(--ui-hit-touch); top: var(--t-a); left: calc(var(--sl) + var(--ui-s7) * 3); right: var(--t-side); width: auto; max-width: none; transform: none; animation-name: qs-in-top; }
+  body.touch .quickswap:not(.ring) .qs-row { padding: var(--ui-s2); }
 }
+@keyframes qs-in-top { from { opacity: 0; transform: translateY(var(--ui-s2)); } }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
   body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-ctx:has(.t-pill:only-child) { left: calc(50% - var(--ui-s6)); --t-ctx-w: calc(var(--ui-s7) * 3); }
 }
