@@ -3,6 +3,8 @@ import { SHOP_COLORS } from '../buildings/storefronts.js';
 import { PING, SNAP, TONE } from './marks/markdata.js';
 import { MAP_WATER, MAP_AREA, MAP_WILD, MAP_SAFE, MAP_RECT, mapFeatures, prepFeatures, drawFeatures } from './mapfeatures.js';
 import { icon } from './kit/icons.js';
+import { ownsEsc } from '../core/escape.js';
+import { setPhoneShortcut } from './phone/shortcuts.js';
 
 const WATER = MAP_WATER;
 /** The Map app's closest zoom, CSS px per metre. */
@@ -394,7 +396,7 @@ export class Minimap {
  * locate() every draw, as far as fit() lets it; the re-centre button shows only while it doesn't.
  */
 export class FullMap {
-  constructor(root, img, { physics, places, onPick, onPing, snap, markers, locate }) {
+  constructor(root, img, { physics, places, onPick, onPing, snap, markers, locate, shortcutOwner }) {
     this.root = root;
     this.cv = root.querySelector('canvas');
     this.g = this.cv.getContext('2d');
@@ -412,6 +414,13 @@ export class FullMap {
     this.follow = false;
     this.recenterBtn = root.querySelector('.map-recenter');
     if (this.recenterBtn) this.recenterBtn.innerHTML = icon('navigation');
+    this.controls = root.querySelector('.map-ctl');
+    this.zooms = this.controls.querySelectorAll('[data-zoom]');
+    this.shortcutOwner = shortcutOwner;
+    if (shortcutOwner) {
+      this.zooms.forEach((button, i) => setPhoneShortcut(button, 'weapon' + (i + 1)));
+      if (this.recenterBtn) setPhoneShortcut(this.recenterBtn, 'weapon3');
+    }
     this.base = Object.assign(document.createElement('canvas'), { className: 'map-layer' });
     this.base.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
     for (const el of [root, this.cv]) if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
@@ -422,6 +431,7 @@ export class FullMap {
     this.pinged = null;
     let drag = null, pinch = null;
     const touches = new Map();
+    this.touches = touches;
     const local = (e) => {
       const r = this.cv.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
@@ -500,12 +510,21 @@ export class FullMap {
       if (!this.follow) this.anchor(wx, wz, sx, sy);
       this.request();
     }, { passive: false });
-    root.querySelector('.map-ctl').addEventListener('click', (e) => {
+    this.controls.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.zoom) return this.zoom(Number(b.dataset.zoom));
       if (b === this.recenterBtn) this.recenter();
     });
+    this.controls.addEventListener('keydown', (e) => {
+      if (!['Enter', 'NumpadEnter', 'Space'].includes(e.code)) return;
+      if (e.isComposing || (this.shortcutOwner && (!this.shortcutRoot(e) || this.controls.closest('.ph-device.tray, [data-phone-keys="off"]')))) e.preventDefault();
+    });
+  }
+
+  shortcutRoot(e) {
+    if (e && (this.touches.size || !ownsEsc(this.shortcutOwner) || !document.hasFocus())) return null;
+    return this.controls;
   }
 
   open(center) {
@@ -633,10 +652,15 @@ export class FullMap {
     }
     this.fit();
     if (this.recenterBtn && this.recenterBtn.hidden !== (this.follow || !this.locate)) this.recenterBtn.hidden = this.follow || !this.locate;
+    if (this.shortcutOwner) this.controls.classList.toggle('map-busy', this.touches.size > 0);
     const zones = m.fightZones || [];
     const key = [v.x, v.z, v.k, W, H, dpr, img.icons?.length, img.version, fz && [fz.x, fz.z, fz.r], zones.map((z) => [z.x, z.z, z.r, z.tint, z.name])].join();
     if (key !== this.baseKey) {
       this.baseKey = key;
+      for (const b of this.zooms) {
+        const limit = this.limit(v.k * Number(b.dataset.zoom)) === v.k;
+        if (b.disabled !== limit) b.disabled = limit;
+      }
       const b = this.base.getContext('2d');
       b.setTransform(dpr, 0, 0, dpr, 0, 0);
       b.fillStyle = WATER;

@@ -7,7 +7,6 @@
 import * as THREE from 'three';
 import { PARTY } from '../../net/protocol.js';
 import { TOUCH } from '../../core/quality.js';
-import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { PING, PINGS, WAYPOINT, SNAP } from './markdata.js';
 import { hubPin } from '../../interiors/hubdata.js';
@@ -294,8 +293,8 @@ export class Marks {
   }
 
   /** Each frame; `race` is the beam on a race's next checkpoint ({ x, z, base, color }, activities/races/beam.js raceBeam) or null. */
-  update(playing, race = null) {
-    this.updateWaypoints(playing);
+  update(playing, race = null, untrackHint = '') {
+    this.updateWaypoints(playing, untrackHint);
     this.updateRace(playing && race);
     this.updatePings();
   }
@@ -321,7 +320,7 @@ export class Marks {
     pinArrow(el, cam, Math.hypot(beam.x - P.pos.x, beam.z - P.pos.z));
   }
 
-  updateWaypoints(playing) {
+  updateWaypoints(playing, untrackHint) {
     const { camera: cam, player: P, physics, tracker } = this.ctx, W = innerWidth, H = innerHeight, me = P.pos;
     let view = null;
     const reach = P.driving ? WAYPOINT.reach.car : P.riding ? WAYPOINT.reach.bike : WAYPOINT.reach.foot;
@@ -337,7 +336,7 @@ export class Marks {
       el.hidden = !playing;
       if (!playing) continue;
       v.set(w.x, w.y + 3, w.z).applyMatrix4(cam.matrixWorldInverse);
-      if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z), foot: TOUCH || !K.bound('track').length ? '' : K.hint('track') + ' Untrack' };
+      if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z), foot: untrackHint };
       pinArrow(el, cam, d, W, H);
     }
     if (view) tracker.show('track', view);

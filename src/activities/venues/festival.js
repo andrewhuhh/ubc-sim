@@ -99,7 +99,7 @@ export class Festival {
       if (!this.active) return;
       this.active.game.act(a, d);
       this.render();
-    }, () => this.close());
+    }, this.leave);
     addEventListener('pointerdown', (e) => { this.down = this.onFelt(e) ? { x: e.clientX, y: e.clientY } : null; });
     addEventListener('pointerup', (e) => {
       const d = this.down;
