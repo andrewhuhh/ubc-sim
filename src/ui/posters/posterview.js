@@ -1,5 +1,8 @@
 // The bar under a poster: Cancel (and Place on touch) while placing one; Close plus Take down (your own) or Report while looking at one.
+// On desktop Esc shows on Cancel and Close, and Take down takes 9 then a fresh 9 to confirm; Report keeps no key, since it sends at once.
+import { ACTIONS } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
+import { shortcutAttr } from '../kit/shortcut.js';
 import { CONFIRM, guardRepeat } from '../kit/confirm.js';
 import { TOUCH } from '../../core/quality.js';
 
@@ -9,6 +12,7 @@ styles.href = new URL('src/ui/posters/posterview.css', document.baseURI).href;
 document.head.append(styles);
 
 const ARM_MS = 3000;
+const RESERVED = ACTIONS.filter((a) => a.layer !== 'table').map((a) => a.id);
 
 export class PosterBar {
   constructor() {
@@ -46,10 +50,16 @@ export class PosterBar {
     this.acts = acts;
     this.armed = false;
     clearTimeout(this.timer);
-    const btn = (act, name, label, cls = '') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '">' + icon(name, 'sm') + '<span>' + label + '</span></button>';
-    this.el.innerHTML = mode === 'place' ? btn('cancel', 'x', 'Cancel') + (TOUCH ? btn('place', 'map-pin', 'Place', 'pv-hold') : '')
-      : btn('close', 'x', 'Close') + (mode === 'mine' ? btn('down', 'trash-2', 'Take down', 'danger') : btn('report', 'triangle-alert', 'Report', 'danger'));
+    const btn = (act, name, label, cls = '', keys = '', tail = '') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '"' + keys + '>' + icon(name, 'sm') + '<span>' + label + '</span>' + tail + '</button>';
+    const esc = TOUCH ? '' : '<kbd class="ui-key sm">Esc</kbd>';
+    this.el.innerHTML = mode === 'place' ? btn('cancel', 'x', 'Cancel', '', '', esc) + (TOUCH ? btn('place', 'map-pin', 'Place', 'pv-hold') : '')
+      : btn('close', 'x', 'Close', '', '', esc) + (mode === 'mine' ? btn('down', 'trash-2', 'Take down', 'danger', shortcutAttr('9', RESERVED)) : btn('report', 'triangle-alert', 'Report', 'danger'));
     this.el.hidden = false;
+  }
+
+  /** Shows the bar's keys while its owner takes them. */
+  keys(on) {
+    if (on !== this.el.classList.contains('pv-keys')) this.el.classList.toggle('pv-keys', on);
   }
 
   /** Fills the Place button while it is held, 0 to 1. */
