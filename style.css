@@ -762,6 +762,11 @@ body:not(.touch) .ph-device.tray .ph-banner { visibility: hidden; }
 .ph-seg, .ph-device .ph-seg { position: sticky; top: 0; z-index: 1; margin: var(--ui-s1) 0 var(--ui-s0); background: var(--ph-bg); box-shadow: 0 0 0 var(--ui-s2) var(--ph-bg); }
 .ph-feedback { display: flex; align-items: center; gap: var(--ui-gap-sm); width: 100%; margin: var(--ui-s2) 0 var(--ui-s1); }
 .ph-feedback kbd { margin-left: auto; }
+[data-app="settings"] .ph-seg:has([data-keycap]) button { flex: auto; }
+[data-app="settings"] .ph-seg button[data-keycap]::before { margin-right: var(--ui-s0); }
+.ui-row > .set-key { margin-left: auto; }
+.ui-btn > .set-key { margin-left: var(--ui-gap-sm); }
+body.touch .set-key, [data-app="settings"] kbd[data-act][data-h="?"], :is(#feedback-btn, #tips-btn, #parcels-btn, #phone-btn) > .hud-key[data-h="?"] { display: none; }
 .ph-set-more { display: flex; gap: var(--ui-gap-sm); margin: 0 0 var(--ui-s1); }
 .ph-set-more .ui-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--ui-gap-xs); }
 .ph-tabs { margin-top: var(--ui-s3); }
@@ -1247,6 +1252,12 @@ body.touch #table-rail { bottom: max(var(--ui-s3), var(--ui-safe-b)); }
 .kb-dim > .ui-pop p { margin: 0; }
 .kb-dim > .ui-pop small { color: var(--ui-text-2); }
 .kb-foot { margin-top: var(--ui-s4); }
+.kb-nav { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: var(--ui-gap-sm); margin-top: var(--ui-s2); padding-block: var(--ui-s1); background: var(--ph-bg); box-shadow: 0 0 0 var(--ui-s2) var(--ph-bg), 0 var(--ui-s6) 0 var(--ui-s2) var(--ph-bg); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.kb-nav button { display: inline-flex; align-items: center; justify-content: center; width: auto; padding-inline: var(--ui-s2); }
+.kb-nav span { display: inline-flex; align-items: center; gap: var(--ui-gap-xs); margin-left: auto; }
+#keybinds:not(:has(.kb-slot:focus)) .kb-nav span, body[data-phone-keys="off"] .kb-nav span { visibility: hidden; }
+#keybinds .kb-slot { scroll-margin-block: var(--ui-s7); }
+#keybinds .kb-slot:focus { outline: var(--ui-focus); outline-offset: 2px; }
 .held-obj { opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity var(--ui-dur-3) var(--ui-ease-in-out), transform var(--ui-dur-3) var(--ui-ease-in-out); }
 .held-obj.held-in { opacity: 1; transform: none; pointer-events: auto; }
 
