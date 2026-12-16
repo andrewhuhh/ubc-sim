@@ -823,6 +823,10 @@ const UI = {
     c.insertAdjacentHTML('beforeend', '<div id="bf-out" class="ui-hudtext ui-count" style="position:absolute;top:50%"><span>Back to the fight</span><b>3</b></div>');
     await frames(4);
   },
+  /** The touch quickswap routes (tools/capture-quickswap.js): `car` (default), `rod` or `rodon`, with every vehicle or rod owned, over the real touch layout; run with --touch. */
+  async quickswap(arg) {
+    return (await import('./capture-quickswap.js')).quickswapShot(arg);
+  },
   async touchhold(arg) {
     await UI.cinematic('hud');
     return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
