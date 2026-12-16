@@ -177,7 +177,7 @@ function nameStep(carried) {
   bootNamed();
   if (!TOUCH) input.focus({ preventScroll: true });
   const quit = new AbortController();
-  nameSignIn(form, sendLink, { signal: quit.signal, focus: !TOUCH });
+  nameSignIn(form, sendLink, { signal: quit.signal, focus: !TOUCH, keys: !TOUCH });
   return new Promise((named) => {
     const done = (name) => {
       quit.abort();
