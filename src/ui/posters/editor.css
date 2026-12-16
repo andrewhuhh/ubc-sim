@@ -136,3 +136,7 @@
 .pw-v::-webkit-slider-runnable-track { background: linear-gradient(to right, #000, var(--pw-full)); }
 .pw-v::-moz-range-track { background: linear-gradient(to right, #000, var(--pw-full)); }
 .pw-v::-moz-range-progress { background: transparent; }
+.pe-esc { margin-left: auto; }
+.pe:not(.pe-keys) button[data-keycap]::before, .pe:not(.pe-keys) .pe-esc, .pe:has(.pe-picker:not([hidden])) .pe-esc { display: none; }
+.pe :is(.pe-tools .ui-btn, .pe-swatch)[data-keycap] { position: relative; }
+.pe :is(.pe-tools .ui-btn, .pe-swatch, .pe-h)[data-keycap]::before { position: absolute; top: calc(-1 * var(--ui-s1)); left: calc(-1 * var(--ui-s1)); z-index: 1; margin: 0; }

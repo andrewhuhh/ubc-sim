@@ -44,3 +44,13 @@
 .ph-pst-act.del:not(.armed) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ph-pst-act.del.armed { background: var(--ui-red-fill); color: var(--ui-white); }
 .ph-pst-act.del.armed span { text-wrap: balance; line-height: var(--ui-lh-tight); }
+.ph-pst-steps { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--ui-gap-sm); background: var(--ui-deep); color: var(--ph-ink-2); font-size: var(--ui-t-sm); }
+.ph-pst-steps button { min-width: var(--ui-hit); min-height: var(--ui-hit); padding: 0; border: 0; box-shadow: none; background: transparent; }
+.ph-pst-steps button:not([data-keycap]) { display: none; }
+body[data-phone-keys]:not([data-phone-keys="app"]) .ph-pst-steps { visibility: hidden; }
+body[data-phone-keys="app"] .ph-posters-draft.on { outline: var(--ui-bw-strong) solid var(--ui-gold); outline-offset: calc(-1 * var(--ui-bw-strong)); }
+.ph-posters-draft { scroll-margin-top: var(--ui-hit); }
+.ph-posters-grid:has([data-keycap]) .ph-pst-act { position: relative; min-height: calc(var(--ui-s7) + var(--ui-s5) + var(--ui-s1)); padding: var(--ui-s5) 0 var(--ui-s1); }
+.ph-pst-act[data-keycap]::before { position: absolute; top: var(--ui-s1); left: 50%; translate: -50% 0; margin: 0; }
+.pv kbd, .pv:not(.pv-keys) button[data-keycap]::before { display: none; }
+.pv.pv-keys kbd { display: inline-flex; }
