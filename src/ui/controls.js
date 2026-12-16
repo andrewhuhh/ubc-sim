@@ -1,6 +1,7 @@
 import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, keyHtml, norm, mouseCode } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 import { TOUCH } from '../core/quality.js';
+import { armedButton, disarm } from './kit/arm.js';
 import { icon } from './kit/icons.js';
 import { pressShortcut, refreshShortcuts, shortcutAttr } from './kit/shortcut.js';
 import { menuKeyAttr } from './phone/menukeys.js';
@@ -45,6 +46,7 @@ export class ControlsPanel {
   }
 
   render() {
+    if ((this.listen || this.pending) && this.root.contains(armedButton())) disarm();
     const focus = document.activeElement;
     const keep = this.keyboard && focus?.matches('.kb-slot') && this.root.contains(focus) ? { id: focus.dataset.id, slot: focus.dataset.slot } : null;
     const slot = (a, i) => {
@@ -56,7 +58,7 @@ export class ControlsPanel {
       '<p class="kb-help">Click a slot, then press a key. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears.</p>',
       ...LAYERS.filter((l) => ACTIONS.some((a) => a.layer === l.id)).map((l) => '<h3 class="ui-h" data-layer="' + l.id + '">' + l.label + '</h3><ul class="ui-group keys">' + ACTIONS.filter((a) => a.layer === l.id).map((a) => '<li class="ui-row"><span>' + esc(a.label) + '</span><span class="kb-slots">' + slot(a, 0) + slot(a, 1) + '</span></li>').join('') + '</ul>'),
       '<h3 class="ui-h">Fixed</h3><ul class="ui-group keys">' + FIXED.map(([l, k]) => '<li class="ui-row"><span>' + l + '</span><span><kbd>' + k + '</kbd></span></li>').join('') + '</ul>',
-      '<div class="ui-btns kb-foot"><button type="button" class="ui-btn" data-reset>Reset to defaults</button></div>',
+      '<div class="ui-btns kb-foot"><button type="button" class="ui-btn" data-reset' + menuKeyAttr('9') + '>Reset to defaults</button></div>',
       TOUCH ? '' : '<div class="kb-nav"><button type="button" class="ui-btn sm ghost" data-step="-1" aria-label="Previous key"' + menuKeyAttr('BracketLeft') + '>' + icon('arrow-up', 'sm') + '</button>' +
         '<button type="button" class="ui-btn sm ghost" data-step="1" aria-label="Next key"' + menuKeyAttr('BracketRight') + '>' + icon('arrow-down', 'sm') + '</button><span><kbd class="ui-key sm">Enter</kbd>Change</span></div>',
     ].join('');

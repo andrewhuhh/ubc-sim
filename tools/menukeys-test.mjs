@@ -82,7 +82,7 @@ async function controls() {
   const settle = () => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const enterHint = () => page.evaluate(() => getComputedStyle(document.querySelector('.kb-nav span')).visibility);
 
-  assert.deepEqual(await caps(), ['1', '2', '3', '4', '5', '[', ']']);
+  assert.deepEqual(await caps(), ['1', '2', '3', '4', '5', '9', '[', ']']);
   assert.equal(await page.locator('#btn-feedback [data-act]').textContent(), 'F8');
   for (const [key, id] of [['2', 'display'], ['3', 'world'], ['4', 'online'], ['Numpad1', 'controls']]) {
     await press(key);
@@ -106,7 +106,7 @@ async function controls() {
   await press('BracketRight');
   assert.equal(await focused(), 'interact:0');
   assert.equal(await enterHint(), 'visible');
-  assert.deepEqual(await caps(), ['1', '2', '3', '4', '5', '[', ']']);
+  assert.deepEqual(await caps(), ['1', '2', '3', '4', '5', '9', '[', ']']);
   await press('BracketRight');
   await press('BracketRight');
   await press('BracketLeft');
@@ -188,7 +188,7 @@ async function controls() {
   await page.evaluate(() => { K.set('map', 0, 'KeyP'); K.set('fun', 0, null); K.set('weapon2', 0, 'Digit7'); K.set('weapon2', 1, null); K.set('weapon3', 0, null); K.set('weapon3', 1, null); });
   assert.equal(await page.locator('#btn-map kbd').textContent(), 'P');
   assert.equal(await page.locator('label:has(#opt-fun) kbd').isVisible(), false);
-  assert.deepEqual(await caps(), ['1', '7', '4', '5']);
+  assert.deepEqual(await caps(), ['1', '7', '4', '5', '9']);
   await press('3');
   assert.equal(await tab(), 'world');
   await press('7');
@@ -258,8 +258,127 @@ async function guide(touchOn) {
   await page.close();
 }
 
+
+async function resets() {
+  const page = await open('ui=controls&tab=world', false);
+  await page.evaluate(async () => {
+    if (!window.capture.ok) throw Error(window.capture.error);
+    const { phone, held } = window.__controls;
+    const { bindings: K } = await import('/src/core/bindings.js');
+    const reset = [];
+    K.context(() => ({}));
+    document.getElementById('btn-reset-tips').addEventListener('click', () => reset.push('tips'));
+    Object.assign(window, { phone, held, K, reset });
+    addEventListener('keydown', (e) => {
+      if (!held.keydown(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  });
+  const press = (key) => page.keyboard.press(key);
+  const wait = (ms) => page.evaluate((t) => new Promise((done) => setTimeout(done, t)), ms);
+  const resets = () => page.evaluate(() => reset.splice(0));
+  const sync = () => page.evaluate(() => phone.syncShortcuts(held.esc));
+  const tips = page.locator('#btn-reset-tips');
+  const armedText = () => page.evaluate(() => [document.querySelector('button.armed')?.textContent ?? null, document.querySelector('.ui-arm-context:not([hidden])')?.textContent ?? null]);
+  await sync();
+  assert.equal(await tips.getAttribute('data-keycap'), '9');
+  assert.equal(await page.locator('label:has(#opt-fun) kbd').isVisible(), true);
+  await page.evaluate(() => { K.context(() => ({ gear: true })); phone.apps.get('settings').shortcutRoot(); });
+  assert.equal(await page.locator('label:has(#opt-fun) kbd').isVisible(), false);
+  await page.evaluate(() => { K.context(() => ({ table: true })); phone.apps.get('settings').shortcutRoot(); });
+  assert.equal(await page.locator('label:has(#opt-fun) kbd').isVisible(), false);
+  await page.evaluate(() => { K.context(() => ({})); phone.apps.get('settings').shortcutRoot(); });
+  assert.equal(await page.locator('label:has(#opt-fun) kbd').isVisible(), true);
+
+  await tips.click();
+  assert.deepEqual(await resets(), ['tips']);
+  assert.deepEqual(await armedText(), [null, null]);
+  await page.keyboard.down('9');
+  await page.keyboard.down('9');
+  await page.keyboard.up('9');
+  assert.deepEqual(await armedText(), ['Click to confirm', 'Reset tips?']);
+  assert.deepEqual(await resets(), []);
+  await press('9');
+  assert.deepEqual(await resets(), []);
+  await press('1');
+  assert.equal(await page.locator('[data-pane="world"]').isVisible(), true);
+  await wait(400);
+  await press('9');
+  assert.deepEqual(await resets(), ['tips']);
+  assert.deepEqual(await armedText(), [null, null]);
+  await tips.click();
+  assert.deepEqual(await resets(), ['tips']);
+
+  await press('9');
+  await press('Escape');
+  assert.deepEqual(await armedText(), [null, null]);
+  assert.equal(await page.evaluate(() => phone.screen), 'app');
+  await press('9');
+  await page.click('[data-tab="online"]');
+  assert.deepEqual(await armedText(), [null, null]);
+  await page.click('[data-tab="world"]');
+  await press('9');
+  await page.evaluate(() => phone.leave());
+  assert.deepEqual(await armedText(), [null, null]);
+  await page.evaluate(() => phone.openApp('settings'));
+  await page.click('[data-tab="world"]');
+  await sync();
+  await tips.focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  assert.deepEqual(await armedText(), ['Click to confirm', 'Reset tips?']);
+  assert.deepEqual(await resets(), []);
+  await wait(400);
+  await press('Enter');
+  assert.deepEqual(await resets(), ['tips']);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.mouse.click(5, 5);
+  await tips.click();
+  assert.deepEqual(await resets(), ['tips']);
+
+  await page.click('[data-tab="controls"]');
+  await sync();
+  const all = page.locator('#keybinds [data-reset]');
+  await page.evaluate(() => K.set('map', 0, 'KeyP'));
+  await press('9');
+  assert.deepEqual(await armedText(), [null, null]);
+  await all.scrollIntoViewIfNeeded();
+  await press('9');
+  assert.deepEqual(await armedText(), ['Click to confirm', 'Reset keys to defaults?']);
+  assert.deepEqual(await page.evaluate(() => K.keys('map')[0]), 'KeyP');
+  await wait(400);
+  await press('9');
+  assert.deepEqual(await page.evaluate(() => K.keys('map')[0]), 'KeyM');
+  await page.evaluate(() => K.set('map', 0, 'KeyP'));
+  await all.click();
+  assert.deepEqual(await page.evaluate(() => K.keys('map')[0]), 'KeyM');
+  await page.evaluate(() => K.set('map', 0, 'KeyP'));
+  await press('9');
+  await page.locator('.kb-slot[data-id="north"][data-slot="0"]').click();
+  assert.deepEqual(await armedText(), [null, null]);
+  await press('9');
+  assert.deepEqual(await page.evaluate(() => [K.keys('north')[0], K.keys('map')[0]]), ['Digit9', 'KeyP']);
+  await press('Escape');
+  await page.evaluate(() => K.reset());
+  await page.close();
+
+  const touch = await open('ui=controls&tab=world', true);
+  await touch.evaluate(() => {
+    window.reset = [];
+    document.getElementById('btn-reset-tips').addEventListener('click', () => window.reset.push('tips'));
+  });
+  assert.equal(await touch.locator('#btn-reset-tips').getAttribute('data-keycap'), null);
+  await touch.tap('#btn-reset-tips');
+  assert.deepEqual(await touch.evaluate(() => window.reset), ['tips']);
+  await touch.close();
+}
+
 try {
   await controls();
+  await resets();
   await touch();
   await guide(false);
   await guide(true);
