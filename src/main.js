@@ -867,6 +867,7 @@ let partyHud = null;
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
+  if (mp.chat.menuKey?.(e)) return e.stopImmediatePropagation();
   if (!opensChat(e, state === 'play' && phone.screen !== 'onboard') || !mp.openChat(chatText(e))) return;
   e.preventDefault();
   e.stopImmediatePropagation();

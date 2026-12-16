@@ -301,8 +301,11 @@ body.touch #chat-log li a.sys-link::after { content: ''; position: absolute; ins
 .chat-shut { margin-right: calc(var(--ui-s1) * -1); padding: 0 var(--ui-s1); color: var(--ui-text-2); font-size: var(--ui-t-md); line-height: 1; }
 .chat-shut:hover, .chat-tab.on .chat-shut { color: inherit; }
 .chat-n { min-width: var(--ui-s4); height: var(--ui-s4); padding: 0 var(--ui-s1); border-radius: var(--ui-r-pill); background: var(--ch); color: var(--ui-on-gold); font-family: var(--ui-font); font-size: var(--ui-t-2xs); letter-spacing: 0; line-height: var(--ui-s4); text-align: center; }
-.chat-tabkey { display: none; }
-#chat.typing .chat-tabkey { display: inline-flex; }
+.chat-keys.ui-legend { flex-wrap: wrap; gap: var(--ui-gap-sm); font-size: var(--ui-t-xs); }
+.chat-keys.ui-legend > span { gap: var(--ui-gap-xs); }
+#chat:not(.typing) .chat-keys, #chat[data-esc-close] .chat-keys, #chat:has(#chat-input:not(:placeholder-shown)) .chat-keys > span:not(:first-child),
+#chat:not(:has(.chat-picked:not(:disabled))) .chat-keys > span:last-child { display: none; }
+#chat .chat-picked { outline: var(--ui-bw-key) solid var(--ui-gold-hi); outline-offset: var(--ui-bw); box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-navy); }
 #chat-noparty { box-sizing: border-box; display: flex; align-items: stretch; justify-content: space-between; gap: var(--ui-s2); padding: var(--ui-s0) var(--ui-s0) var(--ui-s0) var(--ui-s3); border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text-2); font-size: var(--ui-t-sm); pointer-events: auto; }
 #chat-noparty > span { align-self: center; }
 #chat-noparty > .ui-btn { min-height: 0; }

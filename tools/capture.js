@@ -2090,7 +2090,8 @@ const UI = {
    * The chat with its channel tabs (net/chat.js) over a sky, with stand-in lines in Global, Party and Nearby: open on
    * Global, the default, with unread counts and the first-time tip (no arg), closed with the unread chips (closed), on
    * Party out of a party (noparty), on Nearby (nearby), open on Nearby after 40 more lines (long), or on a conversation
-   * tab beside two more with unread messages, open (dm) or closed with their chips (dmclosed).
+   * tab beside two more with unread messages, open (dm) or closed with their chips (dmclosed). Actions: a live
+   * call with On my way selected (actions), or the player menu (menu).
    */
   async chat(arg) {
     localStorage.clear();
@@ -2105,6 +2106,16 @@ const UI = {
     const chat = new Chat({ net: { on: noop, send: noop, kind: 'relay' }, players: { say: noop, clearBubbles: noop }, safety: new ChatSafety(), enabled: true, name: () => 'Sam', tips: new Tips(noop) });
     chat.party = { has: () => arg !== 'noparty', open: noop };
     window.chat = chat;
+    if (arg === 'actions' || arg === 'menu') {
+      if (TOUCH) {
+        document.documentElement.style.setProperty('--ui-safe-t', '40px');
+        document.documentElement.style.setProperty('--ui-safe-b', '24px');
+      }
+      const { chatMenu } = await import('../src/ui/chatmenu.js');
+      chat.safety.report = noop;
+      chatMenu({ chat, social: { ready: true, relation: noop, act: noop }, safety: chat.safety, toast: noop, profile: noop, message: noop });
+      chat.onGo = noop;
+    }
     if (arg === 'noparty') chat.setScope('party');
     else if (arg === 'nearby' || arg === 'long') chat.setScope('local');
     chat.receive('anyone fishing off the wreck?', 'p1', { name: 'Koerner Ghost', code: 'KGHOST2' });
@@ -2114,7 +2125,7 @@ const UI = {
     chat.global(['JUNJUN2', 'Jun'], 'who has the derby lead');
     chat.notice(['Rowan landed the ', { text: 'Chinook', color: 'var(--ui-gold-hi)' }, ' · 9.4 kg'], 'roster');
     chat.global(['ROWAN23', 'Rowan'], 'casino is busy tonight');
-    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball' });
+    chat.fightCall({ code: 'TESS234', name: 'Tess', z: 0, ball: 'snowball', ...(arg === 'actions' ? { id: 'a1', ms: 600000 } : {}) });
     if (arg === 'long') for (let i = 1; i <= 40; i++) chat.add(['Koerner Ghost', 'Mika', 'Tess', 'Jun', 'Rowan'][i % 5], 'line ' + i + ' of a long talk near the fountain', 'peer', 'p' + (i % 5), 'CODE' + (i % 5) + '23', 'local');
     if (arg === 'dm' || arg === 'dmclosed') {
       const unread = { MIKA234: 2, KGHOST2: 1 };
@@ -2132,6 +2143,8 @@ const UI = {
     }
     if (arg !== 'closed' && arg !== 'dmclosed') chat.open();
     await new Promise((done) => setTimeout(done, 300));
+    if (arg === 'actions' && !TOUCH) chat.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', cancelable: true }));
+    if (arg === 'menu') chat.log.querySelector('[data-code="ROWAN23"] .who').click();
     await frames(4);
   },
   /**
