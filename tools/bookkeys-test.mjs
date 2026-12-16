@@ -39,6 +39,7 @@ async function mount(target, width = 1280, height = 800) {
           if (used || !held.free) return e.stopImmediatePropagation();
         }
         if (K.is(e, 'handbook') && book.openKey(e)) book.onCue();
+        if (K.is(e, 'book')) held.open('inventory');
       }, true);
     }
     window.cover = () => popEsc(cover);
@@ -51,6 +52,56 @@ async function mount(target, width = 1280, height = 800) {
 }
 
 const settled = (page) => page.waitForFunction(() => !book.turning);
+async function putAwayDuringEntrance() {
+  const page = await mount('notebook&arg=new@0&pick=cue', 800, 450);
+  await page.evaluate(async () => {
+    const { Inventory } = await import('/src/ui/inventory/inventory.js');
+    const { held } = notebook;
+    held.ctx.avatar = { attachToHands() {}, detachFromHands() {} };
+    held.objs.get('notebook').onOpen = () => book.show(true, held.esc);
+    const inv = new Inventory({ close: () => held.close(), escOwner: held.esc, tools: () => [{ id: 'notebook', name: 'Notebook', verb: 'Open' }] });
+    held.register({ id: 'inventory', key: 'book', root: inv.root, onOpen: () => inv.show(true), onClose: () => inv.show(false) });
+    window.press = (code, props = {}) => {
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true, ...props }));
+    };
+    press('KeyJ');
+    press('KeyJ');
+    if (held.active) throw Error('A fresh J must cancel the pickup before the first frame');
+    press('KeyJ');
+  });
+  for (const tab of await page.locator('[data-sec]').all()) {
+    await tab.evaluate((b) => { notebook.held.update(0.05); b.click(); });
+    await settled(page);
+  }
+  const state = await page.evaluate(() => {
+    const { held } = notebook;
+    held.update(0.05);
+    const before = [book.pages[book.page].key, held.active, getComputedStyle(book.root).opacity, ownsEsc(held.esc), document.activeElement === document.body];
+    press('KeyJ', { repeat: true });
+    press('KeyJ', { isComposing: true });
+    press('KeyJ', { ctrlKey: true });
+    book.keys.chat.classList.add('open');
+    press('KeyJ');
+    book.keys.chat.classList.remove('open');
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    press('KeyJ');
+    field.remove();
+    pushEsc(cover);
+    press('KeyJ');
+    popEsc(cover);
+    const guarded = held.active;
+    press('KeyJ');
+    const closed = held.active;
+    press('KeyI');
+    return { before, guarded, closed, active: held.active };
+  });
+  assert.deepEqual(state, { before: ['quests', 'notebook', '0', true, true], guarded: 'notebook', closed: null, active: 'inventory' });
+  await page.locator('.inv-tabs [data-tab="tools"]').evaluate((b) => b.click());
+  assert.equal(await page.locator('#inventory:not([hidden]) [data-key="tool:notebook"]').count(), 1);
+  await page.close();
+}
+
 async function desktop() {
   const page = await mount('notebook&arg=mastery@0');
   const key = (k) => page.keyboard.press(k);
@@ -260,6 +311,7 @@ async function guide() {
 }
 
 try {
+  await putAwayDuringEntrance();
   await desktop();
   await guide();
   for (const [width, height] of [[412, 915], [360, 740]]) {
