@@ -1,5 +1,6 @@
 // The quest tracker (#tracker): one HUD slot for the one thing you are heading for, with no background. On desktop it
-// sits in the left column under the minimap and the party HUD (--party-h follows the party HUD's height); on touch,
+// sits in the left column under the minimap and the party HUD (--party-h on #hud follows the party HUD's height), right
+// of the Notebook button (ui/notebook/notebook.js), which sits there on desktop with or without a view; on touch,
 // on the left under chat. Owners show(by, view) and clear(by); the slot shows the first of ORDER that has a view, so a
 // race (ui/racehud.js) takes it over and the tracked waypoint (ui/marks/marks.js) comes back once the race clears.
 // A quest's current step (`quest`, activities/quests/quests.js) is shown under the tracked waypoint, or on its own when
@@ -38,7 +39,7 @@ export class QuestTracker {
     if (party && typeof ResizeObserver === 'function') {
       new ResizeObserver(() => {
         const h = party.hidden ? 0 : party.offsetHeight + GAP;
-        this.el.style.setProperty('--party-h', h + 'px');
+        (this.el.parentElement || this.el).style.setProperty('--party-h', h + 'px');
       }).observe(party);
     }
   }

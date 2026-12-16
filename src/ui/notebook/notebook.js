@@ -8,8 +8,9 @@ import { stats, stat, best, onStat } from '../../core/stats.js';
 import { ACTIONS, bindings as K, keyHtml, keyName, norm } from '../../core/bindings.js';
 import { ownsEsc, WORLD_ESC } from '../../core/escape.js';
 import { TOUCH } from '../../core/quality.js';
-import { BookKeys, canUseBookKey, restoreBookFocus } from './bookkeys.js';
+import { BookKeys, restoreBookFocus } from './bookkeys.js';
 import { icon } from '../kit/icons.js';
+import { available } from '../kit/shortcut.js';
 import { worthHtml } from '../kit/worth.js';
 import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
 import { BALLFIGHT_OPEN } from '../../core/flags.js';
@@ -216,11 +217,16 @@ export class Notebook {
     cue.className = 'hud-btn';
     cue.setAttribute('aria-label', 'Notebook');
     cue.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18"/></svg><i></i><kbd class="hud-key"></kbd>';
-    cue.addEventListener('click', () => { cue.blur(); this.onCue?.(); });
+    cue.addEventListener('click', () => {
+      cue.blur();
+      this.toQuests = true;
+      this.onCue?.();
+      this.toQuests = false;
+    });
     cue.addEventListener('keydown', (e) => {
       if (['Enter', 'Space'].includes(norm(e.code)) && (e.repeat || e.isComposing || !ownsEsc(this.cueOwner()))) e.preventDefault();
     });
-    (document.getElementById('hud-btns') || document.body).append(cue);
+    (document.getElementById(TOUCH ? 'hud-btns' : 'hud') || document.body).append(cue);
     const rebind = () => {
       this.cueCodes = K.bound('handbook').filter((c) => !['Shift', 'Alt', 'Meta', 'Ctrl'].includes(c)).map((code) => ({
         code, conflicts: ACTIONS.filter((a) => a.id !== 'handbook' && K.keys(a.id).includes(code)).map((a) => a.id),
@@ -232,13 +238,17 @@ export class Notebook {
   }
 
   openCode(code) {
-    if (!this.playing || this.open || !K.live('handbook') || !ownsEsc(this.cueOwner()) || !document.hasFocus()
-      || (document.activeElement !== document.body && document.activeElement !== this.cue)) return;
+    if (!this.playing || this.open || !K.live('handbook') || !this.cueOwner()) return;
     return this.cueCodes.find((c) => (!code || c.code === code) && !c.conflicts.some(K.live))?.code;
   }
 
   openKey(e) {
-    return !!this.openCode(norm(e.code)) && canUseBookKey(e, this.cue, this.cueOwner());
+    const focus = document.activeElement;
+    if (e.type !== 'keydown' || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || focus?.isContentEditable
+      || focus?.matches?.('input, textarea, select') || !this.openCode(norm(e.code)) || !available(this.cue)) return false;
+    this.toQuests = true;
+    queueMicrotask(() => { this.toQuests = false; });
+    return true;
   }
 
   cueSync() {
@@ -510,6 +520,7 @@ export class Notebook {
     this.layout();
     const i = this.data.unread.length ? this.pages.findIndex((p) => p.ids?.some((id) => this.wet.has(id))) : -1;
     if (i >= 0) this.page = this.pageAt(i);
+    else if (this.toQuests) this.page = this.pageAt(this.pages.findIndex((p) => p.key === 'quests'));
     this.data.unread = [];
     this.save();
     this.cueSync();
