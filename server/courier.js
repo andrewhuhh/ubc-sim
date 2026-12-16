@@ -80,8 +80,8 @@ export const quotesOn = (env) => env.COURIER_QUOTES === '1';
  */
 async function fundsOf(env, accountId, now) {
   const [p, owed] = await Promise.all([payable(env, accountId, 'courier', now),
-    env.DB.prepare("SELECT COALESCE(SUM(pay), 0) AS c FROM deliveries WHERE account_id = ? AND paid IS NULL AND state IN ('done', 'late')").bind(accountId).first('c')]);
-  return { funds: Math.max(0, Math.min(p.left - owed, p.room - owed, p.max)), perMin: p.perMin };
+    env.DB.prepare("SELECT COALESCE(SUM(pay - COALESCE(paid, 0)), 0) AS c FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND (paid IS NULL OR (quote IS NOT NULL AND paid < pay))").bind(accountId).first('c')]);
+  return { funds: Math.max(0, Math.min(p.left - owed, p.room - owed, p.max)), perMin: p.perMin, owed };
 }
 
 /**
@@ -114,11 +114,13 @@ export async function linkedOf(env, accountId, now) {
 }
 
 /**
- * The day so far: `n` jobs counted against the caps today across the linked accounts (finished, and open ones reserved),
+ * The day so far: `n` jobs counted against the caps today across the linked accounts (finished, and open ones reserved;
+ * with quotes on, a linked account's job past its time is expired first so it frees its slot and the full-pay share),
  * `done` finished ones (for the full-pay share), and when each of this account's rested tiers opens again.
  */
 async function todayOf(env, accountId, now) {
   const ids = await linkedOf(env, accountId, now), marks = ids.map(() => '?').join(', ');
+  if (quotesOn(env)) await Promise.all(ids.filter((id) => id !== accountId).map((id) => openJob(env, id, now)));
   const [day, mine] = await Promise.all([
     env.DB.prepare("SELECT SUM(state IN ('done', 'late', 'taken', 'picked')) AS n, SUM(state IN ('done', 'late')) AS done FROM deliveries WHERE day = ? AND account_id IN (" + marks + ')').bind(dayOf(now), ...ids).first(),
     env.DB.prepare("SELECT tier, MAX(done_at) AS at FROM deliveries WHERE account_id = ? AND state = 'dropped' AND done_at > ? GROUP BY tier").bind(accountId, now - RULES.coolMs).all(),
@@ -194,16 +196,48 @@ const near = (fix, id) => {
 const levelBoard = (request) => new URL(request.url).searchParams.get('v') === '2';
 const legacyYear = (level) => Math.min(4, Math.ceil(level / 2));
 
-/** Credits the pay of every finished job of the account still unpaid (save contention at its drop). Never pays twice. */
+/**
+ * Credits the pay of every finished job of the account still unpaid (save contention at its drop), and the rest of a
+ * quoted job's pay that the wallet ceiling held back. Never pays twice.
+ */
 async function settle(env, accountId, now) {
-  const { results } = await env.DB.prepare("SELECT job, pay FROM deliveries WHERE account_id = ? AND paid IS NULL AND state IN ('done', 'late')").bind(accountId).all();
+  const { results } = await env.DB.prepare("SELECT job, pay, paid, quote FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND (paid IS NULL OR (quote IS NOT NULL AND paid < pay))").bind(accountId).all();
   for (const r of results) {
+    if (r.quote) {
+      await creditQuoted(env, accountId, r, now);
+      continue;
+    }
     const paid = r.pay > 0 ? await grantOnce(env, accountId, 'courier', r.pay, 'courier:' + r.job, now) : 0;
     if (paid !== null) await env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ?').bind(paid, accountId, r.job).run();
   }
 }
 
-/** GET /api/courier: { board: [job + lock?, taken?], job: open job | null, today: jobs counted today, cool: { tier: ms }, next: ms, level }. */
+/**
+ * Credits what is left of a quoted job's pay, at most the wallet's room under WALLET_MAX, so the meter is never drawn
+ * for cents the wallet can't take; the rest stays pending (paid < pay) for settle() to credit once there is room. Each
+ * instalment is keyed by what was credited before it (grantOnce), and `paid` only advances from the value it was read
+ * at, so concurrent or replayed claims credit each instalment once. Returns what has been credited in all (null: none yet).
+ */
+async function creditQuoted(env, accountId, r, now) {
+  const before = r.paid ?? 0, rest = r.pay - before;
+  if (rest <= 0) {
+    if (r.paid === null) await env.DB.prepare('UPDATE deliveries SET paid = 0 WHERE account_id = ? AND job = ? AND paid IS NULL').bind(accountId, r.job).run();
+    return before;
+  }
+  const { room } = await payable(env, accountId, 'courier', now);
+  const ask = Math.min(rest, room);
+  if (ask <= 0) return r.paid;
+  const got = await grantOnce(env, accountId, 'courier', ask, 'courier:' + r.job + (before ? '@' + before : ''), now, { zero: false });
+  if (!got) return r.paid;
+  await env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ? AND paid IS ?').bind(before + got, accountId, r.job, r.paid).run();
+  return env.DB.prepare('SELECT paid FROM deliveries WHERE account_id = ? AND job = ?').bind(accountId, r.job).first('paid');
+}
+
+/**
+ * GET /api/courier: { board: [job + lock?, taken?], job: open job | null, today: jobs counted today, cool: { tier: ms }, next: ms, level }.
+ * With quotes on, also `last` (the latest quoted drop: pay, paid = credited, pending = not yet credited) and `pending`
+ * (all quoted and unpaid Courier pay still owed to the account).
+ */
 export async function getCourier(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
   await settle(env, accountId, now);
@@ -211,8 +245,9 @@ export async function getCourier(request, env, now = Date.now()) {
   const w = windowOf(now), board = await offers(env, accountId, w);
   const modern = levelBoard(request);
   const funds = quotesOn(env) ? await fundsOf(env, accountId, now) : null;
-  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(funds && !b.taken ? { quote: quoteOf(b, funds, day.done) } : {}) }));
-  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
+  const last = funds && (await env.DB.prepare("SELECT job, pay, paid FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND quote IS NOT NULL ORDER BY done_at DESC LIMIT 1").bind(accountId).first());
+  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(funds && !b.taken ? { quote: quoteOf(b, funds, day.n) } : {}) }));
+  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(last ? { last: { job: last.job, pay: last.pay, paid: last.paid ?? 0, pending: last.pay - (last.paid ?? 0) } } : {}), ...(funds ? { pending: funds.owed } : {}), ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
 }
 
 /**
@@ -225,7 +260,8 @@ export async function getCourier(request, env, now = Date.now()) {
  * drop is refused, as `early` (not logged; the client retries) when that same connection rode the bus on the leg (an
  * accepted announced travel from a stop to a stop), else as too_soon, logged once per job. A drop is marked done before it is paid, and paid once by key, so a payout lost to save contention is
  * paid on the next request. Answers { job } or, for a drop, { pay (owed: listed pay and tip), paid (credited, after
- * the meter and gear; null while pending), tip, late, job: null }.
+ * the meter and gear; null while pending), tip, late, job: null }; a quoted drop also answers `pending` (owed, not yet
+ * credited because the wallet ceiling held it back) and `paid` as a number.
  */
 export async function postCourier(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -235,6 +271,11 @@ export async function postCourier(request, env, now = Date.now()) {
   const job = await openJob(env, accountId, now);
   switch (body?.action) {
     case 'take': {
+      if (job && job.job === body.id && quotesOn(env)) {
+        if (!body.collect || job.state !== 'taken') return json({ job: jobView(job) });
+        const got = await pickUp(env, accountId, job, now).catch((e) => e);
+        return json(got instanceof HttpError ? { job: jobView(job), collect: got.message } : { job: jobView(got) });
+      }
       if (job) throw new HttpError(409, 'busy', { job: jobView(job) });
       const m = JOB.exec(String(body.id || ''));
       const w = m && +m[1];
@@ -246,18 +287,23 @@ export async function postCourier(request, env, now = Date.now()) {
       if (gate > level) throw new HttpError(403, 'locked', levelBoard(request) ? { level: gate } : { year: legacyYear(gate) });
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
       if (day.n >= COURIER.max) throw new HttpError(409, 'cap');
-      const quote = quotesOn(env) ? quoteOf(b, await fundsOf(env, accountId, now), day.done) : null;
+      const quote = quotesOn(env) ? quoteOf(b, await fundsOf(env, accountId, now), day.n) : null;
       if (quote && !covers(quote, body.quote)) throw new HttpError(409, 'requote', { quote });
       const marks = day.ids.map(() => '?').join(', ');
       let res;
       try {
         res = await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day, quote) SELECT ?, ?, ?, ?, ?, ?, ?, 'taken', ?, ? WHERE (SELECT COUNT(*) FROM deliveries WHERE day = ? AND state IN ('done', 'late', 'taken', 'picked') AND account_id IN (" + marks + ')) < ?')
-          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now), quote && JSON.stringify(quote), dayOf(now), ...day.ids, COURIER.max).run();
+          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now), quote && JSON.stringify(quote), dayOf(now), ...day.ids, quote && day.n < COURIER.full ? COURIER.full : COURIER.max).run();
       } catch {
         const open = await openJob(env, accountId, now);
         throw new HttpError(409, open ? 'busy' : 'gone', open ? { job: jobView(open) } : {});
       }
-      if (!res.meta.changes) throw new HttpError(409, 'cap');
+      if (!res.meta.changes) {
+        if (!quote || day.n >= COURIER.full) throw new HttpError(409, 'cap');
+        const now2 = await todayOf(env, accountId, now);
+        if (now2.n >= COURIER.max) throw new HttpError(409, 'cap');
+        throw new HttpError(409, 'requote', { quote: quoteOf(b, await fundsOf(env, accountId, now), now2.n) });
+      }
       const taken = { job: b.id, tier: b.tier, from_id: b.from, to_id: b.to, dist: b.dist, state: 'taken', took_at: now, picked_at: null, quote: quote && JSON.stringify(quote) };
       if (!body.collect) return json({ job: jobView(taken) });
       const got = await pickUp(env, accountId, taken, now).catch((e) => e);
@@ -295,9 +341,13 @@ export async function postCourier(request, env, now = Date.now()) {
         .bind(late ? 'late' : 'done', now, pay, connKey(fix), accountId, job.job, 'picked'), activityAward(env, accountId, 'courier', [job.job], now)]);
       if (!done.meta.changes) throw new HttpError(409, 'none');
       await bump(env, accountId, { del: 1, ['del:' + job.tier]: 1, 'del:ontime': late ? 0 : 1 });
+      if (q) {
+        const paid = await creditQuoted(env, accountId, { job: job.job, pay, paid: null }, now);
+        return json({ pay, paid: paid ?? 0, pending: pay - (paid ?? 0), tip, late, medal, leg, job: null });
+      }
       const paid = pay > 0 ? await grantOnce(env, accountId, 'courier', pay, 'courier:' + job.job, now) : 0;
       if (paid !== null) await env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ?').bind(paid, accountId, job.job).run();
-      return json({ pay, paid, tip, late, ...(q ? { medal, leg } : {}), job: null });
+      return json({ pay, paid, tip, late, job: null });
     }
     case 'cancel': {
       if (!job) throw new HttpError(409, 'none');
