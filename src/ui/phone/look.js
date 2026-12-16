@@ -138,6 +138,14 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     if (close) setPhoneShortcut(close, '6');
   };
 
+  /** Save's hint: Enter while the name field would commit on it, otherwise its own key. */
+  const saveKey = () => {
+    const save = el.querySelector('#char-save'), live = open && !onboard;
+    const enter = live && document.activeElement === el.querySelector('#char-name') && !save.disabled;
+    setPhoneShortcut(save, live && !enter ? '8' : undefined);
+    if (enter) save.dataset.keycap = 'Enter';
+  };
+
   /** The copy picker for one group: each copy in the order you got it, the worn one marked; picking one wears it. */
   const copies = () => {
     const g = picking && groups().find((x) => x.key === picking);
@@ -331,7 +339,9 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       const key = b.closest('[data-key]').dataset.key;
       update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
     });
-    syncName = nameField(el.querySelector('#char-name'), el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
+    const name = el.querySelector('#char-name'), save = el.querySelector('#char-save');
+    syncName = nameField(name, save, el.querySelector('#char-name-note'), { name: () => look().name, rename });
+    if (cursor) for (const type of ['focus', 'blur', 'input']) name.addEventListener(type, saveKey);
     el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
     el.querySelector('#char-random').addEventListener('click', () => update(starterLook(look().name)));
     tab(owned().length ? 'closet' : 'basics');
@@ -401,14 +411,16 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
       if (cursor) {
         for (const [action, selector] of [
           ['weapon1', '[data-tab="closet"]'], ['weapon2', '[data-tab="basics"]'], ['weapon3', '.lk-owned'],
-          ['6', '#char-random'], ['7', '#char-reset'], ['8', '#char-save'],
+          ['6', '#char-random'], ['7', '#char-reset'],
         ]) setPhoneShortcut(el.querySelector(selector), action);
+        saveKey();
         shortcuts(visit ? null : key);
       }
       if (visit?.id) grid.firstElementChild.scrollIntoView({ block: 'nearest' });
     },
     onLeave() {
       cursor?.hide();
+      delete el.querySelector('#char-save').dataset.keycap;
       shop.show(false);
       visit = null;
       preview = null;
