@@ -10,14 +10,15 @@ export function browserUrl(href, ios) {
   return 'intent://' + u.host + u.pathname + u.search + '#Intent;scheme=https;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end';
 }
 
-function note(lines, buttons) {
+function note(lines, buttons, keys = false) {
   const el = document.createElement('div');
   el.className = 'bd-note';
   for (const [cls, text] of lines) el.append(Object.assign(document.createElement('p'), { className: cls, textContent: text }));
   const row = document.createElement('div');
   row.className = 'bd-field';
-  for (const [label, cls, onClick] of buttons) {
+  for (const [label, cls, onClick, cap] of buttons) {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ui-btn ' + cls, textContent: label });
+    if (cap && keys) b.prepend(Object.assign(document.createElement('kbd'), { className: 'ui-key sm', textContent: cap }), ' ');
     b.addEventListener('click', onClick);
     row.append(b);
   }
@@ -113,20 +114,23 @@ export function signInGate(send) {
 
 /**
  * The sign-in a new player opens from the name step (ui/shell.js): the same email link (`send`, as for signInGate) and
- * Back, or Esc, to the name step, which keeps its draft. focus: put the caret in the email field. Resolves on Back, or
+ * Back, or Esc, to the name step, which keeps its draft. focus: put the caret in the email field. keys: show Back's Esc key (desktop). Resolves on Back, or
  * once `signal` aborts.
  */
-export function signInStep(send, { signal, focus = false } = {}) {
+export function signInStep(send, { signal, focus = false, keys = false } = {}) {
   return new Promise((done) => {
     const root = document.documentElement;
-    const n = note([['bd-note-head', 'Sign in with your email']], [['Back', 'link', () => close()]]);
+    const n = note([['bd-note-head', 'Sign in with your email']], [['Back', 'link', () => close(), 'Esc']], keys);
     const input = linkForm(n, send);
+    let closed = false;
     const esc = (e) => {
-      if (e.key !== 'Escape' || e.repeat) return;
+      if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
       e.preventDefault();
       close();
     };
     function close() {
+      if (closed) return;
+      closed = true;
       removeEventListener('keydown', esc, true);
       signal?.removeEventListener('abort', close);
       n.el.remove();
@@ -141,10 +145,10 @@ export function signInStep(send, { signal, focus = false } = {}) {
 }
 
 /** Wires the name step's Sign in (index.html #shell) to signInStep, with the same options; Back puts the caret back in the name. */
-export function nameSignIn(form, send, { signal, focus = false } = {}) {
+export function nameSignIn(form, send, { signal, focus = false, keys = false } = {}) {
   const input = form.querySelector('input');
   form.querySelector('.bd-signin').addEventListener('click', async () => {
-    await signInStep(send, { signal, focus });
+    await signInStep(send, { signal, focus, keys });
     if (focus && !signal?.aborted) input.focus({ preventScroll: true });
   });
 }

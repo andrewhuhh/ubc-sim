@@ -1453,11 +1453,11 @@ const UI = {
     const img = document.querySelector('#backdrop .bd-pan img');
     await new Promise((done) => Object.assign(img, { onload: done, onerror: done, src: 'assets/backdrop/clock-' + (innerHeight > innerWidth ? 'phone' : 'desktop') + '.webp' }));
     img.classList.add('in');
-    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js')]);
+    const [{ inAppGate, lowMemory, signInGate, nameSignIn }, { appOf }, { TOUCH }] = await Promise.all([import('../src/ui/loadgate.js'), import('../src/net/arrival.js'), import('../src/core/quality.js')]);
     if (arg.startsWith('name')) {
       root.dataset.boot = 'name';
       const form = document.getElementById('shell');
-      nameSignIn(form, async () => 'sent');
+      nameSignIn(form, async () => 'sent', { keys: !TOUCH });
       if (arg !== 'name') {
         form.querySelector('input').value = 'Sam';
         form.querySelector('.bd-signin').click();
