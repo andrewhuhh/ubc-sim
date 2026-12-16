@@ -2,7 +2,7 @@
 // the loop at full pace, and post the minutes to /api/play (server/play.js) at most every 5 minutes and when the page is
 // hidden. A sample holds the frame-gap distribution, the game frame's CPU work, the GPU time, the triangles and draw calls,
 // the renderer's live programs, textures and geometries, what the player mostly did, where (outdoors or the interior's
-// building id) and how many people were around. Per frame it only adds to fixed arrays: no allocation, no DOM reads.
+// building id) and how many people were around, and the render scale the frames drew at (mean and lowest, % of the display's pixels each way). Per frame it only adds to fixed arrays: no allocation, no DOM reads.
 import { build } from './version.js';
 import { prof } from './diag.js';
 import { LEAN, CANVAS_ARM } from './quality.js';
@@ -24,18 +24,19 @@ const r1 = (v) => Math.round(v * 10) / 10;
  * tier(): the quality tier; dev: 'desktop' or 'touch'; gpu: the coarse GPU family. Returns { tick() }, called once per
  * game frame after prof.end(), or null when the session isn't sampled.
  */
-export function playSampler({ renderer, gpuTime = null, playing, mode, where, crowd, tier, dev, gpu = '', sample = SAMPLE }) {
+export function playSampler({ renderer, gpuTime = null, playing, mode, where, crowd, scale = () => 1, tier, dev, gpu = '', sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return null;
   const hist = new Uint32Array(EDGES.length), modes = new Uint32Array(MODES.length), places = new Map();
   const tris = new Float32Array(KEEP), calls = new Float32Array(KEEP), gpus = new Float32Array(KEEP), scratch = new Float32Array(KEEP);
   const queue = [];
-  let frames = 0, wall = 0, work = 0, max = 0, o33 = 0, o50 = 0, o100 = 0, people = 0, seen = 0, gpuSeen = 0, gpuN = 0;
+  let frames = 0, wall = 0, work = 0, max = 0, o33 = 0, o50 = 0, o100 = 0, people = 0, seen = 0, gpuSeen = 0, gpuN = 0, scaleSum = 0, scaleMin = 100;
   let gpuHead = gpuTime ? gpuTime.head : 0, hidden = document.hidden, shownAt = -Infinity, prev = false, taken = 0, postedAt = performance.now();
   const reset = () => {
     hist.fill(0);
     modes.fill(0);
     places.clear();
-    frames = wall = work = max = o33 = o50 = o100 = people = seen = gpuSeen = gpuN = 0;
+    frames = wall = work = max = o33 = o50 = o100 = people = seen = gpuSeen = gpuN = scaleSum = 0;
+    scaleMin = 100;
   };
   const close = () => {
     if (wall < MIN_MS || taken >= MAX_SAMPLES) return reset();
@@ -49,7 +50,7 @@ export function playSampler({ renderer, gpuTime = null, playing, mode, where, cr
       gpu50: gpuN ? r1(resPct(gpus, Math.min(gpuN, KEEP), 0.5, scratch)) : null,
       tris50: resPct(tris, n, 0.5, scratch), tris95: resPct(tris, n, 0.95, scratch), calls50: resPct(calls, n, 0.5, scratch), calls95: resPct(calls, n, 0.95, scratch),
       programs: info.programs?.length ?? 0, textures: info.memory.textures, geometries: info.memory.geometries,
-      state: MODES[m], loc: place == null ? 'outdoors' : 'interior:' + place, crowd: crowdBucket(Math.round(people / frames)),
+      scale: Math.round(scaleSum / frames), scaleMin, state: MODES[m], loc: place == null ? 'outdoors' : 'interior:' + place, crowd: crowdBucket(Math.round(people / frames)),
     });
     taken++;
     reset();
@@ -106,6 +107,9 @@ export function playSampler({ renderer, gpuTime = null, playing, mode, where, cr
       const w = where() ?? null;
       places.set(w, (places.get(w) || 0) + 1);
       people += crowd();
+      const sc = Math.round(scale() * 100);
+      scaleSum += sc;
+      if (sc < scaleMin) scaleMin = sc;
       if (wall >= SPAN_MS) {
         close();
         if (prof.start - postedAt >= POST_MS || taken >= MAX_SAMPLES) flush();

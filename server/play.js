@@ -14,9 +14,10 @@ const LOC = /^(outdoors|interior:[\w-]{1,40})$/;
 const TEXT = /^[\w .:/@#$<>()[\]{}+\-=,|]{0,80}$/;
 const text = (v, max) => (typeof v === 'string' && TEXT.test(v) ? v.slice(0, max) : '');
 const int = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : null);
+const pct100 = (v) => (Number.isFinite(v) ? Math.max(10, Math.min(100, Math.round(v))) : null);
 const ms = (v, hi) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, Math.round(v * 10) / 10)) : null);
 const BY = { tier: "tier || CASE lean WHEN 1 THEN ' lean' ELSE '' END", gpu: 'gpu', dev: 'dev', loc: 'loc', state: 'state', sha: 'sha', crowd: 'crowd' };
-const COLS = ['at', 'sha', 'tier', 'lean', 'dev', 'gpu', 'frames', 'wall', 'ft50', 'ft95', 'ftmax', 'over33', 'over50', 'over100', 'work', 'gpu50', 'tris50', 'tris95', 'calls50', 'calls95', 'programs', 'textures', 'geometries', 'state', 'loc', 'crowd'];
+const COLS = ['at', 'sha', 'tier', 'lean', 'dev', 'gpu', 'frames', 'wall', 'ft50', 'ft95', 'ftmax', 'over33', 'over50', 'over100', 'work', 'gpu50', 'tris50', 'tris95', 'calls50', 'calls95', 'programs', 'textures', 'geometries', 'state', 'loc', 'crowd', 'scale', 'scale_min'];
 
 /** One sample as the row's values after the session fields, or null when it is unusable (no frames or under 10 s of play). */
 function clean(s) {
@@ -29,10 +30,11 @@ function clean(s) {
     int(s.tris50, 0, 1e8) ?? 0, int(s.tris95, 0, 1e8) ?? 0, int(s.calls50, 0, 1e5) ?? 0, int(s.calls95, 0, 1e5) ?? 0,
     int(s.programs, 0, 10000) ?? 0, int(s.textures, 0, 100000) ?? 0, int(s.geometries, 0, 1e6) ?? 0,
     STATES.has(s.state) ? s.state : 'still', typeof s.loc === 'string' && LOC.test(s.loc) ? s.loc : 'outdoors', CROWDS.has(s.crowd) ? s.crowd : '0',
+    pct100(s.scale), pct100(s.scaleMin),
   ];
 }
 
-/** POST /api/play { sha, tier, lean, dev, gpu, samples: [{ frames, wall, ft50, ft95, ftmax, over33, over50, over100, work, gpu50, tris50, tris95, calls50, calls95, programs, textures, geometries, state, loc, crowd }] }: stores up to 20 samples. */
+/** POST /api/play { sha, tier, lean, dev, gpu, samples: [{ frames, wall, ft50, ft95, ftmax, over33, over50, over100, work, gpu50, tris50, tris95, calls50, calls95, programs, textures, geometries, state, loc, crowd, scale, scaleMin }] }: stores up to 20 samples. */
 export async function postPlay(request, env) {
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
   if (env.PLAY_LIMIT && !(await env.PLAY_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
@@ -70,13 +72,14 @@ export function summarise(rows) {
     tris: { p50: pct(col('tris50'), 0.5), p95: pct(col('tris95'), 0.5) },
     calls: { p50: pct(col('calls50'), 0.5), p95: pct(col('calls95'), 0.5) },
     gpu50: pct(col('gpu50'), 0.5),
+    scale: { p50: pct(col('scale'), 0.5), min: pct(col('scale_min'), 0.05) },
   };
 }
 
 /**
  * GET /api/admin/play?days=7&by=tier|gpu|dev|loc|state|sha|crowd: samples in the window grouped, most play first. Each group
  * has n samples, minutes of play, ft p50/p95 (medians of the samples' own) and worst (95th percentile of the samples' p95),
- * the % of frames over 33 and 50 ms, cpu (% of wall time the game frame worked), tris and calls p50/p95 and gpu50 (ms).
+ * the % of frames over 33 and 50 ms, cpu (% of wall time the game frame worked), tris and calls p50/p95 gpu50 (ms) and scale (render scale %: median of the samples' mean, and the 5th percentile of their lowest; null from clients that don't send it).
  */
 export async function adminPlay(request, env) {
   await requireAdmin(request, env);
@@ -84,7 +87,7 @@ export async function adminPlay(request, env) {
   const days = Math.max(0.01, Math.min(PLAY.keepDays, Number(q.get('days')) || 7)), by = q.get('by') || 'tier';
   if (!BY[by]) throw new HttpError(400, 'bad_by');
   const { results } = await env.DB.prepare(
-    'SELECT ' + BY[by] + ' AS k, frames, wall, work, over33, over50, ft50, ft95, gpu50, tris50, tris95, calls50, calls95 FROM play_samples WHERE at >= ? ORDER BY at DESC LIMIT 50000',
+    'SELECT ' + BY[by] + ' AS k, frames, wall, work, over33, over50, ft50, ft95, gpu50, tris50, tris95, calls50, calls95, scale, scale_min FROM play_samples WHERE at >= ? ORDER BY at DESC LIMIT 50000',
   ).bind(Date.now() - days * 864e5).all();
   const groups = new Map();
   for (const r of results) {
