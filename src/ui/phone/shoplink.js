@@ -1,4 +1,5 @@
 import { icon } from '../kit/icons.js';
+import { setPhoneShortcut } from './shortcuts.js';
 
 export function shopLink(phone, to, context) {
   const link = document.createElement('button');
@@ -6,6 +7,7 @@ export function shopLink(phone, to, context) {
   link.className = 'ph-shop-link';
   link.dataset.link = to;
   link.hidden = true;
+  setPhoneShortcut(link, '9');
   link.innerHTML = to === 'shop' ? icon('shopping-bag', 'sm') + 'Shop' : icon('shirt', 'sm') + 'Closet';
   phone.title.parentElement.prepend(link);
   link.addEventListener('click', () => {
@@ -19,5 +21,5 @@ export function shopLink(phone, to, context) {
       },
     });
   });
-  return (on) => { link.hidden = !on || !phone.shown(to); };
+  return { link, show(on) { link.hidden = !on || !phone.shown(to); } };
 }
