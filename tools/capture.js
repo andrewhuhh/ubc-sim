@@ -1402,8 +1402,15 @@ const UI = {
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(settingsApp({ sync: noop }));
     phone.openApp('settings');
-    root.querySelector('[data-tab="controls"]').click();
-    new ControlsPanel(root.querySelector('#keybinds'));
+    root.querySelector('[data-tab="' + (new URLSearchParams(location.search).get('tab') || 'controls') + '"]').click();
+    const panel = new ControlsPanel(root.querySelector('#keybinds'));
+    const { Held } = await import('../src/player/held.js');
+    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.open('phone');
+    root.classList.add('held-in');
+    window.__controls = { phone, held, panel };
+    phone.syncShortcuts(held.esc);
     const settings = arg ? { lookSens: +arg, touchSens: +arg, invertY: true } : { lookSens: 1, touchSens: 1, invertY: false };
     const sync = lookSettings(root, { settings, set: (k, v) => { settings[k] = v; sync(); }, touch: TOUCH });
     await new Promise((done) => setTimeout(done, 300));

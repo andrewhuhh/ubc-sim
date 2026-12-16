@@ -2,6 +2,9 @@ import { ICONS } from './icons.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
 import { COMMUNITY } from '../../net/protocol.js';
+import { menuKey, menuKeyAttr } from './menukeys.js';
+
+const TAB_KEYS = ['weapon1', 'weapon2', 'weapon3', '4'];
 
 /** onOpen('account') opens the Online tab at the Account block's email form. */
 export const settingsApp = ({ sync }) => {
@@ -22,7 +25,7 @@ export const settingsApp = ({ sync }) => {
       phone = ph;
       more = document.createElement('div');
       more.className = 'ph-set-more';
-      more.innerHTML = '<button type="button" class="ui-btn sm" data-open="about">' + icon('info', 'sm') + 'About</button><button type="button" class="ui-btn sm" data-open="mod" hidden>' + icon('shield', 'sm') + 'Moderation</button>';
+      more.innerHTML = '<button type="button" class="ui-btn sm" data-open="about"' + menuKeyAttr('5') + '>' + icon('info', 'sm') + 'About</button><button type="button" class="ui-btn sm" data-open="mod" hidden>' + icon('shield', 'sm') + 'Moderation</button>';
       if (COMMUNITY.discord) {
         const a = Object.assign(document.createElement('a'), { className: 'ui-btn sm', href: COMMUNITY.discord, target: '_blank', rel: 'noopener noreferrer' });
         a.dataset.act = 'discord';
@@ -32,7 +35,15 @@ export const settingsApp = ({ sync }) => {
       more.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) phone.openApp(b.dataset.open); });
       el.querySelector('.ph-feedback')?.after(more);
       syncMore();
-      for (const tab of el.querySelectorAll('[data-tab]')) tab.addEventListener('click', () => pick(tab.dataset.tab));
+      el.querySelectorAll('[data-tab]').forEach((tab, i) => {
+        menuKey(tab, TAB_KEYS[i]);
+        tab.addEventListener('click', () => pick(tab.dataset.tab));
+      });
+    },
+    shortcutRoot: () => root,
+    shortcutSelection: () => {
+      const focus = document.activeElement;
+      return focus?.matches('.kb-slot') && root.contains(focus) ? focus : null;
     },
     /** Called by the phone when an app opened from here (homeplan.js PARENT) comes or goes. */
     children: () => syncMore(),
