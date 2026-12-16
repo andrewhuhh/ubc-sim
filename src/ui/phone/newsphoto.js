@@ -4,6 +4,7 @@
 // server's size limits (NEWSPHOTO), on the press, never before.
 import { NEWSPHOTO } from '../../net/protocol.js';
 import { fetchMine, sendPhoto, withdrawPhoto } from '../../net/newsphotos.js';
+import { phoneShortcutAttr } from './shortcuts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -85,11 +86,11 @@ export function newsPanel({ save, redraw }) {
     if (form === rec.id) {
       return '<div class="pr-nl pr-nl-form"><label class="ui-field">Caption<input class="ui-input" data-nl="caption" maxlength="' + NEWSPHOTO.caption + '" value="' + esc(draft) + '"' + (busy ? ' disabled' : '') + ' placeholder="Optional" autocomplete="off"></label>'
         + '<small class="pr-nl-consent">' + esc(NEWSPHOTO.consent) + '</small>'
-        + '<div class="pr-nl-acts"><button type="button" class="ui-btn sm ghost" data-act="nl-cancel"' + (busy ? ' disabled' : '') + '>Cancel</button>'
+        + '<div class="pr-nl-acts"><button type="button" class="ui-btn sm ghost" data-act="nl-cancel"' + phoneShortcutAttr('weapon3') + (busy ? ' disabled' : '') + '>Cancel</button>'
         + '<button type="button" class="ui-btn sm primary" data-act="nl-send"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Sending' : 'Submit') + '</button></div>' + err + '</div>';
     }
     const why = mine.can ? '' : refusal(mine.why, mine.next);
-    return '<div class="pr-nl"><button type="button" class="ui-btn sm" data-act="nl-open"' + (mine.can ? '' : ' disabled') + '>Submit to newsletter</button>'
+    return '<div class="pr-nl"><button type="button" class="ui-btn sm" data-act="nl-open"' + phoneShortcutAttr('weapon2') + (mine.can ? '' : ' disabled') + '>Submit to newsletter</button>'
       + (why ? '<small class="pr-nl-why">' + esc(why) + '</small>' : '') + err + '</div>';
   };
 
