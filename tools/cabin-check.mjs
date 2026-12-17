@@ -26,7 +26,7 @@ const physics = new Physics({ buildings: data.buildings });
 const scene = new THREE.Scene();
 const crafts = new Crafts({ scene });
 const world = new CraftWorld({ trees: data.trees, physics, poses: crafts.poses, players: () => [] });
-crafts.world = world;
+crafts.env = world;
 const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0, grounded: true, air: 0, seat: null, deck: null };
 const queued = [];
 const avatar = { root: new THREE.Object3D(), queue: (m, s, o) => queued.push([m, o]) };
@@ -106,6 +106,72 @@ for (const i of [0, 1]) {
   if (Math.hypot(out.x - want.x, out.y - want.y, out.z - want.z) > 1e-6) fail(name + ': a remote passenger is drawn off their seat');
   if (!cabin.seatOf(peer.state.drive)?.craft) fail(name + ': no seated body targets for a remote passenger');
   cabin.crew[i][2] = 0;
+}
+
+// A player standing on a float rides with the floatplane while someone else taxis it (records from the region).
+{
+  const i = 0, S = D.SHAPE[D.CRAFTS[i].kind], f = S.floors[0];
+  crafts.update(ms, P.pos);
+  const p0 = { ...crafts.poses[i] }, spot = [(f[0] + f[3]) / 2, f[4], 0.5];
+  P.pos.set(...D.toWorld(p0, ...spot));
+  P.seat = null;
+  let drift = 0, a = p0.a, x = p0.x, z = p0.z;
+  const t0 = ms;
+  for (let k = 0; k < 60 * 8; k++) {
+    ms += DT * 1000;
+    a = D.turnTo(0, a + 0.2 * DT);
+    x += Math.sin(a) * 6 * DT;
+    z += Math.cos(a) * 6 * DT;
+    if (k % 6 === 0) crafts.apply([i, D.FLOWN, x, p0.y, z, a, 0, 0, Math.sin(a) * 6, 0, Math.cos(a) * 6, 0.2, ms, 99, p0.y]);
+    cabin.frame(ms, DT, true, net.peers, P.pos, false);
+    if (ms - t0 > 500) {
+      const l = D.toCraft(crafts.poses[i], P.pos.x, P.pos.y, P.pos.z);
+      drift = Math.max(drift, Math.hypot(l[0] - spot[0], l[1] - spot[1], l[2] - spot[2]));
+    }
+  }
+  const moved = Math.hypot(crafts.poses[i].x - p0.x, crafts.poses[i].z - p0.z);
+  notes.push('floatplane taxi: moved ' + moved.toFixed(1) + ' m turning; a player on the float drifts ' + drift.toFixed(3) + ' m off their spot');
+  if (moved < 20) fail('floatplane taxi: only moved ' + moved.toFixed(1) + ' m');
+  if (drift > 0.02) fail('floatplane taxi: a player on the float slides ' + drift.toFixed(3) + ' m');
+  // A swimmer in its way is pushed out of the hull.
+  const sw = new THREE.Vector3(...D.toWorld(crafts.poses[i], 0, 0, 3.8)), r = 0.35;
+  crafts.resolve(sw, r, 1.6);
+  const l = D.toCraft(crafts.poses[i], sw.x, sw.y, sw.z);
+  const inside = S.hull.some((b) => l[1] + 1.6 > b[1] && l[1] < b[4] - 0.35 && l[0] > b[0] - r + 0.01 && l[0] < b[3] + r - 0.01 && l[2] > b[2] - r + 0.01 && l[2] < b[5] + r - 0.01);
+  if (inside) fail('a swimmer in the taxiing floatplane\'s way is left inside its hull');
+  crafts.apply(D.homeCraft(i));
+}
+// Two moving craft meet: the flown helicopter is driven into the drawn floatplane and pushed back out.
+{
+  const H = 1, F = 0;
+  P.pos.set(...D.toWorld(crafts.poses[H], D.SHAPE[1].doors[0].lx, 0, D.SHAPE[1].doors[0].lz));
+  crafts.update(ms, P.pos);
+  cabin.claim(H, 0);
+  const f = crafts.poses[F];
+  Object.assign(pilot.s, { x: f.x + 14, y: f.y + 3, z: f.z, vx: -12, vy: 0, vz: 0, onGround: false, onWater: false });
+  let worst = 0;
+  for (let k = 0; k < 60 * 3; k++) {
+    cabin.hold(1, 0, false, false, false);
+    ms += DT * 1000;
+    cabin.frame(ms, DT, true, net.peers, P.pos, false);
+  }
+  const hit = world.hit(pilot.s);
+  worst = hit ? hit.depth : 0;
+  notes.push('helicopter driven into the floatplane at 12 m/s: left ' + worst.toFixed(3) + ' m inside it');
+  if (worst > 0.05) fail('a flown craft ends ' + worst.toFixed(3) + ' m inside another craft');
+  pilot.stop(false);
+  cabin.on = null;
+  P.seat = null;
+}
+// A craft settling over higher ground than the pilot reported is drawn resting on it, never in it.
+{
+  ms += 1000;
+  const i = 1, rec = [i, D.SETTLING, 1600, 30, 1700, 0, 0, 0, 0, 0, 0, 0, ms, 0, 10];
+  crafts.apply(rec);
+  crafts.update(ms + 30000, { x: 1600, z: 1700 });
+  const sf = world.surface(1600, 1700), rest = D.restOn(i, sf.h, sf.water);
+  if (crafts.poses[i].y < rest - 1e-6) fail('a settling craft sinks ' + (rest - crafts.poses[i].y).toFixed(2) + ' m into the ground drawn here');
+  notes.push('settling onto ground ' + (rest - 10).toFixed(1) + ' m above the reported surface: drawn at ' + (crafts.poses[i].y - rest).toFixed(3) + ' m above it');
 }
 for (const n of notes) console.log('  ' + n);
 if (fails.length) {

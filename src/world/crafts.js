@@ -1,7 +1,7 @@
 import { WATER_LEVEL, heightAt } from './terrain.js';
 import { STEP } from './physics.js';
 import { craftMaterials, buildCraft } from './craftmodels.js';
-import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft } from './craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft, restOn } from './craftdata.js';
 import { Track } from '../net/craftnet.js';
 
 // The hidden aircraft (world/craftdata.js): the floatplane and the helicopter, built at boot while CRAFT_OPEN is on and
@@ -33,6 +33,8 @@ export class Crafts {
     });
     /** The region's record for each craft, or null while it is at home. */
     this.recs = CRAFTS.map(() => null);
+    /** world/craftworld.js, set by its owner: remote craft are drawn no lower than resting on the surface under them here. */
+    this.env = null;
     /** The pilot's own craft state, { i, x, y, z, a, pitch, roll, ... }, or null: it wins over that craft's record here. */
     this.local = null;
     /** Each craft as drawn from the region's records (net/craftnet.js: a short jitter buffer, eased corrections). */
@@ -66,6 +68,10 @@ export class Crafts {
         p.pitch = L.pitch;
         p.roll = L.roll;
       } else if (!this.recs[i] || !this.tracks[i].pose(ms, p)) this.pose(i, ms, p);
+      if (!L && this.env) {
+        const sf = this.env.surface(p.x, p.z), rest = restOn(i, sf.h, sf.water);
+        if (p.y < rest) p.y = rest;
+      }
       const q = this.prev[i], sp = dt > 0 && dt < 0.5 ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / dt : 0;
       this.speed[i] += ((Number.isFinite(sp) ? sp : 0) - this.speed[i]) * 0.2;
       q.x = p.x;

@@ -239,7 +239,8 @@ describe('craft records', () => {
     const settled = (await setClock(room, run.t + HOME.stale + 10))[PLANE];
     expect(settled[1]).toBe(SETTLING);
     expect(await inRegion(room, (r) => r.crafts.seats[PLANE][0])).toBe(0);
-    expect((await seat(pilot, PLANE, 0))[0]).toBe(0);
+    // The craft settles straight down under the pilot's last report, so the pilot it lost is still at its door and may take it back.
+    expect((await seat(pilot, PLANE, 0))[0]).toBe(pilot.tid);
     const room2 = newRoom(), p2 = await player(room2, d.x, d.z, 'Still');
     await seat(p2, PLANE, 0);
     const still = await fly(room2, p2, { i: PLANE, t0: Date.now(), n: 2, step: 0, v: 0, g: 0 });
@@ -247,6 +248,24 @@ describe('craft records', () => {
     expect(r[1]).toBe(PARKED);
     pilot.ws.close(1000);
     p2.ws.close(1000);
+  });
+
+  it('settles a craft that loses its pilot at speed straight down onto the surface reported under the last report', async () => {
+    const got = await inRegion(newRoom(), (r) => {
+      const t = r.clock() + 100;
+      r.clock = () => t;
+      r.crafts.recs[HELI] = [HELI, FLOWN, 900, 80, 1200, 0.5, 0.1, 0.2, 40, -3, 10, 0.4, t - 2500, 77, 52];
+      r.crafts.seats[HELI][0] = 77;
+      r.crafts.lose(HELI, t);
+      const settling = [...r.crafts.recs[HELI]];
+      r.crafts.sweep(t + r.crafts.settleMs(settling) + 1);
+      return { settling, parked: [...r.crafts.recs[HELI]] };
+    });
+    expect(got.settling[1]).toBe(SETTLING);
+    expect(got.settling.slice(2, 5)).toEqual([900, 80, 1200]);
+    expect(got.settling.slice(8, 12)).toEqual([0, 0, 0, 0]);
+    expect(got.parked[1]).toBe(PARKED);
+    expect(got.parked.slice(2, 5)).toEqual([900, 52, 1200]);
   });
 
   it('takes a floatplane at rest only on the sea or on the surface it reports, and nothing outside HARD', async () => {

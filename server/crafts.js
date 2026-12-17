@@ -188,14 +188,17 @@ export class Crafts {
     return best;
   }
 
-  /** The pilot lets go of craft i: it settles from where the region last had it, or parks at once when it is at rest on its surface. */
+  /**
+   * The pilot lets go of craft i: it settles straight down from the pilot's last report onto `g`, the surface the pilot
+   * reported under that spot (the ground, a roof or the water), or parks there at once when it was at rest on it. It never
+   * glides on past the report, where the surface under it could be another one (a hill, the shore, a building).
+   */
   lose(i, now) {
     const r = this.recs[i];
     this.seats[i][0] = 0;
     if (!r) return this.all(i, true);
-    craftPose(r, now, _p);
-    const g = Number.isFinite(r[14]) ? r[14] : _p.y, still = Math.hypot(r[8], r[9], r[10]) < REST && Math.abs(r[11]) < 0.01;
-    this.recs[i] = still && Math.abs(_p.y - g) < REST_Y ? [i, PARKED, _p.x, g, _p.z, _p.a, 0, 0, 0, 0, 0, 0, now, 0, g] : [i, SETTLING, _p.x, _p.y, _p.z, _p.a, _p.pitch, _p.roll, r[8], 0, r[10], r[11], now, 0, g];
+    const g = Number.isFinite(r[14]) ? r[14] : r[3], still = Math.hypot(r[8], r[9], r[10]) < REST && Math.abs(r[11]) < 0.01;
+    this.recs[i] = still && Math.abs(r[3] - g) < REST_Y ? [i, PARKED, r[2], g, r[4], r[5], 0, 0, 0, 0, 0, 0, now, 0, g] : [i, SETTLING, r[2], r[3], r[4], r[5], r[6], r[7], 0, 0, 0, 0, now, 0, g];
     this.meta[i].seen = now;
     this.all(i, true);
   }

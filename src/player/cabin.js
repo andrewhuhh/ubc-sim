@@ -22,8 +22,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), UP = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3();
 
 export class Cabin {
-  constructor({ crafts, world, pilot, player, avatar, net, clock, toast, tips, hint, swapHint, teleport, openGround, nearestOpen }) {
-    this.ctx = { crafts, world, pilot, player, avatar, net, clock, toast, tips, hint, swapHint, teleport, openGround, nearestOpen };
+  constructor({ crafts, world, pilot, player, avatar, net, clock, toast, tips, hint, swapHint, teleport, openGround, nearestOpen, turn }) {
+    this.ctx = { crafts, world, pilot, player, avatar, net, clock, toast, tips, hint, swapHint, teleport, openGround, nearestOpen, turn };
     /** Who holds each seat (tids, 0 free), per craft, from the region's 'crew'. */
     this.crew = CRAFTS.map((c) => SHAPE[c.kind].seats.map(() => 0));
     /** Where this player sits: { i, seat }, or null. */
@@ -249,9 +249,12 @@ export class Cabin {
   /** Once a frame after the steps: flies the pilot's craft on (pilot.frame), poses every craft (crafts.update) and its moving parts, seats this player's body, and lands a heard restore once the game plays. */
   frame(ms, dt, playing, peers, focus, hidden) {
     if (playing) this.played += dt;
-    const { crafts } = this.ctx;
+    const { crafts, player: P } = this.ctx;
+    const stand = this.on || P.driving || P.swimming || P.riding ? null : crafts.at(P.pos.x, P.pos.y, P.pos.z);
+    if (stand) this.held = { i: stand.i, a: crafts.poses[stand.i].a };
     this.pilot.frame(ms, dt);
     crafts.update(ms, focus, hidden);
+    if (stand) this.carry(stand);
     for (let i = 0; i < CRAFTS.length; i++) {
       const m = crafts.models[i];
       if (!m.root.visible) continue;
@@ -271,6 +274,23 @@ export class Cabin {
     const [x, y, z] = toWorld(p, r.x, r.y, r.z, this._w);
     avatar.root.position.set(x, y, z);
     avatar.root.rotation.set(p.pitch, p.a, p.roll, 'YXZ');
+  }
+
+  /**
+   * Carries a player standing on a float with the craft from the pose the walk physics saw to this frame's (a taxiing
+   * floatplane), body and view together, as player/aboard.js does on a charter's deck.
+   */
+  carry(on) {
+    const { crafts, player: P, avatar, turn } = this.ctx, p = crafts.poses[on.i];
+    const [x, y, z] = toWorld(p, on.lx, on.ly, on.lz, this._w), dx = x - P.pos.x, dy = y - P.pos.y, dz = z - P.pos.z;
+    const da = Math.atan2(Math.sin(p.a - this.held.a), Math.cos(p.a - this.held.a));
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) + Math.abs(da) < 1e-6) return;
+    P.pos.set(x, y, z);
+    avatar.root.position.x += dx;
+    avatar.root.position.y += dy;
+    avatar.root.position.z += dz;
+    P.heading += da;
+    turn?.(da);
   }
 
   restore(playing) {

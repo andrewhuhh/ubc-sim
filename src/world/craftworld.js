@@ -48,12 +48,20 @@ export class CraftWorld {
     return ix * 65536 + iz;
   }
 
-  /** The ground or water height under (x, z), and whether it is water. */
+  /** The ground, roof or water height under (x, z), and whether it is water. */
   surface(x, z) {
     const h = heightAt(x, z), sf = this._sf;
     const w = this.physics.waterAt?.(x, z), level = w ? w.level : seaAt(x, z) || h < WATER_LEVEL ? WATER_LEVEL : -Infinity;
     sf.water = level > h;
     sf.h = sf.water ? level : h;
+    const b = this.physics.buildingAt?.(x, z);
+    if (b && !b.open) {
+      const top = this.physics.topAt(b, x, z);
+      if (top > sf.h) {
+        sf.h = top;
+        sf.water = false;
+      }
+    }
     return sf;
   }
 

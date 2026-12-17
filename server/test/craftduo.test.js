@@ -92,7 +92,7 @@ function stack(name) {
   const { THREE } = M;
   const crafts = new M.Crafts({ scene: new THREE.Scene() });
   const world = new M.CraftWorld({ trees: campus.trees, physics: M.physics, poses: crafts.poses, players: () => [] });
-  crafts.world = world;
+  crafts.env = world;
   const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0, grounded: true, air: 0, seat: null, deck: null };
   const C = { name, P, crafts, world, link: null, room: null, peers: new Map(), steers: new Map(), toasts: [], teleported: [], inbox: [], events: [], sentAt: -1e9, last: null, seen: new Map(), heardFrom: new Map() };
   const clock = () => V.T;
