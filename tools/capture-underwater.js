@@ -8,7 +8,8 @@
 // (the same, rolled), `up` (looking up from 4 m), `kelp` (a bed), `night`, `orbit` (four frames of a third-person orbit
 // crossing the surface) or `sheet` (all of them, one row each). Before any shot it runs a scripted crossing after the
 // warm-up (far over, down through the near-plane split, out to the deep shelf, an orbit across the surface around the
-// body, back up, night, reduced motion on and off) and fails on any program compile or buffer or texture upload, or if
+// body, back up, night, reduced motion on and off, a dry cockpit or cabin lens (a craft's first-person seat) lowered
+// through the waterline, which must stay `over`) and fails on any program compile or buffer or texture upload, or if
 // the fog is not exactly the air's once the lens is back up. Stats: `compiled` and `uploads` (0), `programs` added (the
 // seabed, kelp and fish, and the post-process's final pass relinked with the lens pass; the game links that once),
 // `draws`/`triangles` added under water, `bytes` of the new geometry, `updateMs` (max of Underwater.update over the
@@ -161,6 +162,14 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   for (let i = 0; i <= 10; i++) frame(() => lens(40, -0.06 + i * 0.012, 0.0, 0, 0.3));
   under.reduced = false;
   for (let i = 0; i <= 12; i++) frame(() => lens(40, -0.2 + i * 0.2, -0.05));
+  under.dry = () => true;
+  const cabin = [];
+  for (let i = 0; i <= 6; i++) {
+    frame(() => lens(40, 0.1 - i * 0.04, 0.0));
+    cabin.push(under.state);
+  }
+  under.dry = null;
+  if (cabin.some((s) => s !== 'over')) throw new Error('a dry cabin lens at the waterline left the air: ' + cabin.join(', '));
   frame(() => lens(20, 30, -0.1), false);
   gl.finish();
   post.setSize(w, h, 1);
@@ -206,7 +215,7 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   const stats = {
     spot: where, compiled, uploads, programs, crossingFrames: n, states,
     draws: wet.draws - plain.draws, triangles: wet.triangles - plain.triangles, bytes,
-    updateMs: +updateMs.toFixed(3), medianMs: +times.sort((a, b) => a - b)[times.length >> 1].toFixed(3), skipMs: +skipMs.toFixed(3), perCallMs: perCall, fogRestored: restored,
+    updateMs: +updateMs.toFixed(3), medianMs: +times.sort((a, b) => a - b)[times.length >> 1].toFixed(3), skipMs: +skipMs.toFixed(3), perCallMs: perCall, cabin: cabin[cabin.length - 1], fogRestored: restored,
     wobble: lensDiff(false), still: lensDiff(true),
   };
 

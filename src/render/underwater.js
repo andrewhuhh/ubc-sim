@@ -7,7 +7,7 @@ import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 
 // The underwater look (behind DIVE_OPEN), from the render camera alone, wherever the player is. Once a frame it places
 // the camera's near plane against the sea surface (WATER_LEVEL, and only where the terrain under the lens is below it, so
-// pools and ponds never count): `over`, `under`, or `split` when the near plane crosses the surface. Under, the scene's
+// pools and ponds never count, nor a lens in a dry cockpit or cabin): `over`, `under`, or `split` when the near plane crosses the surface. Under, the scene's
 // fog takes the water's colour and reach (uniforms only, never its type, so nothing recompiles) and is put back exactly
 // as sky.js left it once the lens is out. Split, the fog stays the air's and the paint post-process (render/paint.js
 // PaintPost) fogs the pixels below the waterline itself, so a lens half in the water shows both halves with a meniscus
@@ -101,9 +101,14 @@ function seaShore(scene) {
 const OVER = 0, UNDER_ALL = 1, SPLIT = 2;
 
 export class Underwater {
-  /** scene: holds the ocean (render/water.js); post: the PaintPost. Adds the seabed and the sea life to the scene, hidden. */
-  constructor({ scene, post, shore = seaShore(scene) }) {
+  /**
+   * scene: holds the ocean (render/water.js); post: the PaintPost; dry: whether the lens is inside a dry cockpit or cabin
+   * (a vehicle's or craft's first-person seat), where the sea never counts however low the eye sits. Adds the seabed and
+   * the sea life to the scene, hidden.
+   */
+  constructor({ scene, post, dry = null, shore = seaShore(scene) }) {
     this.scene = scene;
+    this.dry = dry;
     this.seabed = new Seabed(shore);
     this.seabed.uniforms.uLift.value = 0;
     this.life = new Sealife(shore);
@@ -131,7 +136,7 @@ export class Underwater {
     if (!this.near && camera.position.y > WATER_LEVEL + UNDER.reach) return this.state;
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements, p = this.pos.set(e[12], e[13], e[14]);
-    const nearSea = p.y < WATER_LEVEL + UNDER.reach && heightAt(p.x, p.z) < WATER_LEVEL;
+    const nearSea = p.y < WATER_LEVEL + UNDER.reach && heightAt(p.x, p.z) < WATER_LEVEL && !this.dry?.();
     if (!nearSea && !this.near) return this.state;
     this.near = nearSea;
     this.seabed.update({ position: p });

@@ -415,7 +415,7 @@ await bootStep('prepare data');
 keepClear([...stormKeep(), ...raceKeep()]);
 const world = await buildWorld(data, renderer);
 scene.add(world.group);
-const underwater = DIVE_OPEN ? new Underwater({ scene, post }) : null;
+const underwater = DIVE_OPEN ? new Underwater({ scene, post, dry: () => rig.mode === 'fp' && (!!P.driving || !!cabin.view()) }) : null;
 const physics = new Physics(data);
 await bootStep('physics');
 for (const run = drawnColliders(world.drawn, physics); pumpDrawn(run, 12); ) await breathe();
