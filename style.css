@@ -1375,7 +1375,7 @@ body.touch .nb-hint { display: none; }
 #nb-cue i { position: absolute; top: calc(var(--ui-s1) * -1); right: var(--ui-s2); width: var(--ui-s2); height: 0; background: #c8102e; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); transition: height var(--ui-dur-4) var(--ui-ease-spring); }
 #nb-cue.on i { height: calc(var(--ui-s4) + var(--ui-s0)); }
 #nb-cue.on { animation: nb-nudge 0.6s ease-out 2; }
-#tk-list li.quest { position: relative; }
+body:not(.touch) #tk-list li.quest { position: relative; }
 :is(#tracker, #tk-list li.quest) > #nb-cue { position: absolute; left: calc(100% + var(--ui-s3)); top: 0; letter-spacing: normal; text-transform: none; text-shadow: none; pointer-events: auto; }
 #tk-list li.quest > #nb-cue { top: calc(50% - var(--ui-hud-btn) / 2); }
 #inv-btn > .hud-key[data-h="?"] { display: none; }
