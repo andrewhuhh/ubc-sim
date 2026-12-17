@@ -5949,6 +5949,7 @@ try {
   else if (q.has('quest')) stats = await (await import('./capture-quest.js')).questShot(q.get('quest'), SIZE, stage, frames);
   else if (q.has('talk')) stats = await (await import('./capture-talk.js')).talkShot(q.get('talk'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
+  else if (q.has('craft')) stats = await (await import('./capture-craft.js')).craftShot(q.get('craft'), SIZE, stage, frames);
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);

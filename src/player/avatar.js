@@ -563,6 +563,11 @@ export class Avatar {
    * closer it is to the seat, and `o.lean` (rad) reclines the back under a low roof.
    */
   sit(s, speed, o) {
+    this.seatLegs(s, o);
+    if (o?.craft) this.craftSit(s, o.craft);
+  }
+
+  seatLegs(s, o) {
     const lean = o?.lean || 0;
     s.hipY = -0.47;
     s.hipZ = -0.04;
@@ -587,6 +592,26 @@ export class Avatar {
       s['thX' + i] = -(Math.atan2(reach, dy) + inner);
       s['kn' + i] = bend;
       s['ft' + i] = -(s['thX' + i] + bend);
+    }
+  }
+
+  /**
+   * An aircraft seat's posture over the sitting pose (player/craftpose.js craftSit): hands and feet reach targets in the
+   * root's space (null leaves a limb on the seated pose), the spine bends, turns and banks, and the head looks and tilts.
+   */
+  craftSit(s, c) {
+    s.spX += c.bend || 0;
+    s.spY = c.turn || 0;
+    s.spZ = c.bank || 0;
+    s.hdZ = c.tilt || 0;
+    if (c.look != null) s.hdY = c.look;
+    s.hdX += c.nod || 0;
+    for (let i = 0; i < 2; i++) if (c.feet?.[i]) this.legTo(s, i, c.feet[i], 1);
+    chestFrame(s);
+    for (let i = 0; i < 2; i++) {
+      if (!c.hands?.[i]) continue;
+      reachArm(s, i, c.hands[i], this.dims.sh);
+      s['haX' + i] = c.wrist?.[i] ?? 0.2;
     }
   }
 
