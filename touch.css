@@ -67,6 +67,14 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-kick { display: none; right: calc(var(--ui-s7) + var(--ui-s7)); bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); background: var(--ui-gold); color: var(--ui-on-gold); }
 .t-kick:hover { background: var(--ui-gold); }
 #touch.ball .t-kick { display: grid; }
+.t-boost { right: 98px; bottom: 76px; width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
+.t-boost .km-ring { width: 100%; height: 100%; }
+.t-boost .km-icon { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
+.t-boost.empty .km-icon { opacity: var(--ui-hud-rest); }
+.t-boost .km-ring > svg:first-child { filter: none; }
+.t-boost .km-track, .t-boost .km-fill { stroke: currentColor; }
+.t-boost .km-fill.full { stroke: var(--ui-gold-ink); }
+#touch.scoot .t-crouch, #touch.scoot .t-emote { display: none; }
 #touch.ball .t-sling { display: none; }
 .t-sling { right: 94px; bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
 .t-sling svg { width: calc(var(--ui-s5) + var(--ui-s0)); height: calc(var(--ui-s5) + var(--ui-s0)); }

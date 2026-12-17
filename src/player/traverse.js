@@ -1156,7 +1156,7 @@ export class Traverse {
   pick(camera) {
     const P = this.P, a = this.anchors;
     this.target = -1;
-    if (!this.on || P.riding || P.driving || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
+    if (!this.on || P.riding || (P.driving && !P.driving.scoot) || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
     this.slingUses ??= store.get('slingUses', 0);
     camera.getWorldDirection(_v);
     let fx = _v.x, fz = _v.z;
@@ -1195,34 +1195,43 @@ export class Traverse {
     }
   }
 
+  /** The sling's target for a rope thrown from a Lyme scooter (player/scoot.js), as { i, x, y, z }, or null; counts toward the sling lessons. */
+  anchor() {
+    const a = this.anchors, i = this.target;
+    if (i < 0) return null;
+    if (this.slingUses < SLING_LESSONS) store.set('slingUses', ++this.slingUses);
+    return { i, x: a[i], y: a[i + 1], z: a[i + 2] };
+  }
+
   update(dt, camera) {
     const P = this.P, now = performance.now();
     if (!this.on && this.rope) this.release(false);
     if (P.driving) this.felt = null;
-    if (!this.rope && now - this.pickAt > 90) {
+    const rope = this.rope || P.driving?.scoot?.rope;
+    if (!rope && now - this.pickAt > 90) {
       this.pickAt = now;
       this.pick(camera);
     }
     this.puff.update(dt);
     this.stats(dt);
     this.lipHint(camera);
-    const a = this.anchors, i = this.rope ? this.rope.i : this.target;
+    const a = this.anchors, i = rope ? rope.i : this.target;
     this.ring.visible = i >= 0 && this.on;
     if (this.ring.visible) {
       this.ring.position.set(a[i], a[i + 1], a[i + 2]);
       this.ring.quaternion.copy(camera.quaternion);
       const d = camera.position.distanceTo(this.ring.position);
-      this.ring.scale.setScalar(Math.max(0.6, d * 0.03) * (this.rope ? 0.6 : 1));
-      this.ring.material.opacity = this.rope ? 0.95 : 0.55 + 0.2 * Math.sin(now / 180);
+      this.ring.scale.setScalar(Math.max(0.6, d * 0.03) * (rope ? 0.6 : 1));
+      this.ring.material.opacity = rope ? 0.95 : 0.55 + 0.2 * Math.sin(now / 180);
     }
-    if (this.slingUses < SLING_LESSONS && this.ring.visible && !this.rope) this.slingHint(camera);
+    if (this.slingUses < SLING_LESSONS && this.ring.visible && !rope) this.slingHint(camera);
     else if (this.slingEl && !this.slingEl.hidden) this.slingEl.hidden = true;
-    this.line.visible = !!this.rope;
-    if (this.rope) {
+    this.line.visible = !!rope;
+    if (rope) {
       this.ctx.avatar.hands[1].getWorldPosition(_v);
       const pos = this.line.geometry.attributes.position;
       pos.setXYZ(0, _v.x, _v.y, _v.z);
-      pos.setXYZ(1, this.rope.x, this.rope.y, this.rope.z);
+      pos.setXYZ(1, rope.x, rope.y, rope.z);
       pos.needsUpdate = true;
     }
   }
