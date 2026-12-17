@@ -1,4 +1,4 @@
-import { CRAFTS, FLOAT, FLOWN } from '../world/craftdata.js';
+import { CRAFTS, FLOAT, FLOWN, homePose } from '../world/craftdata.js';
 import { newCraft, tickCraft, groundOf } from '../world/craftfly.js';
 import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js';
 
@@ -14,6 +14,8 @@ import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js'
 
 /** How fast the drawn controls (the yoke, stick and pedals, the pilot's hands and feet) follow the keys, 1/s. */
 const FOLLOW = 9;
+/** Ticks per craft in warm(). */
+const WARM = 240;
 
 export class Pilot {
   /** crafts: world/crafts.js; world: world/craftworld.js (the flight model's env); net; clock(): server ms. */
@@ -54,6 +56,25 @@ export class Pilot {
     this.s = null;
     if (crafts.local === this.drawn) crafts.local = null;
     if (!this.ctx.net.tid) crafts.apply([s.i, 0, s.x, s.y, s.z, s.a, 0, 0, 0, 0, 0, 0, this.ctx.clock() || 1, 0, groundOf(s, this.ctx.world)]);
+  }
+
+  /**
+   * At boot, behind the loader: flies a scratch copy of each craft from its home for WARM ticks with every control
+   * moving, so the first tick a player flies runs warm code instead of paying for it in a frame. Touches nothing shown.
+   */
+  warm() {
+    const { world } = this.ctx, I = { c0: 0, c1: 0, c2: 0 };
+    for (let i = 0; i < CRAFTS.length; i++) {
+      const s = newCraft(i, homePose(i), world);
+      for (let k = 0; k < WARM; k++) {
+        I.c0 = Math.sin(k * 0.21);
+        I.c1 = Math.sin(k * 0.13);
+        I.c2 = k < WARM / 2 ? 1 : -Math.sin(k * 0.17);
+        tickCraft(s, I, world);
+      }
+      groundOf(s, world);
+      packCraft(s);
+    }
   }
 
   /** In the fixed step: one tick of the flight model from the keys (each −1..1). */

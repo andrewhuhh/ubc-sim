@@ -18,6 +18,8 @@ const { CraftWorld } = await import('../src/world/craftworld.js');
 const { Pilot } = await import('../src/player/pilot.js');
 const { Cabin } = await import('../src/player/cabin.js');
 const { seatRoot, seatEye } = await import('../src/player/craftpose.js');
+const { Charters } = await import('../src/world/charters.js');
+const { Aboard } = await import('../src/player/aboard.js');
 
 const fails = [], notes = [];
 const fail = (m) => fails.push(m);
@@ -37,10 +39,19 @@ const toasts = [];
 const pilot = new Pilot({ crafts, world, net, clock: () => ms });
 const cabin = new Cabin({ crafts, world, pilot, player: P, avatar, net, clock: () => ms, toast: (t) => toasts.push(t), tips: null, hint: () => '[E]', swapHint: () => '[U]', teleport: () => {}, openGround: () => true, nearestOpen: () => null });
 const DT = 1 / 60;
+const tw = performance.now();
+cabin.warm();
+notes.push('warm at boot: ' + (performance.now() - tw).toFixed(1) + ' ms');
+// A frame in main.js's order: the seat's hold in the fixed step, the charter deck pass after the steps, then the cabin's
+// frame. The movement state a seated player sends is the cabin's (drive[1] = CABIN) after all three.
+const aboard = new Aboard({ charters: new Charters({ scene }), player: P, turn: () => {} });
+let lostSeat = 0;
 const frame = (keys = {}) => {
   cabin.hold(keys.fwd || 0, keys.side || 0, !!keys.sprint, !!keys.jump, !!keys.crouch);
+  aboard.update();
   ms += DT * 1000;
   cabin.frame(ms, DT, true, net.peers, P.pos, false);
+  if (cabin.seated && P.deck?.[1] !== D.CABIN) lostSeat++;
 };
 crafts.update(ms, P.pos);
 const W = (i, v) => new THREE.Vector3(...D.toWorld(crafts.poses[i], v.x, v.y, v.z));
@@ -63,7 +74,9 @@ for (const i of [0, 1]) {
   let frames = 0;
   for (let k = 0; k < 60 * (kind === D.FLOAT ? 40 : 10); k++) {
     const pull = kind === D.FLOAT && crafts.speed[i] > 24 ? { fwd: -1 } : {};
+    const tf = performance.now();
     frame({ ...keys, ...pull });
+    if (!frames) notes.push(name + ': first flown frame ' + (performance.now() - tf).toFixed(2) + ' ms');
     frames++;
     const want = W(i, seatRoot(kind, 0));
     worst = Math.max(worst, want.distanceTo(avatar.root.position));
@@ -174,6 +187,7 @@ for (const i of [0, 1]) {
   notes.push('settling onto ground ' + (rest - 10).toFixed(1) + ' m above the reported surface: drawn at ' + (crafts.poses[i].y - rest).toFixed(3) + ' m above it');
 }
 for (const n of notes) console.log('  ' + n);
+if (lostSeat) fail('a seated player\'s movement state lost the cabin seat after the charter deck pass in ' + lostSeat + ' frame(s)');
 if (fails.length) {
   console.error('cabin-check: ' + fails.length + ' failure(s)\n  ' + fails.join('\n  '));
   process.exit(1);

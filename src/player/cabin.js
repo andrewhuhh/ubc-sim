@@ -43,6 +43,22 @@ export class Cabin {
     return this.ctx.pilot;
   }
 
+  /** At boot, behind the loader: runs the flight model (pilot.warm) and every seat's posing once, so boarding and the first flown frame don't pay for cold code. */
+  warm() {
+    this.pilot.warm();
+    const out = blankSit();
+    for (let i = 0; i < CRAFTS.length; i++) {
+      const kind = CRAFTS[i].kind, seats = SHAPE[kind].seats, parts = this.ctx.crafts.models[i].parts, was = { ...parts.c, spin: parts.spin, angle: parts.angle };
+      for (const spin of [0.2, 0.5, 1]) setControls(parts, { c0: 0.5, c1: -0.5, c2: 0.5, throttle: 0.5, spin });
+      setControls(parts, was);
+      for (let k = 0; k < seats.length; k++) {
+        seatRoot(kind, k, _v);
+        seatEye(kind, k, _v);
+        this.sitFor(i, k, [i, CABIN, k, 0.5, -0.5, 0.5], out);
+      }
+    }
+  }
+
   /** Whether this player sits in a craft. */
   get seated() {
     return !!this.on;

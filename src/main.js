@@ -654,6 +654,7 @@ net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d)
 net.on('up', () => helm.reset());
 const cabin = crafts ? new Cabin({ crafts, world: crafts.env = new CraftWorld({ trees: data.trees, physics, poses: crafts.poses, players: () => craftBodies() }), pilot: null, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact'), swapHint: () => K.hint('passenger'), teleport, openGround, nearestOpen, turn: (d) => { cam.yaw += d; } }) : NO_CABIN;
 if (crafts) cabin.ctx.pilot = new Pilot({ crafts, world: crafts.env, net, clock: () => serverClock.now() });
+cabin.warm();
 net.on('craft', (d, from) => { if (!from && Array.isArray(d)) cabin.heardCraft(d, serverClock.now()); });
 net.on('crafts', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) cabin.heardCraft(r, serverClock.now()); });
 net.on('crew', (d, from) => { if (!from) cabin.heardCrew(d, serverClock.now()); });
@@ -2208,7 +2209,7 @@ function frame(now) {
     }
     simulate(TICK);
   }
-  if (!cabin.seated) aboard.update();
+  aboard.update();
   if (n) {
     for (const t of shown) t.end();
     view.end();
