@@ -22,6 +22,7 @@ import { SharedRoom } from './sharedroom.js';
 import { Fights } from './fight.js';
 import { Hulls, BACK } from './hulls.js';
 import { Cars } from './cars.js';
+import { Crafts, BACK as CRAFT_BACK, CRAFT_TOP } from './crafts.js';
 import { HubZones } from './hubzone.js';
 import { offend } from './autoban.js';
 import { chatOffence } from './offences.js';
@@ -144,6 +145,7 @@ export class Region extends DurableObject {
     this.fights = new Fights(this);
     this.hulls = new Hulls(this, MOVE);
     this.cars = new Cars(this);
+    this.crafts = new Crafts(this, MOVE);
     this.hubs = new HubZones(this, TRAVEL, MOVE);
     this.fightsOpen = BALLFIGHT_OPEN;
     ctx.blockConcurrencyWhile(async () => {
@@ -153,6 +155,8 @@ export class Region extends DurableObject {
       this.hulls.load(await ctx.storage.get('hulls'));
       this.hulls.loadLeft?.(await ctx.storage.get(BACK.key));
       this.cars.load(await ctx.storage.get('cars'));
+      this.crafts.load(await ctx.storage.get('crafts'));
+      this.crafts.loadLeft(await ctx.storage.get(CRAFT_BACK.key));
     });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -228,6 +232,7 @@ export class Region extends DurableObject {
       if (this.fightsOpen) this.fights.roster(c);
       this.hulls.greet(c, this.clock());
       this.cars.greet(c, this.clock());
+      this.crafts.greet(c, this.clock());
       this.shared.greet(c);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
     if (claim !== c.name) this.rename(c);
@@ -332,10 +337,12 @@ export class Region extends DurableObject {
         c.travel = { x: msg[1], z: msg[2], at: this.clock() };
         this.hubs.travelled(c, c.travel.at);
       }
-    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'sonar' || msg[1] === 'aboard' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno')) {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'said' || msg[1] === 'muted' || msg[1] === 'hulls' || msg[1] === 'sonar' || msg[1] === 'aboard' || msg[1] === 'home' || msg[1] === 'visitend' || msg[1] === 'cars' || msg[1] === 'cargone' || msg[1] === 'carno' || msg[1] === 'crafts' || msg[1] === 'crew' || msg[1] === 'cabin')) {
       return;
     } else if (kind === 'e' && (msg[1] === 'hub' || msg[1] === 'hubno')) {
       if (!to && msg[1] === 'hub') this.hubs.message(c, msg[2], this.clock());
+    } else if (kind === 'e' && (msg[1] === 'craft' || (msg[1] === 'seat' && Array.isArray(msg[2])))) {
+      if (!to && !c.zone) this.crafts.message(c, msg[1], msg[2], this.clock());
     } else if (kind === 'e' && msg[1] === 'seat' && c.zone) {
       if (!to) this.hubs.seat(c, msg[2]);
     } else if (kind === 'e' && (msg[1] === 'seat' || msg[1] === 'visit')) {
@@ -637,6 +644,7 @@ export class Region extends DurableObject {
     if (pastWall(x, z)) return this.wall(c, now);
     if (!this.hubs.gate(c, x, y, z, dv.getUint8(19), now, dv.getUint16(22, true))) return;
     if (!this.cars.state(c, dv)) return;
+    if (!this.crafts.state(c, dv, now)) return;
     if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), now)) return;
     if (c.bf && this.fights.pinned(c, x, z)) return;
     c.pos = { x, y, z };
@@ -660,7 +668,7 @@ export class Region extends DurableObject {
     m.bank = Math.min(MOVE.span, m.bank + Math.max(0, now - m.at) / 1000);
     m.at = now;
     const h = Math.hypot(x - c.pos.x, z - c.pos.z), v = Math.abs(y - c.pos.y);
-    const top = Math.max(TOP[MODES[m.mode]] ?? TOP.air, TOP[MODES[mode]] ?? TOP.air);
+    const top = Math.max(TOP[MODES[m.mode]] ?? TOP.air, TOP[MODES[mode]] ?? TOP.air, c.cabin ? CRAFT_TOP : 0);
     const need = Math.max(h / (top * MOVE.slack), v / (TERMINAL * MOVE.slack));
     const take = (bank) => {
       Object.assign(m, { bank, mode, tp, bad: 0 });
@@ -709,7 +717,10 @@ export class Region extends DurableObject {
   back(c) {
     const now = this.clock(), ok = mayReturn(c.pos, c.out, now);
     c.back = ok ? now : 0;
-    if (ok) this.hulls.home(c);
+    if (ok) {
+      this.hulls.home(c);
+      this.crafts.home(c);
+    }
     this.text(c, [0, ['e', 'back', ok ? 1 : 0]]);
   }
 
@@ -901,6 +912,7 @@ export class Region extends DurableObject {
     else await this.fights.save();
     this.hulls.minute(now);
     this.cars.minute(now);
+    this.crafts.minute(now);
     this.parties.sweep(now);
     this.reap(now);
     if (this.conns.size) this.sample(now);
@@ -1134,6 +1146,7 @@ export class Region extends DurableObject {
   tick() {
     this.timer = null;
     let busy = this.hulls.flush();
+    if (this.crafts.flush()) busy = true;
     if (this.reviewSoon || ++this.ticks % REVIEW_EVERY === 0) {
       this.reviewSoon = false;
       this.review();
@@ -1279,6 +1292,7 @@ export class Region extends DurableObject {
     this.fights.drop(c);
     this.hulls.drop(c);
     this.cars.drop(c);
+    this.crafts.drop(c);
     this.shared.drop(c);
     if (c.played && c.account) {
       const now = Date.now();

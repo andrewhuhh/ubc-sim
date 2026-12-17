@@ -38,9 +38,13 @@ export class Aboard {
     this.turn?.(d);
   }
 
-  /** After the frame's steps: finds the deck the player stands on and packs it into their movement state (P.deck). */
+  /** After the frame's steps: finds the deck the player stands on and packs it into their movement state (P.deck). A player seated in an aircraft (P.seat.craft, player/cabin.js) keeps the cabin's. */
   update() {
     const P = this.player;
+    if (P.seat?.craft != null) {
+      this.on = null;
+      return;
+    }
     const on = P.driving || P.swimming || P.riding ? null : this.charters.at(P.pos.x, P.pos.y, P.pos.z);
     this.on = on;
     this.left.copy(P.pos);
