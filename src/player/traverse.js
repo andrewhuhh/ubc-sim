@@ -725,7 +725,7 @@ export class Traverse {
   swimStep(dt, wx, wz, push, sprint) {
     const P = this.P;
     if (this.mantle) return;
-    if (push > 0 && P.pos.y > SWIM.y - 0.4) {
+    if (push > 0 && P.pos.y > SWIM.y - 0.4 && !P.diving) {
       const L = this.findLip(wx, wz, SWIM.reach, true);
       if (L) {
         this.pullUp(L);

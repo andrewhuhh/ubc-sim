@@ -9,8 +9,6 @@ import { makeBenchProp } from './benchprops.js';
 import { STANCE } from './posedata.js';
 import { FACE, BLINK, EXPRESSION, FACE_MOVE } from './facedata.js';
 import { EMOTE } from './emotedata.js';
-import { DIVE_OPEN } from '../core/flags.js';
-import { diveWeight } from './divedata.js';
 
 const HM = new THREE.Matrix4();
 const RIM = new THREE.Color();
@@ -540,7 +538,7 @@ export class Avatar {
     }
   }
 
-  swim(s, speed) {
+  swim(s, speed, o) {
     const a = smooth(0.2, 1.6, speed), b = 1 - a, t = this.t, ph = this.phase;
     s.hipY = lerp(-0.35, -0.04, a);
     s.hipX = lerp(0.15, 1.4, a);
@@ -558,11 +556,10 @@ export class Avatar {
       s['shZ' + i] = sx * lerp(1.0 + 0.25 * Math.sin(t * 4), 0.15, a);
       s['elX' + i] = -lerp(0.6, 0.3 + 0.5 * Math.max(0, Math.sin(ph + o)), a);
     }
-    const u = DIVE_OPEN ? diveWeight(this.root.position.y) : 0;
-    if (u > 0) this.diving(s, u);
+    if (o.dive > 0) this.diving(s, o.dive);
   }
 
-  /** Under the sea (player/dive.js): the body lies along the stroke, pitched head down sinking and head up rising (vy). */
+  /** Under the sea (o.dive, player/divedata.js diveWeight): the body lies along the stroke, pitched head down sinking and head up rising (vy). */
   diving(s, u) {
     const down = smooth(0.2, 1.8, -this.vy), up = smooth(0.2, 1.8, this.vy), ph = this.phase;
     s.hipY = lerp(s.hipY, 0.1, u);

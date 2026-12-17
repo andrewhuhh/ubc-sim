@@ -8,6 +8,8 @@ import { baseOf, drawnBase } from '../player/vehiclelights.js';
 import { avatarMaterial } from '../render/wear.js';
 import { kitMaterial, kitShader, kitIndoors } from '../render/avatarlight.js';
 import { BIKE } from '../player/movedata.js';
+import { DIVE_OPEN } from '../core/flags.js';
+import { diveWeight } from '../player/divedata.js';
 import { leadChip, levelOnLabel } from './levelrule.js';
 import { isContributor, contribMark } from '../ui/badges.js';
 import { account } from './account.js';
@@ -249,7 +251,7 @@ export class RemotePlayers {
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
       const away = !!peer.away, speed = away ? 0 : s.speed;
-      e.avatar.animate(dt, away && !study && !SEATED.has(s.mode) ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode === 'sit' && s.pose === FLOOR_BYTE ? 'floorSit' : s.mode, s.pose === 2 ? 0 : speed, { ...fx, bench: s.mode === 'sit' && s.pose === 1, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: body.wall, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, stance: away ? null : body.stance, doze: away, floor: seat?.floor, lean: seat?.lean, still: (riding || !!seat?.foot) && Math.abs(speed) < 0.2 });
+      e.avatar.animate(dt, away && !study && !SEATED.has(s.mode) ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode === 'sit' && s.pose === FLOOR_BYTE ? 'floorSit' : s.mode, s.pose === 2 ? 0 : speed, { ...fx, bench: s.mode === 'sit' && s.pose === 1, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: body.wall, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, stance: away ? null : body.stance, doze: away, dive: DIVE_OPEN && s.mode === 'swim' ? diveWeight(s.y) : 0, floor: seat?.floor, lean: seat?.lean, still: (riding || !!seat?.foot) && Math.abs(speed) < 0.2 });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {

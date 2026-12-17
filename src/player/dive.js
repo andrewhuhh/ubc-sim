@@ -1,6 +1,6 @@
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { TOUCH } from '../core/quality.js';
-import { DIVE } from './divedata.js';
+import { DIVE, diveWeight } from './divedata.js';
 import { DiveKeys } from '../ui/divekeys.js';
 
 const TURN = Math.PI * 2;
@@ -11,6 +11,7 @@ const TURN = Math.PI * 2;
  * neither the diver floats back up to the surface swim. The floor and ceilings stay the player step's own (the terrain
  * and physics.groundAt under the feet, physics.headroom over the head); under a ceiling that hides the surface the diver
  * is steered out to open water. At the surface the swim, its hop and the mantle onto shore and docks are untouched.
+ * A rising diver stops DIVE.gap under a ceiling, so the head never reaches the underside the walls take for an overlap.
  * Sets `player.diving` while a dive lasts (the camera rig and traverse read it).
  * ctx: player, physics, trav (Traverse: mantle, height()), indoors(), playing(), tips.
  */
@@ -27,6 +28,11 @@ export class Dive {
   /** The open sea at (x, z): terrain under the waterline and no pool or basin over it. */
   seaAt(x, z) {
     return heightAt(x, z) < WATER_LEVEL && this.ctx.physics.waterAt(x, z) == null;
+  }
+
+  /** The avatar's dive pose weight (Avatar.swim's o.dive): by depth while swimming at sea, else 0. */
+  get pose() {
+    return this.sea ? diveWeight(this.ctx.player.pos.y) : 0;
   }
 
   /** Depth of the swimmer's feet under the surface swim line, 0 at or above it. */
@@ -51,6 +57,8 @@ export class Dive {
     if (!this.held) return false;
     const to = down ? -DIVE.sink : up ? DIVE.rise : DIVE.float;
     P.vel.y += (to - P.vel.y) * (1 - Math.exp(-DIVE.ease * dt));
+    const tall = trav.height(), roof = this.ctx.physics.ceilingAt(P.pos.x, P.pos.z, P.pos.y + tall - 0.02);
+    if (roof < Infinity) P.vel.y = Math.min(P.vel.y, Math.max(0, roof - DIVE.gap - tall - P.pos.y) / dt);
     if (!down) this.escape(dt, steer);
     return true;
   }

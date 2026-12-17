@@ -7,9 +7,9 @@ import { WATER_LEVEL } from '../world/terrain.js';
  * SWIM.hop / 2, so a rising diver settles at the surface instead of leaping out), `float` with neither; `ease` is the rate
  * (1/s) the vertical speed eases to them. Under a ceiling that keeps the diver from the surface, the swimmer is steered at
  * `escape` m/s toward the nearest open water found on rings `reach` m out, looked for again every `relook` s.
- * `band` keeps a following camera that far off the waterline, so the lens is never cut by the sea's surface.
+ * `gap` is the room a rising diver keeps under a ceiling. `band` keeps a following camera that far off the waterline, so the lens is never cut by the sea's surface.
  */
-export const DIVE = { line: WATER_LEVEL - 1.1, surface: 0.06, sink: 2.2, rise: 2.6, float: 0.9, ease: 5, escape: 1.6, reach: [1.5, 3, 5, 8, 12], relook: 0.3, band: 0.12 };
+export const DIVE = { line: WATER_LEVEL - 1.1, surface: 0.06, sink: 2.2, rise: 2.6, float: 0.9, ease: 5, escape: 1.6, reach: [1.5, 3, 5, 8, 12], relook: 0.3, band: 0.12, gap: 0.02 };
 
 /** The avatar's dive pose weight for a swimmer whose feet are at y: 0 at the surface, 1 from 0.8 m under it. */
 export function diveWeight(y) {
