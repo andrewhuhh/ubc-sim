@@ -50,6 +50,19 @@ describe('a full hot hand at the bite', () => {
     expect(fair.g).toBe(plain.g);
   });
 
+  it('floors the grade at Great on the Glass Rod, however sloppy the fight, but not without a full hand', () => {
+    const sloppy = { r: 0, f: 0.4, s: 2, l: 3 };
+    const at = T0 + BITE + hot * 1000 + 20;
+    const a = hook(glassLine(), FULL);
+    const rA = land(a.s, a.meter, at, sloppy);
+    expect(rA.ok).toBe(true);
+    expect(rA.g).toBeGreaterThanOrEqual(2);
+    expect(rA.sk).toBe(4);
+    const b = hook(glassLine(), HALF);
+    const rB = land(b.s, b.meter, T0 + BITE + cold * 1000 + 20, sloppy);
+    expect(rB.g).toBeLessThan(2);
+  });
+
   it('still refuses a full-hand landing faster than its share of the shorter par', () => {
     const { s, meter } = hook(glassLine(), FULL);
     expect(land(s, meter, T0 + BITE + hot * LINE.par * 1000 - 50)).toEqual({ ok: false, err: 'too_fast' });
