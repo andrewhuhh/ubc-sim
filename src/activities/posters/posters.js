@@ -21,7 +21,11 @@ const [SW, SH] = POSTERS.size;
 const CAP = 300;
 const BLEND = 0.5;
 /** A placed poster's material: its baked sheet as the map, cut out by alpha. One with a blank map is warmed up at load. */
-const posterMaterial = (map) => paintMaterial(readable(new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: 0.5 }), 0.35), { snow: false });
+function posterMaterial(map) {
+  const m = paintMaterial(readable(new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: 0.5 }), 0.35), { snow: false });
+  m.userData.plain = true;
+  return m;
+}
 const kept = (x, z) => POSTERS.keep.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r);
 
 /** Why a spot can't take the poster, as the prompt says it. */

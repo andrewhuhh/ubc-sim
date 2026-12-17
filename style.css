@@ -184,6 +184,15 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 @keyframes cash-delta { 0% { opacity: 0; transform: translate(-50%, -4px); } 12% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 6px); } }
 #corner { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b)); z-index: var(--ui-z-hud-over); display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-nudge-gap); pointer-events: none; }
 #corner > * { position: static; }
+#kick-meter { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s1); line-height: 1; }
+.km-ring { position: relative; display: grid; place-items: center; width: calc(var(--ui-hud-btn) + var(--ui-s2)); height: calc(var(--ui-hud-btn) + var(--ui-s2)); }
+.km-ring > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-width: var(--ui-ring-w); filter: var(--ui-hud-drop); }
+.km-track { stroke: var(--ui-hud-ink); opacity: var(--ui-hud-rest); }
+.km-fill { stroke: var(--ui-hud-ink); transition: stroke-dasharray var(--ui-dur-1) linear; }
+.km-fill.full { stroke: var(--ui-gold); }
+#kick-meter kbd { margin: 0; }
+#kick-meter.empty kbd { opacity: var(--ui-hud-rest); }
+:is(#kick-meter, #kick-btn).pop .km-ring { animation: stat-pop var(--ui-dur-4) var(--ui-ease-out); }
 #speedo { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; opacity: 0; transition: opacity var(--ui-dur-4), transform var(--ui-dur-3) var(--ui-ease-in-out); }
 #speedo.on { opacity: 1; }
 #speedo b { font: var(--ui-w-heavy) var(--ui-t-3xl) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
@@ -1375,14 +1384,14 @@ body.touch .nb-hint { display: none; }
 #nb-cue i { position: absolute; top: calc(var(--ui-s1) * -1); right: var(--ui-s2); width: var(--ui-s2); height: 0; background: #c8102e; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); transition: height var(--ui-dur-4) var(--ui-ease-spring); }
 #nb-cue.on i { height: calc(var(--ui-s4) + var(--ui-s0)); }
 #nb-cue.on { animation: nb-nudge 0.6s ease-out 2; }
-#hud > #nb-cue { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7) + var(--party-h, 0px)); pointer-events: auto; }
-#hud:has(> #nb-cue) > #tracker { left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--ui-hud-btn) + var(--ui-s3)); max-width: min(calc(var(--ui-minimap) * 2), calc(100vw - var(--ui-edge) * 2 - var(--ui-safe-l) - var(--ui-safe-r) - var(--ui-hud-btn) - var(--ui-s3))); }
+body:not(.touch) #tk-list li.quest { position: relative; }
+:is(#tracker, #tk-list li.quest) > #nb-cue { position: absolute; left: calc(100% + var(--ui-s3)); top: 0; letter-spacing: normal; text-transform: none; text-shadow: none; pointer-events: auto; }
+#tk-list li.quest > #nb-cue { top: calc(50% - var(--ui-hud-btn) / 2); }
 #inv-btn > .hud-key[data-h="?"] { display: none; }
 .nb-tabs button { position: relative; }
 .nb-tabs .hud-dot { top: var(--ui-s1); right: var(--ui-s1); }
 @media (max-height: 500px) {
-  #hud > #nb-cue { top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--party-w, 0px)); }
-  #hud:has(> #nb-cue) > #tracker { top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--party-w, 0px) + var(--ui-hud-btn) + var(--ui-s3)); max-width: min(calc(var(--ui-minimap) * 2), calc(100vw - var(--ui-edge) * 2 - var(--ui-safe-l) - var(--ui-safe-r) - var(--party-w, 0px) - var(--ui-hud-btn) - var(--ui-s3))); }
+  body:not(.touch) #tracker { top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--party-w, 0px)); }
 }
 @keyframes nb-nudge { 30% { transform: rotate(-10deg); } 60% { transform: rotate(8deg); } }
 @media (max-width: 900px), (max-height: 560px) {

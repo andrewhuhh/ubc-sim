@@ -478,6 +478,7 @@ export function decorMaterials() {
   const lit = shaded(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: GLOW }), { snow: false }));
   const ghost = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
   const print = printMaterial(), hung = hungMaterial();
+  for (const m of [placed, lit, ghost, print]) m.userData.plain = true;
   return (DECOR_MATERIALS = { placed, lit, ghost, print, hung, list: [placed, lit, ghost, print, hung] });
 }
 

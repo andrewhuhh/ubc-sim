@@ -1436,7 +1436,8 @@ const UI = {
   /**
    * The in-play HUD around the Notebook button: the real #hud from index.html with its top-right row, the minimap frame,
    * the wallet, the party card and the quest tracker (ui/tracker.js), and the real Notebook's button (ui/notebook/notebook.js)
-   * with its live key. arg is a comma list: track (a tracked waypoint over Homecoming's step), long (a long step), party (a
+   * with its live key. arg is a comma list: track (a tracked waypoint over Homecoming's step), way (the waypoint alone),
+   * quest (the step alone), courier (a Courier job), race (a race in the slot), long (a long step), party (a
    * party of three above the tracker), home (the house and decor buttons in the row). Under &touch=1, the touch layout;
    * &keep=1 keeps the saved key bindings (tools/journal-keys-test.mjs reloads with them).
    */
@@ -1473,23 +1474,37 @@ const UI = {
       party.hidden = false;
       party.innerHTML = ['Maya', 'Jun', 'Priya'].map((n) => '<span>' + n + '</span>').join('');
     }
-    if (on.has('track')) tracker.show('track', { name: 'Koerner Library', value: '240 m', dir: 0.6 });
-    if (on.has('track') || on.has('long')) tracker.show('quest', { name: 'Thunderbird Homecoming', step: on.has('long') ? 'Bring the catch to the Thunderbird statue by the Student Union Building before the evening crowd' : 'Catch a fish', detail: on.has('long') ? 'Ask around the Nest about the old homecoming route' : 'Any fish', at: 'Spanish Banks' });
+    const views = {
+      way: () => tracker.show('track', { name: 'Koerner Library', value: '240 m', dir: 0.6 }),
+      courier: () => tracker.show('courier', { name: 'Blue Chip Cafe', text: 'Deliver by', value: '4:12' }),
+      race: () => tracker.show('race', { name: 'Wreck Beach run', value: '0:42.1', dir: 0.2, rows: [{ text: 'Gate 3 of 8', cls: 'next' }] }),
+      quest: (long) => tracker.show('quest', { name: 'Thunderbird Homecoming', step: long ? 'Bring the catch to the Thunderbird statue by the Student Union Building before the evening crowd' : 'Catch a fish', detail: long ? 'Ask around the Nest about the old homecoming route' : 'Any fish', at: 'Spanish Banks' }),
+    };
+    if (on.has('track') || on.has('way')) views.way();
+    if (on.has('courier')) views.courier();
+    if (on.has('race')) views.race();
+    if (on.has('track') || on.has('long') || on.has('quest')) views.quest(on.has('long'));
     bindings.context(() => ({}));
     const quests = new QuestBook();
     const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    tracker.onQuest = (el) => nb.dock?.(el);
+    nb.dock?.(tracker.quest);
     nb.update(0, true);
     refresh(hud);
-    window.journalhud = { nb, tracker };
     await frames(4);
-    const box = (el) => { const r = el?.getBoundingClientRect(); return el && el.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null; };
-    const ids = ['minimap', 'map-key', 'cash', 'party-hud', 'tracker', 'nb-cue', 'location', 'home-btn', 'decor-btn', 'feedback-btn', 'tips-btn', 'parcels-btn', 'inv-btn', 'phone-btn', 't-bag'];
-    const boxes = Object.fromEntries(ids.map((id) => [id, box(document.getElementById(id))]));
-    const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-    const overlaps = [];
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
-    const keys = Object.fromEntries([...document.querySelectorAll('.hud-btn')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.querySelector('kbd')?.checkVisibility() ? b.querySelector('kbd').textContent : '']));
-    return { boxes, overlaps, keys, cueParent: nb.cue.parentElement.id, viewport: [innerWidth, innerHeight] };
+    const measure = () => {
+      const box = (el) => { const r = el?.getBoundingClientRect(); return el && el.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null; };
+      const ids = ['minimap', 'map-key', 'cash', 'party-hud', 'tracker', 'nb-cue', 'location', 'home-btn', 'decor-btn', 'feedback-btn', 'tips-btn', 'parcels-btn', 'inv-btn', 'phone-btn', 't-bag'];
+      const boxes = Object.fromEntries(ids.map((id) => [id, box(document.getElementById(id))]));
+      const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      const overlaps = [];
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
+      const keys = Object.fromEntries([...document.querySelectorAll('.hud-btn')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.querySelector('kbd')?.checkVisibility() ? b.querySelector('kbd').textContent : '']));
+      const at = nb.cue.parentElement;
+      return { boxes, overlaps, keys, cue: at.id === 'hud-btns' ? 'row:' + (nb.cue.previousElementSibling?.id || '') : at === tracker.el ? 'tracker' : at.matches('li.quest') ? 'quest-row' : at.id || at.tagName, viewport: [innerWidth, innerHeight] };
+    };
+    window.journalhud = { nb, tracker, views, measure };
+    return measure();
   },
   /**
    * The Parcels nudge (ui/parcels/unseen.js) over the real HUD markup from index.html: `on` (default) with a parcel the player hasn't seen, `off` once
@@ -1652,6 +1667,22 @@ const UI = {
     await frames(4);
   },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  /** The Lyme scooter's kick meter (ui/kickmeter.js) in the corner stack over the speedometer, or the touch kick button with --touch: ui=kickmeter&arg=<charges>.<next %> (default 1.40). */
+  async kickmeter(arg = '1.40') {
+    const [n, pct] = String(arg).split('.').map(Number), { KickMeter } = await import('../src/ui/kickmeter.js'), { TOUCH } = await import('../src/core/quality.js');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner" style="position:absolute"><div id="speedo" class="ui-hudtext on"><b>112</b><span class="ui-hudcap">km/h</span></div></div></div>');
+    let touchRoot = null;
+    if (TOUCH) {
+      touchRoot = Object.assign(document.createElement('div'), { id: 'touch', innerHTML: '<div class="t-pad" style="position:fixed;right:24px;bottom:24px"></div>' });
+      document.body.append(touchRoot);
+    }
+    stage.classList.add('model');
+    const drive = { scoot: { meter: { n, max: 3, next: n >= 3 ? 1 : (pct || 0) / 100 }, kicks: 0 }, pressKick() {} };
+    const m = new KickMeter({ drive, canvas: document.createElement('canvas'), touchRoot, live: () => true, playing: () => true });
+    m.update();
+    await frames(3);
+    return { hidden: m.el.hidden, empty: m.el.classList.contains('empty'), key: m.key?.textContent ?? null };
+  },
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   /** The level notice wired as main.js wires it (tools/capture-levelnote.js): ui=levelnote&arg=<seen>[.<level>]. */
@@ -5958,6 +5989,7 @@ try {
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
   else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
+  else if (q.has('scooter')) stats = await (await import('./capture-scooter.js')).scooterShot(q.get('scooter'), SIZE, stage, frames);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);

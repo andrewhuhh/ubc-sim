@@ -56,6 +56,7 @@ export function skinMaterial(mat) {
 
 /** The ball a fighter holds (Avatar.holdBall), shared by every fighter. */
 export const HELD_BALL = skinMaterial(new THREE.MeshStandardMaterial({ color: '#ffffff' }));
+HELD_BALL.userData.plain = true;
 
 /**
  * The spray where a ball lands, by skin: water drops that fall fast, leaves that flutter down, a puff of powder that

@@ -95,7 +95,10 @@ export const groups = [
         TOUCH ? 'Walk away if you change your mind.' : 'Walk away or press Esc to stop waiting.'],
       ['scooter', 'Ride a Lyme scooter', 'scooter', 'Lyme rack', 'Free · Kick · Dock',
         'Scooters are free and beat the bike on pavement, but slow down on grass and hills.',
-        TOUCH ? 'Get off beside any Lyme rack to dock it.' : 'Press {sprint} to kick for a burst. Get off beside a Lyme rack to dock it.'],
+        TOUCH ? 'Push the stick past its ring to sprint and tap the kick button for a burst; its ring refills each kick. Get off beside any Lyme rack to dock it.' : 'Hold {sprint} to sprint and use {scootKick} to kick for a burst; the ring by the speedometer refills each kick. Get off beside a Lyme rack to dock it.'],
+      ['scooterwall', 'Ride a scooter up a wall', 'wall', 'Wall ride', 'Fast > Wall > Roof',
+        TOUCH ? 'Ride fast straight into a tall wall, holding the stick forward, to ride up it.' : 'Ride fast straight into a tall wall, holding {forward}, to ride up it.',
+        TOUCH ? 'Steer to carve across it, ride over the top onto the roof, or jump to leap off. In fun mode the web button swings the scooter too.' : 'Steer to carve across it, ride over the top onto the roof, or use {jump} to leap off. In fun mode {swing} swings the scooter too.'],
       ['carmeet', 'Race at a car meet', 'car', 'Coupe class', 'Ready · 0:10',
         'Talk to the marshal at the meet, then take a club coupe or your own. Use {ready} from the driver’s seat.',
         'Once everyone is ready the countdown drops to ten seconds. Marshals with orange flags mark each checkpoint.'],
@@ -267,7 +270,7 @@ const touchActions = { interact: 'the action prompt', ready: 'Ready', rod: 'the 
 function controls(text) {
   return text.replace(/\{(\w+)\}/g, (_, id) => {
     if (TOUCH && touchActions[id]) return '<b>' + touchActions[id] + '</b>';
-    if (id === 'cast' || id === 'kick') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
+    if (id === 'cast' || id === 'kick' || id === 'scootKick') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
     return K.bound(id).length ? K.hint(id) : '<b>' + K.label(id) + ' (unbound)</b>';
   });
 }
