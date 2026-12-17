@@ -2,7 +2,7 @@
 // in a clearing of Ecological Reserve #74, each flown by one player with passengers in its cabin. Pure data and maths,
 // shared by the game (world/crafts.js, player/pilot.js, player/cabin.js), the Worker (server/crafts.js) and the checks
 // (tools/craft-check.mjs). World axes: +x east, +z south, y up (metres); a heading a faces (sin a, cos a), as
-// world/charterdata.js. Craft-local axes: +z to the nose, +x to the craft's right, y up from its origin (the
+// world/charterdata.js. Craft-local axes: +z to the nose, +x to the craft's left (an avatar facing +z has its left side at +x), y up from its origin (the
 // floatplane's waterline afloat, the helicopter's skid bottoms), so world x = cx + lx·cos a + lz·sin a,
 // z = cz − lx·sin a + lz·cos a before pitch and roll.
 
@@ -33,7 +33,7 @@ export const CORRIDOR = { r: 17.9, trunk: 23, clear: 55 };
  * other craft meet; `floors` boxes are tops a walker stands on (the floats); `sweep` is the disc of the rotor or the
  * propeller [lx, ly, lz, r] that must stay clear of trees and buildings; `span` the wing's half-span. `rest` is the
  * origin's height above a hard surface (the floats' or skids' bottoms). `draft` how deep the floats sit afloat.
- * Seats: [lx, ly, lz] of the hip point, yaw relative to the nose, `side` the door (-1 left, 1 right), `pilot` the
+ * Seats: [lx, ly, lz] of the hip point, yaw relative to the nose, `side` the door (-1 the craft's left, +x; 1 its right, −x), `pilot` the
  * controls. `eye` is the first-person eye above the hip. `doors` are where a player standing outside takes a seat
  * (lx, ly, lz of the step, the seats it reaches).
  */
@@ -48,16 +48,16 @@ export const SHAPE = [
     floors: [[-1.6, 0.6, -3.4, -1.1, 0.75, 3.6], [1.1, 0.6, -3.4, 1.6, 0.75, 3.6]],
     sweep: [[0, 2.55, 4.25, 1.3]],
     seats: [
-      { lx: -0.34, ly: 2.3, lz: 1.6, yaw: 0, side: -1, pilot: true },
-      { lx: 0.34, ly: 2.3, lz: 1.6, yaw: 0, side: 1 },
-      { lx: -0.34, ly: 2.3, lz: 0.6, yaw: 0, side: -1 },
-      { lx: 0.34, ly: 2.3, lz: 0.6, yaw: 0, side: 1 },
-      { lx: -0.34, ly: 2.3, lz: -0.4, yaw: 0, side: -1 },
-      { lx: 0.34, ly: 2.3, lz: -0.4, yaw: 0, side: 1 },
+      { lx: 0.34, ly: 2.3, lz: 1.6, yaw: 0, side: -1, pilot: true },
+      { lx: -0.34, ly: 2.3, lz: 1.6, yaw: 0, side: 1 },
+      { lx: 0.34, ly: 2.3, lz: 0.6, yaw: 0, side: -1 },
+      { lx: -0.34, ly: 2.3, lz: 0.6, yaw: 0, side: 1 },
+      { lx: 0.34, ly: 2.3, lz: -0.4, yaw: 0, side: -1 },
+      { lx: -0.34, ly: 2.3, lz: -0.4, yaw: 0, side: 1 },
     ],
     doors: [
-      { lx: -1.35, ly: 0.75, lz: 1.5, seats: [0, 2, 4] },
-      { lx: 1.35, ly: 0.75, lz: 1.5, seats: [1, 3, 5] },
+      { lx: 1.35, ly: 0.75, lz: 1.5, seats: [0, 2, 4] },
+      { lx: -1.35, ly: 0.75, lz: 1.5, seats: [1, 3, 5] },
     ],
   },
   {
@@ -69,15 +69,15 @@ export const SHAPE = [
     floors: [],
     sweep: [[0, 3.05, 0, 5.35], [-0.35, 1.9, -7.7, 0.8]],
     seats: [
-      { lx: 0.42, ly: 1.15, lz: 1.25, yaw: 0, side: 1, pilot: true },
-      { lx: -0.42, ly: 1.15, lz: 1.25, yaw: 0, side: -1 },
-      { lx: -0.5, ly: 1.15, lz: 0.1, yaw: 0, side: -1 },
+      { lx: -0.42, ly: 1.15, lz: 1.25, yaw: 0, side: 1, pilot: true },
+      { lx: 0.42, ly: 1.15, lz: 1.25, yaw: 0, side: -1 },
+      { lx: 0.5, ly: 1.15, lz: 0.1, yaw: 0, side: -1 },
       { lx: 0, ly: 1.15, lz: 0.1, yaw: 0, side: -1 },
-      { lx: 0.5, ly: 1.15, lz: 0.1, yaw: 0, side: 1 },
+      { lx: -0.5, ly: 1.15, lz: 0.1, yaw: 0, side: 1 },
     ],
     doors: [
-      { lx: 1.5, ly: 0, lz: 1.1, seats: [0, 4] },
-      { lx: -1.5, ly: 0, lz: 1.1, seats: [1, 2, 3] },
+      { lx: -1.5, ly: 0, lz: 1.1, seats: [0, 4] },
+      { lx: 1.5, ly: 0, lz: 1.1, seats: [1, 2, 3] },
     ],
   },
 ];
