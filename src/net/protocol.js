@@ -365,6 +365,16 @@ export function cleanSave(blob) {
 // are 0 or more and the charter deck is drive[1] = -1 with drive[0] >= 0, so a negative drive[0] is a cid. Seat 0 is relayed only from the owner's account
 // (else dropped and logged as rt_car_seat), any other seat from anyone, and a state naming a cid that isn't out is dropped. Clients may not send 'car',
 // 'cars', 'cargone' or 'carno' to anyone else; the region keeps them.
+// Hidden aircraft (server/crafts.js, world/craftdata.js; refused while CRAFT_OPEN is off and the Worker's CRAFT_OPEN var isn't '1'): a client sends
+// ['e', 'seat', [i, seat, 1]] to take seat `seat` of craft i (seat 0 the controls; an array payload, unlike a shared room's seat key), ['e', 'seat', [i, seat, 0]]
+// to leave it and, as the pilot, ['e', 'craft', [i, x, y, z, a, pitch, roll, vx, vy, vz, w, g]] about ten a second in flight and one a second at rest (g the
+// height it rests at over the surface under it). The region answers and reports with [0, ['e', 'craft', record]] and [0, ['e', 'crew', [i, tid per seat (0 free)]]];
+// record is [i, mode, x, y, z, a, pitch, roll, vx, vy, vz, w, t, pilot, g] (craftdata.js; y and g null at home). After a hello: [0, ['e', 'crafts', [record, ...]]]
+// while any craft is away and a 'crew' per craft with anyone seated; a hello from an account whose socket closed in a seat within BACK.ms is followed once by
+// [0, ['e', 'cabin', [i, seat]]] (that seat is free on a craft still away) or [0, ['e', 'cabin', [-1, x, z]]] (the nearest landing to x, z). A refused report
+// is answered with the region's record and logged rt_craft_speed or rt_craft_teleport. In a movement state a seated player is drive = [i, CABIN (-2), seat, c0,
+// c1, c2] (mode 'sit'): relayed only from that seat's holder (else dropped and logged rt_craft_seat) within reach of the seat. Clients may not send 'crafts',
+// 'crew' or 'cabin' to anyone else; the region keeps them.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
