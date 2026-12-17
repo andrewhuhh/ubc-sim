@@ -18,7 +18,8 @@
 // away from home and ['e', 'crew', ...] for each craft with anyone seated.
 //
 // Movement states: a seated player sends drive = [i, CABIN, seat, c0, c1, c2] (Crafts.state): dropped and flagged
-// rt_craft_seat unless they hold that seat, and dropped unless their position is within reach of the seat in the pose the
+// rt_craft_seat unless they hold that seat (one naming the seat they left or changed from, for HOME.stale ms after, is
+// only dropped: it was sent before the change reached them), and dropped unless their position is within reach of the seat in the pose the
 // record gives; while seated the movement budget runs at CRAFT_TOP (Region.move).
 //
 // A player whose socket closed in a seat (a reload, an update, a crash) is kept for BACK.ms by account. The next hello
@@ -173,17 +174,18 @@ export class Crafts {
     this.region.text(c, this.crew(i));
   }
 
-  /** Whether connection c's last placed position is within reach of seat k of craft i in pose p, or (with doors) of a door that reaches it. */
+  /** The nearest spot (seat k of craft i in pose p, or with doors a door that reaches it) connection c's last placed position is within reach of, or null. */
   near(c, i, k, p, reach, doors = false) {
-    if (!c.pos || !c.mv) return false;
+    if (!c.pos || !c.mv) return null;
     const S = SHAPE[CRAFTS[i].kind], spots = [S.seats[k]];
     if (doors) for (const d of S.doors) if (d.seats.includes(k)) spots.push(d);
+    let best = null, near = Infinity;
     for (const s of spots) {
       toWorld(Number.isFinite(p.y) ? p : { ...p, y: 0 }, s.lx, s.ly, s.lz, _w);
       const h = Math.hypot(c.pos.x - _w[0], c.pos.z - _w[2]);
-      if (h <= reach && (!Number.isFinite(p.y) || Math.abs(c.pos.y - _w[1]) <= reach)) return true;
+      if (h <= reach && h < near && (!Number.isFinite(p.y) || Math.abs(c.pos.y - _w[1]) <= reach)) [best, near] = [s, h];
     }
-    return false;
+    return best;
   }
 
   /** The pilot lets go of craft i: it settles from where the region last had it, or parks at once when it is at rest on its surface. */
@@ -263,6 +265,7 @@ export class Crafts {
         this.saveLeft(now);
       }
       this.seats[i][k] = 0;
+      c.swapped = { i, k, at: now };
       if (k === 0 && this.recs[i]?.[1] === FLOWN && this.recs[i][13] === c.tid) this.lose(i, now);
       else this.all(i, true);
     }
@@ -296,20 +299,27 @@ export class Crafts {
       if (row[k] !== c.tid) return;
       row[k] = 0;
       c.cabin = null;
+      c.swapped = { i, k, at: now };
       if (k === 0 && this.recs[i]?.[1] === FLOWN) return this.lose(i, now);
       return this.all(i, true);
     }
     const r = this.rec(i), p = craftPose(r, now, _p);
     const other = this.seats.some((s, j) => j !== i && s.includes(c.tid));
-    if (row[k] || other || !this.near(c, i, k, p, HOME.reach + LAG * Math.hypot(r[8], r[9], r[10]), true)) return this.tell(c, i);
-    this.take(c, i, k, now);
+    const spot = !row[k] && !other && this.near(c, i, k, p, HOME.reach + LAG * Math.hypot(r[8], r[9], r[10]), true);
+    if (!spot) return this.tell(c, i);
+    this.take(c, i, k, now, spot);
   }
 
-  /** Seats connection c in seat k of craft i (leaving any other seat of it); seat 0 makes it the pilot. at: when its states may first leave the cabin. */
-  take(c, i, k, at) {
+  /**
+   * Seats connection c in seat k of craft i (leaving any other seat of it); seat 0 makes it the pilot. at: when its states
+   * may first leave the cabin. spot: the door or seat c claimed from, whose height above the craft's origin puts a craft
+   * taken from home (whose height the region doesn't hold) at c's feet less that height.
+   */
+  take(c, i, k, at, spot = null) {
     const row = this.seats[i], now = this.region.clock(), was = row.indexOf(c.tid), r = this.rec(i), p = craftPose(r, now, {});
     if (was >= 0) {
       row[was] = 0;
+      c.swapped = { i, k: was, at: now };
       if (was === 0 && this.recs[i]?.[1] === FLOWN) {
         row[k] = c.tid;
         c.cabin = { i, k, at };
@@ -319,7 +329,7 @@ export class Crafts {
     row[k] = c.tid;
     c.cabin = { i, k, at };
     if (k === 0) {
-      const y = Number.isFinite(p.y) ? p.y : c.pos?.y ?? 0;
+      const y = Number.isFinite(p.y) ? p.y : (c.pos?.y ?? 0) - (spot?.ly ?? 0);
       const g = Number.isFinite(r[14]) ? r[14] : y;
       const keep = r[1] === SETTLING ? Math.max(0, 1 - (now - r[12]) / 1000 / SETTLE.coast) : 0;
       this.recs[i] = [i, FLOWN, p.x, y, p.z, p.a, p.pitch, p.roll, r[8] * keep, 0, r[10] * keep, r[11] * keep, now, c.tid, g];
@@ -376,7 +386,8 @@ export class Crafts {
       if (c.cabin && now - c.cabin.at > OUT) this.unseat(c, now);
       return true;
     }
-    const i = stateDrive(dv, 1, 0), k = stateDrive(dv, 1, 2);
+    const i = stateDrive(dv, 1, 0), k = stateDrive(dv, 1, 2), sw = c.swapped;
+    if (this.open && sw && sw.i === i && sw.k === k && this.seats[i][k] !== c.tid && now - sw.at <= HOME.stale) return false;
     if (!this.open || !Number.isInteger(i) || i < 0 || i >= this.recs.length || !Number.isInteger(k) || this.seats[i][k] !== c.tid) {
       this.region.flag(c, 'craft_seat', { i, seat: k, held: Number.isInteger(i) && this.seats[i] ? this.seats[i][k] ?? null : null });
       return false;
