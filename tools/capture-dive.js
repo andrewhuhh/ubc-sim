@@ -11,11 +11,11 @@
 // `compiled` (0), `uploads` (0), the seabed's draws, triangles and buffer bytes, and `updateMs` (max of Seabed.update).
 import * as THREE from 'three';
 
-const SPOTS = { spanish: { at: [1330, -1934], out: [0, -1] }, tower: { at: [-1352, -821], out: [-1, 0] } };
+export const SPOTS = { spanish: { at: [1330, -1934], out: [0, -1] }, tower: { at: [-1352, -821], out: [-1, 0] } };
 const SHOTS = { surface: [20, 1.6, -0.12], line: [40, -0.03, -0.02], shallow: [45, -1.3, -0.12], deep: [190, -6, -0.2], up: [120, -4, 1.1], shore: [70, -2, 0.05, true], live: [40, 0.4, -0.1] };
-const UPLOADS = ['compileShader', 'linkProgram', 'bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texStorage2D', 'compressedTexImage2D'];
+export const UPLOADS = ['compileShader', 'linkProgram', 'bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texStorage2D', 'compressedTexImage2D'];
 
-function land(T, cx, cz) {
+export function land(T, cx, cz) {
   const S = 4.75, R = 34, DRY = T.WATER_LEVEL - 0.6, pos = [], col = [], idx = [];
   const sand = new THREE.Color('#c9b48a'), grass = new THREE.Color('#6f8a4c'), c = new THREE.Color();
   for (let j = 0; j <= 2 * R; j++) {
