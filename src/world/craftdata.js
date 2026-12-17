@@ -105,6 +105,13 @@ export const FLIGHT = [
  * tid (0 without one). `t` 0 is a craft at home. Parked away from home with nobody seated and nobody within
  * HOME.pad m for HOME.ms, a craft goes home; one with anyone seated never does.
  */
+/**
+ * What the region takes from a pilot it can't check against the terrain (server/crafts.js has none): the water level
+ * (terrain.js WATER_LEVEL, kept equal by tools/craft-check.mjs), the lowest and highest surface a craft can rest on in the
+ * play area (the lowest dry ground and the tallest building's roof, with a margin) and the highest a craft may fly.
+ */
+export const SKY = { water: -1.1, ground: [-12, 160], ceiling: 700 };
+
 export const PARKED = 0, FLOWN = 1, SETTLING = 2;
 export const REC = 15;
 export const SETTLE = { coast: 6, sink: 4 };

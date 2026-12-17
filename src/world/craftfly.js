@@ -16,7 +16,7 @@
 // A collision never ends a flight: the craft is pushed out, loses its speed into the obstacle and levels itself
 // (RECOVER); stuck in something or upside down for STUCK s, it rights itself where it is.
 import { STEP, MAX_STEPS } from '../core/fixedstep.js';
-import { CRAFTS, SHAPE, FLIGHT, FLOAT, HELI, restOn, toWorld } from './craftdata.js';
+import { CRAFTS, SHAPE, FLIGHT, FLOAT, HELI, SKY, restOn, toWorld } from './craftdata.js';
 
 const G = 9.81, TAU = Math.PI * 2;
 
@@ -103,6 +103,7 @@ export function tickCraft(s, input, env) {
   const px = s.x, py = s.y, pz = s.z;
   s.x += s.vx * STEP;
   s.y += s.vy * STEP;
+  if (s.y > SKY.ceiling - 20) { s.y = SKY.ceiling - 20; s.vy = Math.min(0, s.vy); }
   s.z += s.vz * STEP;
   s.a = wrap(s.a + s.w * STEP);
   surface(s, env, px, py, pz);

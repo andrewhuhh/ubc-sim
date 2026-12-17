@@ -6,7 +6,7 @@ import { SESSION_COOKIE, RT, MODES, writeState, stateBytes, regionName } from '.
 import { MOVE } from '../region.js';
 import { BACK, CRAFT_TOP } from '../crafts.js';
 import { HARD } from '../../src/world/bounddata.js';
-import { CRAFTS, SHAPE, FLIGHT, HOME, SETTLE, CABIN, PARKED, FLOWN, SETTLING, homePose, craftPose, toWorld } from '../../src/world/craftdata.js';
+import { CRAFTS, SHAPE, FLIGHT, HOME, SETTLE, CABIN, SKY, PARKED, FLOWN, SETTLING, homePose, craftPose, toWorld } from '../../src/world/craftdata.js';
 
 // The region's craft records (server/crafts.js): who sits where in the floatplane and the helicopter, where a flown
 // craft may go, what happens when its pilot goes, and what a player joining later is told. Sockets carry the claims and
@@ -292,6 +292,33 @@ describe('craft records', () => {
       return out;
     });
     expect(got).toEqual([false, true, false, true]);
+    pilot.ws.close(1000);
+  });
+
+  it('keeps the ground a pilot reports under the craft, on the water over the sea, and refuses reports above the ceiling', async () => {
+    const room = newRoom(), d = door(PLANE);
+    const pilot = await player(room, d.x, d.z, 'Liar');
+    await seat(pilot, PLANE, 0);
+    const got = await inRegion(room, (r) => {
+      const c = conn(r, pilot), t = r.clock() + 100, H = CRAFTS[PLANE].home, out = [];
+      r.clock = () => t;
+      const fly = (x, y, z, g, at) => {
+        r.crafts.recs[PLANE] = [PLANE, FLOWN, x, y, z, 0, 0, 0, 10, 0, 0, 0, at - 50, pilot.tid, 0];
+        r.crafts.meta[PLANE].bank = MOVE.span;
+        c.pos = { x: x - 0.34, y: y + 2.3, z: z + 1.6 };
+        r.crafts.message(c, 'craft', [PLANE, x, y, z, 0, 0, 0, 10, 0, 0, 0, g], at);
+        return [...r.crafts.rec(PLANE)];
+      };
+      out.push(fly(H.x, 30, H.z, 50, t)[14]);
+      out.push(fly(-300, 40, -300, 5000, t + 100)[14]);
+      out.push(fly(-300, 40, -300, -5000, t + 200)[14]);
+      out.push(fly(-300, SKY.ceiling + 0.5, -300, 0, t + 300)[12] === t + 250);
+      return { out };
+    });
+    expect(got.out[0]).toBe(SKY.water);
+    expect(got.out[1]).toBe(41);
+    expect(got.out[2]).toBe(SKY.ground[0] + SHAPE[CRAFTS[PLANE].kind].rest);
+    expect(got.out[3]).toBe(true);
     pilot.ws.close(1000);
   });
 

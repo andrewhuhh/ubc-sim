@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, CABIN, restOn, toWorld } from '../world/craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, PARKED, CABIN, restOn, toWorld } from '../world/craftdata.js';
 import { setControls, SPIN } from '../world/craftmodels.js';
 import { craftSit, blankSit, seatRoot, seatEye, POSTURES } from './craftpose.js';
 
@@ -48,11 +48,11 @@ export class Cabin {
     return !!this.on;
   }
 
-  /** Whether craft i rests on the water or the ground. */
+  /** Whether craft i rests on the water or the ground here, or the region has it parked (a passenger is never kept aboard by a surface the region was told wrong). */
   resting(i) {
     if (this.pilot.on === i) return this.pilot.resting();
     const { crafts, world } = this.ctx, p = crafts.poses[i], sf = world.surface(p.x, p.z);
-    return crafts.speed[i] < REST.speed && p.y - restOn(i, sf.h, sf.water) < REST.up;
+    return crafts.recs[i]?.[1] === PARKED || (crafts.speed[i] < REST.speed && p.y - restOn(i, sf.h, sf.water) < REST.up);
   }
 
   /** The door of craft i whose step the player stands by, with the first free seat it reaches: { i, door, seat }, or null. */

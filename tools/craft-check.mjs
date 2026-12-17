@@ -27,6 +27,17 @@ const { CRAFTS, SHAPE, FLIGHT, CORRIDOR, FLOAT, HELI, HOME } = D;
 const DEG = Math.PI / 180, STEP = F.STEP;
 const data = JSON.parse(fs.readFileSync('data/campus.json', 'utf8'));
 
+// ---- What the region assumes of the terrain (craftdata SKY) ----
+{
+  if (D.SKY.water !== T.WATER_LEVEL) fail('SKY.water ' + D.SKY.water + ' is not terrain.js WATER_LEVEL ' + T.WATER_LEVEL);
+  const { SAFE: S } = await import('../src/world/bounddata.js');
+  let lo = Infinity, hi = -Infinity;
+  for (let x = S[0]; x <= S[2]; x += 10) for (let z = S[1]; z <= S[3]; z += 10) if (!O.seaAt(x, z)) { const h = T.heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  for (const b of data.buildings) hi = Math.max(hi, T.heightAt(b.p[0], b.p[1]) + (b.H || 0));
+  if (lo < D.SKY.ground[0] || hi > D.SKY.ground[1]) fail('SKY.ground ' + D.SKY.ground + ' misses the play area\'s surfaces ' + lo.toFixed(1) + '..' + hi.toFixed(1));
+  if (D.SKY.ceiling < D.SKY.ground[1] + 100) fail('SKY.ceiling is under 100 m above the tallest roof');
+}
+
 // ---- Home spots ----
 const plane = CRAFTS.findIndex((c) => c.kind === FLOAT), heli = CRAFTS.findIndex((c) => c.kind === HELI);
 {

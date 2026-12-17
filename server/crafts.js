@@ -29,7 +29,7 @@ import { RT, stateDrive } from '../src/net/protocol.js';
 import { CRAFT_OPEN } from '../src/core/flags.js';
 import { HARD, within } from '../src/world/bounddata.js';
 import { seaAt } from '../src/activities/fishing/offshore.js';
-import { CRAFTS, SHAPE, FLIGHT, FLOAT, PARKED, FLOWN, SETTLING, SETTLE, HOME, CABIN, REC, craftPose, homePose, toWorld } from '../src/world/craftdata.js';
+import { CRAFTS, SHAPE, FLIGHT, FLOAT, PARKED, FLOWN, SETTLING, SETTLE, HOME, CABIN, REC, SKY, craftPose, homePose, toWorld, restOn } from '../src/world/craftdata.js';
 
 const KEY = 'crafts';
 const BOUND = 1e5;
@@ -358,8 +358,10 @@ export class Crafts {
   report(c, i, d, now) {
     const r = this.recs[i], m = this.meta[i];
     if (!r || r[1] !== FLOWN || r[13] !== c.tid || this.seats[i][0] !== c.tid || d.length < 12) return;
-    const [, x, y, z, a, pitch, roll, vx, vy, vz, w, g] = d;
-    if (![x, y, z, a, pitch, roll, vx, vy, vz, w, g].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND) || Math.abs(pitch) > Math.PI || Math.abs(roll) > Math.PI) return;
+    const [, x, y, z, a, pitch, roll, vx, vy, vz, w, said] = d;
+    if (![x, y, z, a, pitch, roll, vx, vy, vz, w, said].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND) || Math.abs(pitch) > Math.PI || Math.abs(roll) > Math.PI) return;
+    if (y > SKY.ceiling) return this.refuse(c, i, now);
+    const g = this.ground(i, x, z, y, said);
     const kind = CRAFTS[i].kind, F = FLIGHT[kind], s = HOME.slack;
     const top = F.top * s, up = F.climb * s, down = F.sink * s, turn = (kind === FLOAT ? F.turn : F.yaw) * s, sp = Math.hypot(vx, vz);
     if (sp > top || vy > up || -vy > down || Math.abs(w) > turn) return this.refuse(c, i, now, 'craft_speed', { i, v: r1(sp), vy: r1(vy), w: Math.round(w * 100) / 100, top });
@@ -379,6 +381,18 @@ export class Crafts {
   }
 
   /**
+   * The surface height (origin at rest) a pilot's report says lies under craft i at (x, z), as the region keeps it: the
+   * water's exactly over the sea, else held between the lowest dry ground and the tallest roof in the play area and no
+   * higher than the craft itself, so a settling craft always comes down, never sinks without end and never parks above
+   * the sea.
+   */
+  ground(i, x, z, y, said) {
+    const lo = restOn(i, SKY.ground[0], false), hi = restOn(i, SKY.ground[1], false);
+    if (seaAt(x, z)) return restOn(i, SKY.water, true);
+    return Math.max(lo, Math.min(said, hi, y + REST_Y));
+  }
+
+  /**
    * A movement state from c, before the movement checks: false when it must not be relayed. One naming a cabin seat
    * (drive = [i, CABIN, seat, ...]) passes only from that seat's holder (anyone else is flagged craft_seat) standing
    * where the seat is; it marks c seated (c.cabin), which the movement budget lets move at CRAFT_TOP. A seat holder's
@@ -391,7 +405,8 @@ export class Crafts {
     }
     const i = stateDrive(dv, 1, 0), k = stateDrive(dv, 1, 2), sw = c.swapped;
     if (this.open && sw && sw.i === i && sw.k === k && this.seats[i][k] !== c.tid && now - sw.at <= HOME.stale) return false;
-    if (!this.open || !Number.isInteger(i) || i < 0 || i >= this.recs.length || !Number.isInteger(k) || this.seats[i][k] !== c.tid) {
+    if (!this.open) return false;
+    if (!Number.isInteger(i) || i < 0 || i >= this.recs.length || !Number.isInteger(k) || this.seats[i][k] !== c.tid) {
       this.region.flag(c, 'craft_seat', { i, seat: k, held: Number.isInteger(i) && this.seats[i] ? this.seats[i][k] ?? null : null });
       return false;
     }
