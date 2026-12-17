@@ -1,4 +1,4 @@
-import { CRAFTS, FLOAT, FLOWN, PARKED, homePose } from '../world/craftdata.js';
+import { CRAFTS, FLOAT, FLOWN, PARKED, homePose, landed } from '../world/craftdata.js';
 import { newCraft, tickCraft, groundOf } from '../world/craftfly.js';
 import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js';
 
@@ -137,6 +137,6 @@ export class Pilot {
   /** Whether the flown craft is at rest on the water or the ground (its occupants may get out). */
   resting() {
     const s = this.s;
-    return !!s && (s.onWater || s.onGround) && Math.hypot(s.vx, s.vy, s.vz) < 1.5;
+    return !!s && (s.onWater || s.onGround) && landed(s.i, s.y, Math.hypot(s.vx, s.vy, s.vz), this.ctx.world.surface(s.x, s.z));
   }
 }

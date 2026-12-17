@@ -1,7 +1,7 @@
 import { WATER_LEVEL, heightAt } from './terrain.js';
 import { STEP } from './physics.js';
 import { craftMaterials, buildCraft } from './craftmodels.js';
-import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft, restOn } from './craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, FLOWN, PARKED, craftPose, homeCraft, toWorld, toCraft, restOn } from './craftdata.js';
 import { Track } from '../net/craftnet.js';
 
 // The hidden aircraft (world/craftdata.js): the floatplane and the helicopter, built at boot while CRAFT_OPEN is on and
@@ -70,7 +70,7 @@ export class Crafts {
       } else if (!this.recs[i] || !this.tracks[i].pose(ms, p)) this.pose(i, ms, p);
       if (!L && this.env) {
         const sf = this.env.surface(p.x, p.z), rest = restOn(i, sf.h, sf.water);
-        if (p.y < rest) p.y = rest;
+        if (p.y < rest || this.recs[i]?.[1] === PARKED) p.y = rest;
       }
       const q = this.prev[i], sp = dt > 0 && dt < 0.5 ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / dt : 0;
       this.speed[i] += ((Number.isFinite(sp) ? sp : 0) - this.speed[i]) * 0.2;

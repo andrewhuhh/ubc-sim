@@ -38,6 +38,8 @@ export const FLY = {
   crash: 8,
   /** In contact or upside down this long (s), the craft rights itself in place. */
   stuck: 2,
+  /** Foliage (env.brush): never holds a craft up; it eases the craft toward the clearance at up to `push` m/s² and drags its horizontal speed by `drag` /s, both at full share. */
+  leaf: { push: 4, drag: 0.8 },
 };
 export { STEP };
 
@@ -108,6 +110,7 @@ export function tickCraft(s, input, env) {
   s.a = wrap(s.a + s.w * STEP);
   surface(s, env, px, py, pz);
   collide(s, env);
+  brush(s, env);
   limit(s);
   if (!KEYS.every((key) => Number.isFinite(s[key]))) {
     for (const key of KEYS) s[key] = Number.isFinite(_keep[key]) ? _keep[key] : 0;
@@ -217,6 +220,11 @@ function surface(s, env, px, py, pz) {
     s.vy = 0;
     return;
   }
+  if (s.kind === HELI && s.y < floor + FLY.heli.hover && s.y > floor - 2 && (sf.water || slopeUnder(env, s.x, s.z) > F.slope)) {
+    s.y = floor + FLY.heli.hover;
+    s.vy = Math.max(s.vy, 0);
+    return;
+  }
   if (s.y > floor) return;
   if (floor - py > 2) return wall(s, env, px, pz);
   const sink = -s.vy;
@@ -308,6 +316,20 @@ function collide(s, env) {
   }
 }
 
+/** Foliage the craft is in (env.brush: { x, z, w }, the way out and how deep in, 0..1) eases it toward the clearance and slows it sideways, never up or down. */
+function brush(s, env) {
+  const b = env.brush?.(s);
+  if (!b || !(b.w > 0)) return;
+  const L = FLY.leaf, w = Math.min(1, b.w), l = Math.hypot(b.x, b.z);
+  if (l > 1e-6) {
+    s.vx += (b.x / l) * L.push * w * STEP;
+    s.vz += (b.z / l) * L.push * w * STEP;
+  }
+  const k = Math.exp(-L.drag * w * STEP);
+  s.vx *= k;
+  s.vz *= k;
+}
+
 /** Keeps s inside its FLIGHT limits whatever pushed it. */
 function limit(s) {
   const F = FLIGHT[s.kind], top = F.top, sp = Math.hypot(s.vx, s.vz);
@@ -373,6 +395,7 @@ function sphereVs(o, x, y, z, r, out) {
   let dx, dy, dz, d, depth;
   if (o.t === 'cyl') {
     const hx = x - o.x, hz = z - o.z, hd = Math.hypot(hx, hz) || 1e-6;
+    if (o.side) return y > o.y0 && y < o.y1 && hd < o.r + r ? put(out, hx / hd, 0, hz / hd, o.r + r - hd) : false;
     const ex = Math.max(0, hd - o.r), ey = y < o.y0 ? y - o.y0 : y > o.y1 ? y - o.y1 : 0;
     if (!ex && !ey) {
       const side = o.r + r - hd, top = o.y1 + r - y, bot = y - (o.y0 - r);
@@ -459,7 +482,8 @@ export function parts(k, p, each) {
 /**
  * The deepest overlap of craft s (any { i, x, y, z, a, pitch, roll }) with obstacles, or null: { nx, ny, nz, depth,
  * what } with the normal pointing out of the obstacle (the way to push the craft). An obstacle is one of
- * - { t: 'cyl', x, z, r, y0, y1 }: an upright cylinder (a trunk, a crown, a player's capsule);
+ * - { t: 'cyl', x, z, r, y0, y1, side }: an upright cylinder (a trunk, a crown, a player's capsule); one marked side
+ *   (a trunk) only ever pushes sideways, so nothing rests on its top;
  * - { t: 'box', x, z, a, hx, hz, y0, y1 }: a box turned a about y with half-sizes hx, hz (a building, a vehicle; a 0 for one on the axes);
  * - { t: 'sphere', x, y, z, r };
  * - { t: 'craft', i, p }: another craft i at pose p.

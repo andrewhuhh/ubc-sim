@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, PARKED, CABIN, restOn, toWorld } from '../world/craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, CABIN, LANDED, landed, restOn, toWorld } from '../world/craftdata.js';
 import { setControls, SPIN } from '../world/craftmodels.js';
 import { craftSit, blankSit, seatRoot, seatEye, POSTURES } from './craftpose.js';
 
@@ -13,8 +13,8 @@ import { craftSit, blankSit, seatRoot, seatEye, POSTURES } from './craftpose.js'
 
 /** How near a door (m, across and up) a player stands to take a seat. */
 export const DOOR = { reach: 1.9, up: 1.6 };
-/** At rest: slower than this (m/s) and within this height (m) of resting on the surface. */
-export const REST = { speed: 1.5, up: 0.6 };
+/** At rest: craftdata LANDED, the same for pilot and passengers. */
+export const REST = LANDED;
 /** The third-person chase camera per kind: distance and height of its target above the origin. */
 const CHASE = [{ dist: 13, h: 2.6 }, { dist: 15, h: 2.2 }];
 const ASK = 2000;
@@ -64,11 +64,11 @@ export class Cabin {
     return !!this.on;
   }
 
-  /** Whether craft i rests on the water or the ground here, or the region has it parked (a passenger is never kept aboard by a surface the region was told wrong). */
+  /** Whether craft i has landed on the water or the ground here (craftdata landed: the same test as the pilot's). */
   resting(i) {
     if (this.pilot.on === i) return this.pilot.resting();
     const { crafts, world } = this.ctx, p = crafts.poses[i], sf = world.surface(p.x, p.z);
-    return crafts.recs[i]?.[1] === PARKED || (crafts.speed[i] < REST.speed && p.y - restOn(i, sf.h, sf.water) < REST.up);
+    return landed(i, p.y, crafts.speed[i], sf);
   }
 
   /** The door of craft i whose step the player stands by, with the first free seat it reaches: { i, door, seat }, or null. */

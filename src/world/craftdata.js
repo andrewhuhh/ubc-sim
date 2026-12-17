@@ -204,3 +204,7 @@ export function toCraft(p, x, y, z, out = [0, 0, 0]) {
 
 /** The origin's height over a surface at height h: afloat at the waterline, or resting on its floats or skids. */
 export const restOn = (i, h, water) => h + (water ? 0 : SHAPE[CRAFTS[i].kind].rest);
+
+/** Landed, for the pilot and every passenger alike: slower than `speed` (m/s) with its origin within `up` m of where it rests on the surface sf under it (under the helicopter's hover over ground too steep to land on, craftfly FLY.heli.hover). */
+export const LANDED = { speed: 1.5, up: 0.25 };
+export const landed = (i, y, speed, sf) => speed < LANDED.speed && y - restOn(i, sf.h, sf.water) < LANDED.up;

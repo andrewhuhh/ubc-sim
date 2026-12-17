@@ -19,6 +19,8 @@ const { Pilot } = await import('../src/player/pilot.js');
 const { Cabin } = await import('../src/player/cabin.js');
 const { seatRoot, seatEye } = await import('../src/player/craftpose.js');
 const { Charters } = await import('../src/world/charters.js');
+const { FLY } = await import('../src/world/craftfly.js');
+const FLY_HOVER = FLY.heli.hover;
 const { Aboard } = await import('../src/player/aboard.js');
 
 const fails = [], notes = [];
@@ -204,6 +206,42 @@ for (const i of [0, 1]) {
   if (cabin.resting(i)) fail('a craft let go of in the air rests for its pilot before the region\'s record');
   crafts.reset();
   net.tid = 0;
+}
+// The helicopter let down onto the forest canopy (where it once perched on the crowns 20 m up and could not be left)
+// sinks through the foliage on its collective, eased toward the clearance rather than pinned or flung, and never rests
+// on a trunk's top or sinks into one. Over the forest floor it lands where the ground allows; where it doesn't (too
+// steep) it hovers and the pilot and a passenger agree it is not landed, and it climbs back out on its collective.
+// Let down over the edge of the reserve clearing, it lands, and both agree it has.
+{
+  const i = 1, home = D.CRAFTS[i].home;
+  const scan = (s) => world.brush?.(s).w ?? 0;
+  for (const [x, z, up, land] of [[815.3, 1950.8, 23.5, false], [819, 1954, 26, false], [842, 1962, 30, false], [1515, 1865, 78, true], [home.x + 4, home.z - 19, 78, true]]) {
+    crafts.reset();
+    crafts.update(ms, P.pos);
+    pilot.start(i, null, ms);
+    Object.assign(pilot.s, { x, y: up, z, vx: 0, vy: 0, vz: 0, w: 0, pitch: 0, roll: 0, onGround: false, onWater: false });
+    let t = 0, fast = 0;
+    const floor = () => { const sf = world.surface(pilot.s.x, pilot.s.z); return D.restOn(i, sf.h, sf.water); };
+    const where = '(' + x + ', ' + z + ')', high = up - floor();
+    for (; t < 40 && !(pilot.s.onGround || pilot.s.y - floor() < 0.5); t += DT) {
+      pilot.tick(0, 0, -1);
+      fast = Math.max(fast, Math.hypot(pilot.s.vx, pilot.s.vz));
+    }
+    for (let k = 0; k < 120; k++) { pilot.tick(0, 0, -1); fast = Math.max(fast, Math.hypot(pilot.s.vx, pilot.s.vz)); ms += DT * 1000; pilot.frame(ms, DT); crafts.update(ms, P.pos); }
+    const s = pilot.s, above = s.y - floor(), deep = world.hit(s)?.depth ?? 0, moved = Math.hypot(s.x - x, s.z - z);
+    const seen = D.landed(i, crafts.poses[i].y, crafts.speed[i], world.surface(crafts.poses[i].x, crafts.poses[i].z)), flown = pilot.resting();
+    let out = 0;
+    for (; out < 20 && (scan(s) > 0 || s.y - floor() < 10); out += DT) pilot.tick(0, 0, 1);
+    notes.push('helicopter let down ' + high.toFixed(0) + ' m onto the canopy at ' + where + ': ' + above.toFixed(2) + ' m above the ground after ' + t.toFixed(1) + ' s, ' + moved.toFixed(1) + ' m aside (at most ' + fast.toFixed(1) + ' m/s), ' + deep.toFixed(3) + ' m into a trunk; landed for pilot ' + flown + ', passenger ' + seen + '; climbed clear in ' + out.toFixed(1) + ' s');
+    if (above > FLY_HOVER + 0.05) fail('helicopter held up ' + above.toFixed(1) + ' m above the ground at ' + where + ' after collective down');
+    if (fast > 8) fail('the canopy flung the helicopter at ' + fast.toFixed(1) + ' m/s at ' + where);
+    if (deep > 0.05) fail('the helicopter ended ' + deep.toFixed(2) + ' m into a trunk at ' + where);
+    if (flown !== seen) fail('pilot (' + flown + ') and passenger (' + seen + ') disagree on the helicopter landed at ' + where);
+    if (land && !flown) fail('the helicopter let down over the clearing\'s edge at ' + where + ' did not land');
+    if (out >= 20) fail('the helicopter could not climb back out of the canopy at ' + where);
+    pilot.stop(false);
+    crafts.reset();
+  }
 }
 for (const n of notes) console.log('  ' + n);
 if (lostSeat) fail('a seated player\'s movement state lost the cabin seat after the charter deck pass in ' + lostSeat + ' frame(s)');
