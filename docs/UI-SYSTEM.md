@@ -77,7 +77,7 @@ Pick a radius by the component's height.
 | `--ui-r` | 6 | 40–80 px tall: list rows, tiles, cards inside a panel, prompts, groups |
 | `--ui-r-lg` | 8 | panels, HUD cards, toasts, popovers |
 | `--ui-r-xl` | 12 | dialogs, sheets, phone app icons, phone widgets |
-| `--ui-r-pill` | full | only round things: status dots, switch knobs, the minimap |
+| `--ui-r-pill` | full | only round things: status dots, switch knobs, the touch minimap |
 
 Nested corners stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, and children inside its padding use `--ui-r-inner`.
 

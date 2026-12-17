@@ -1,4 +1,4 @@
-// The wallet under the minimap, hidden while the balance is $0. It shows the wallet displays' one balance (economy/wallet.js
+// The wallet: the desktop minimap's bottom frame, or the chip under the touch minimap; its balance is hidden while it is $0. It shows the wallet displays' one balance (economy/wallet.js
 // shownBalance: the server's last confirmed one, so a predicted spend the server refuses never flashes up) and counts to
 // each new balance with a +/− delta beside it. While a casino round is still playing out (holdWallet) it stays put and
 // counts to the server's value when the round lands.
