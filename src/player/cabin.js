@@ -168,7 +168,7 @@ export class Cabin {
     P.deck = null;
     const S = SHAPE[CRAFTS[on.i].kind], d = S.doors.find((o) => o.seats.includes(on.seat)) || S.doors[0], p = crafts.poses[on.i];
     const [x, y, z] = toWorld(p, d.lx + Math.sign(d.lx) * 0.35, d.ly + 0.05, d.lz, this._w);
-    P.pos.set(x, y, z);
+    P.pos.set(x, Math.max(y, this.ctx.world.surface(x, z).h), z);
     P.heading = p.a + (d.lx > 0 ? Math.PI / 2 : -Math.PI / 2);
     P.grounded = false;
   }
