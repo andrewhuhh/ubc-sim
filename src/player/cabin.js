@@ -205,7 +205,7 @@ export class Cabin {
     let c0 = this.posture, c1 = 0, c2 = 0;
     if (on.seat === 0 && this.pilot.on === on.i) {
       const kind = CRAFTS[on.i].kind;
-      this.pilot.tick(fwd, side, kind === HELI ? (jump ? 1 : 0) - (crouch ? 1 : 0) : (sprint ? 1 : 0) - (crouch ? 1 : 0));
+      this.pilot.tick(fwd, side, (kind === HELI ? (jump ? 1 : 0) : jump || sprint ? 1 : 0) - (crouch ? 1 : 0));
       const D = this.pilot.shown;
       c0 = D.c0;
       c1 = D.c1;

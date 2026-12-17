@@ -167,7 +167,7 @@ export function toLocal(p, x, z, out = [0, 0]) {
 /**
  * Craft-local (lx, ly, lz) in world [x, y, z] for pose p, exactly as a mesh with rotation order 'YXZ' and rotation
  * (pitch, a, roll) draws it: pitch is three's x rotation (positive puts the nose down), roll its z rotation (positive
- * lifts the right side, a bank to the left).
+ * lifts the +x side, the craft's left: a bank to the right).
  */
 export function toWorld(p, lx, ly, lz, out = [0, 0, 0]) {
   const cp = Math.cos(p.pitch || 0), sp = Math.sin(p.pitch || 0), cr = Math.cos(p.roll || 0), sr = Math.sin(p.roll || 0);
