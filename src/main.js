@@ -1178,7 +1178,7 @@ function step(dt) {
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (interiors.hold(P, avatar, dt)) return;
   if (helm.hold(fwdIn, sideIn, jumpPressed)) return;
-  if (cabin.hold(fwdIn, sideIn, sprint, jumpHeld, crouchHeld)) {
+  if (cabin.hold(fwdIn, sideIn, playing && K.held(k, 'sprint'), jumpHeld, crouchHeld)) {
     jumpPressed = false;
     return;
   }

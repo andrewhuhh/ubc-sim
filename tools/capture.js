@@ -900,6 +900,11 @@ const UI = {
   async quickswap(arg) {
     return (await import('./capture-quickswap.js')).quickswapShot(arg);
   },
+  /** The flight controls on a touch phone, seated at the controls of craft `arg` (0 floatplane, 1 helicopter): the touch HUD and the seated prompt (tools/craftouch-test.mjs). */
+  async craftouch(arg) {
+    await UI.cinematic('hud');
+    return (await import('./capture-craftouch.js')).craftouch(arg, window.__cine.touch);
+  },
   async touchhold(arg) {
     await UI.cinematic('hud');
     return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
