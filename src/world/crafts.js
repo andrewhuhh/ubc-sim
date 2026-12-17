@@ -1,7 +1,6 @@
-import * as THREE from 'three';
 import { WATER_LEVEL, heightAt } from './terrain.js';
 import { STEP } from './physics.js';
-import { paintMaterial } from '../render/paint.js';
+import { craftMaterials, buildCraft } from './craftmodels.js';
 import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft, turnTo } from './craftdata.js';
 
 // The hidden aircraft (world/craftdata.js): the floatplane and the helicopter, built at boot while CRAFT_OPEN is on and
@@ -17,23 +16,16 @@ const EASE = 250, SNAP = 30;
 /** Feet within LAND m above a floor stand on it. */
 const LAND = 0.35;
 
-/** Stand-in geometry from the hull boxes, for when no model builder is given (checks and tools). */
-function boxes(i) {
-  const geos = SHAPE[CRAFTS[i].kind].hull.map(([x0, y0, z0, x1, y1, z1]) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
-  const root = new THREE.Group();
-  for (const g of geos) root.add(new THREE.Mesh(g));
-  return { root, parts: {} };
-}
-
 export class Crafts {
-  /** build(i, material) → { root, parts, ... } (world/craftmodels.js); without it, boxes. */
-  constructor({ scene, build = null }) {
-    this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: true, side: THREE.DoubleSide }));
-    this.materials = [this.mat];
+  constructor({ scene }) {
+    const mats = craftMaterials();
+    this.mats = mats;
+    this.materials = mats.list;
     this.homeY = CRAFTS.map((c) => (c.kind === FLOAT ? WATER_LEVEL : heightAt(c.home.x, c.home.z) + SHAPE[c.kind].rest));
     this.poses = CRAFTS.map(() => ({ x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 }));
     this.models = CRAFTS.map((c, i) => {
-      const m = build ? build(i, this.mat) : boxes(i);
+      const m = buildCraft(i, mats);
+      m.root = m.group;
       m.root.rotation.order = 'YXZ';
       m.root.visible = false;
       m.root.matrixAutoUpdate = false;
