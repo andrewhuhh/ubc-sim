@@ -5,6 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, MODES, writeState, stateBytes, regionName } from '../../src/net/protocol.js';
 import { MOVE } from '../region.js';
 import { BACK, CRAFT_TOP } from '../crafts.js';
+import { HARD } from '../../src/world/bounddata.js';
 import { CRAFTS, SHAPE, FLIGHT, HOME, SETTLE, CABIN, PARKED, FLOWN, SETTLING, homePose, craftPose, toWorld } from '../../src/world/craftdata.js';
 
 // The region's craft records (server/crafts.js): who sits where in the floatplane and the helicopter, where a flown
@@ -246,6 +247,33 @@ describe('craft records', () => {
     expect(r[1]).toBe(PARKED);
     pilot.ws.close(1000);
     p2.ws.close(1000);
+  });
+
+  it('takes a floatplane at rest only on the sea or on the surface it reports, and nothing outside HARD', async () => {
+    const room = newRoom(), d = door(PLANE);
+    const pilot = await player(room, d.x, d.z, 'Taxi');
+    await seat(pilot, PLANE, 0);
+    const got = await inRegion(room, (r) => {
+      const c = conn(r, pilot), t = r.clock() + 100, land = { x: -300, z: -300 }, out = [];
+      r.clock = () => t;
+      r.crafts.recs[PLANE] = [PLANE, FLOWN, land.x, 40, land.z, 0, 0, 0, 0, 0, 0, 0, t - 1000, pilot.tid, 10];
+      r.crafts.meta[PLANE].bank = MOVE.span;
+      c.pos = { x: land.x - 0.34, y: 42.3, z: land.z + 1.6 };
+      r.crafts.message(c, 'craft', [PLANE, land.x, 40, land.z, 0, 0, 0, 0, 0, 0, 0, 10], t);
+      out.push(r.crafts.rec(PLANE)[12] === t);
+      r.crafts.message(c, 'craft', [PLANE, land.x, 39.5, land.z, 0, 0, 0, 0, 0, 0, 0, 39.3], t + 50);
+      out.push(r.crafts.rec(PLANE)[12] === t + 50);
+      const edge = HARD[2] - 2;
+      r.crafts.recs[PLANE] = [PLANE, FLOWN, edge, 60, 0, Math.PI / 2, 0, 0, 40, 0, 0, 0, t, pilot.tid, -1.1];
+      c.pos = { x: edge + 1.6, y: 62.3, z: 0.34 };
+      r.crafts.message(c, 'craft', [PLANE, edge + 4, 60, 0, Math.PI / 2, 0, 0, 40, 0, 0, 0, -1.1], t + 100);
+      out.push(r.crafts.rec(PLANE)[12] === t + 100);
+      r.crafts.message(c, 'craft', [PLANE, edge + 1.9, 60, 0, Math.PI / 2, 0, 0, 40, 0, 0, 0, -1.1], t + 150);
+      out.push(r.crafts.rec(PLANE)[12] === t + 150);
+      return out;
+    });
+    expect(got).toEqual([false, true, false, true]);
+    pilot.ws.close(1000);
   });
 
   it('sends a late joiner the craft away from home and its crew, and keeps records over a restart', async () => {
