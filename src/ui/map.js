@@ -308,7 +308,7 @@ function fightZone(g, [cx, cy], r, tint, label) {
   g.restore();
 }
 
-/** A name over a minimap marker at (x, y), or under it near the top edge, kept inside W and clear of the boxes in taken; false when it can't fit. */
+/** A name over a minimap marker at (x, y), or under it, kept inside W and H and clear of the boxes in taken (the arrow, N, every map mark, pinned and edge-held players, and the names placed before it); false when it can't fit. */
 function placeLabel(g, x, y, name, W, H, taken) {
   g.font = '700 11px system-ui, sans-serif';
   const w = g.measureText(name).width + 6, h = 14, lx = Math.max(w / 2, Math.min(W - w / 2, x));
@@ -388,41 +388,44 @@ export class Minimap {
       const t = Math.min(1, (cx - 8) / Math.abs(dx || 1e-9), (cy - 8) / Math.abs(dy || 1e-9));
       return t < 1 ? [cx + dx * t, cy + dy * t] : [x, y];
     };
+    const taken = [[cx - 10, cy - 10, cx + 10, cy + 10]], mark = ([x, y], r) => (taken.push([x - r, y - r, x + r, y + r]), [x, y]);
     for (const cp of m.checkpoints || []) {
       if (cp.done) continue;
-      const [x, y] = clampEdge(toScreen(cp.x, cp.z));
+      const [x, y] = mark(clampEdge(toScreen(cp.x, cp.z)), 6);
       dot(g, x, y, 5, '#f2a900');
     }
     for (const plant of m.plants || []) {
-      const [x, y] = clampEdge(toScreen(plant.x, plant.z));
+      const [x, y] = mark(clampEdge(toScreen(plant.x, plant.z)), 6);
       activePlantDot(g, x, y, 5);
     }
     for (const f of m.frenzies || []) {
-      const [x, y] = clampEdge(toScreen(f.x, f.z));
+      const [x, y] = mark(clampEdge(toScreen(f.x, f.z)), 7);
       frenzyDot(g, x, y, 6);
     }
-    if (m.home) homeIcon(g, ...clampEdge(toScreen(m.home.x, m.home.z)), 0.85);
+    if (m.home) homeIcon(g, ...mark(clampEdge(toScreen(m.home.x, m.home.z)), 8), 0.85);
     for (const w of m.waypoints || []) {
-      const [x, y] = clampEdge(toScreen(w.x, w.z));
+      const [x, y] = mark(clampEdge(toScreen(w.x, w.z)), 7);
       waypointDot(g, x, y, 6);
     }
     for (const p of m.pings || []) {
-      const [x, y] = clampEdge(toScreen(p.x, p.z));
+      const [x, y] = mark(clampEdge(toScreen(p.x, p.z)), 10);
       pingDot(g, x, y, 4, p);
     }
     const named = [];
     for (const p of m.players) {
       const s = toScreen(p.x, p.z), [x, y] = clampEdge(s), on = x === s[0] && y === s[1];
+      if (p.pinned || !on) mark([x, y], p.friend ? 7 : 6);
       playerDot(g, x, y, p, round && on);
       if (!round && on) named.push([p, x, y]);
     }
+    const north = this.northUp ? null : mark(clampEdge(toScreen(m.player.x, m.player.z - 10000)), 6);
     if (named.length) {
-      const taken = [[cx - 10, cy - 10, cx + 10, cy + 10]], rank = (p) => (p.pinned ? 0 : p.friend ? 1 : 2);
+      const rank = (p) => (p.pinned ? 0 : p.friend ? 1 : 2);
       for (const [p, x, y] of named.sort((a, b) => rank(a[0]) - rank(b[0]))) placeLabel(g, x, y, p.name, W, H, taken);
     }
     arrow(g, cx, cy, rot + Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 9, '#002145');
-    if (!this.northUp) {
-      const [nx, ny] = clampEdge(toScreen(m.player.x, m.player.z - 10000));
+    if (north) {
+      const [nx, ny] = north;
       g.fillStyle = '#002145';
       g.font = '700 11px system-ui, sans-serif';
       g.textAlign = 'center';
