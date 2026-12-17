@@ -53,7 +53,7 @@ async function mount(context, query = '', arg = 'track') {
     held.register({ id: 'inventory', key: 'book', root: inventory, onKey: () => false });
     held.register({ id: 'phone', key: 'phone', free: true, root: document.createElement('div'), onKey: () => false });
     const base = {
-      $: (id) => document.getElementById(id), available, K, norm, WORLD_ESC: E.WORLD_ESC, held, handbook: nb, state: 'play', phone: { app: null },
+      $: (id) => document.getElementById(id), tracker: window.journalhud.tracker, available, K, norm, WORLD_ESC: E.WORLD_ESC, held, handbook: nb, state: 'play', phone: { app: null },
       P: {}, fishing: { busy: false }, jumpPressed: false, mp: { chat: { isOpen: false } }, busStops: { open: false }, knockcam: { active: false }, partyHud: null, keys: new Set(),
       openGuide() {}, openPhone() {}, openMap() {}, setState() {},
     };
@@ -63,6 +63,8 @@ async function mount(context, query = '', arg = 'track') {
     run(line('const isTyping = ').replace('const isTyping', 'isTyping'));
     run(line('handbook.onCue = '));
     run(line('handbook.cueOwner = '));
+    run(line('tracker.onQuest = '));
+    run(line('handbook.dock(tracker.quest)'));
     run(line("$('inv-btn').addEventListener('click'"));
     addEventListener('keydown', fn(listener("  if (isTyping(e) || !held.active || state !== 'play') return;")), true);
     addEventListener('keydown', fn(listener("  if (isTyping(e) || state !== 'play') return;\n  if (K.is(e, 'tips'))")));
@@ -92,7 +94,7 @@ async function desktop() {
   let page = await mount(context);
   assert.deepEqual(await state(page), { active: null, page: null, chip: 'J' });
   assert.equal(await page.locator('#inv-btn kbd').textContent(), 'I');
-  assert.equal(await page.evaluate(() => T.nb.cue.parentElement.id), 'hud', 'the Notebook button left the top-right row on desktop');
+  assert.equal(await page.evaluate(() => journalhud.measure().cue), 'quest-row', 'the Notebook button sits beside the quest under the waypoint');
 
   await page.keyboard.press('j');
   assert.deepEqual(await state(page), { active: 'notebook', page: 'quests', chip: '' });
@@ -274,13 +276,67 @@ async function desktop() {
   await context.close();
 }
 
+const STATES = {
+  none: [], quest: ['quest'], way: ['way'], courier: ['courier'], race: ['race'], track: ['way', 'quest'], mixed: ['way', 'courier', 'quest'], raceOver: ['way', 'quest', 'race'],
+};
+const EXPECT = { none: 'row', quest: 'tracker', way: 'row', courier: 'row', race: 'row', track: 'quest-row', mixed: 'quest-row', raceOver: 'row' };
+
+// Each state on one page, in both directions: the button docks beside the quest group the tracker draws, else right after
+// Inventory, with no overlap, no indent, a live J chip and a working click and J.
+async function docking(width, height, party) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  const page = await mount(context, '', party ? 'party' : '');
+  const order = ['none', 'quest', 'track', 'mixed', 'raceOver', 'mixed', 'courier', 'way', 'race', 'quest', 'none', 'way', 'track', 'quest', 'none'];
+  for (const name of order) {
+    const at = width + 'x' + height + (party ? ' party' : '') + ' ' + name;
+    const m = await page.evaluate((views) => {
+      const { tracker, views: show, measure } = journalhud;
+      for (const by of ['race', 'track', 'courier', 'quest']) tracker.clear(by);
+      for (const v of views) (v === 'way' ? show.way : show[v])();
+      T.frame();
+      const m = measure(), cue = T.nb.cue, r = cue.getBoundingClientRect();
+      const quest = tracker.quest, group = quest && (quest === tracker.el ? tracker.el : quest).getBoundingClientRect();
+      return { ...m, next: cue.nextElementSibling?.id ?? null, hit: cue.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), group: group && [Math.round(group.left), Math.round(group.top), Math.round(group.right), Math.round(group.bottom)], left: Math.round(tracker.el.getBoundingClientRect().left), party: parseFloat(getComputedStyle(document.getElementById('hud')).getPropertyValue('--party-w')) || 0 };
+    }, STATES[name]);
+    const where = m.cue.startsWith('row:') ? 'row' : m.cue;
+    assert.equal(where, EXPECT[name], at + ': the button docks ' + EXPECT[name]);
+    if (where === 'row') {
+      assert.equal(m.cue, 'row:inv-btn', at + ': right after Inventory');
+      assert.equal(m.next, 'phone-btn', at + ': before Phone, no gap');
+      const inv = m.boxes['inv-btn'], cue = m.boxes['nb-cue'], phone = m.boxes['phone-btn'];
+      assert.equal(cue[0] - inv[2], phone[0] - cue[2], at + ': even spacing in the row');
+      assert.equal(cue[1], inv[1], at + ': on the row');
+    } else {
+      const cue = m.boxes['nb-cue'];
+      assert.ok(cue[0] >= m.group[2], at + ': right of the quest group');
+      assert.ok(cue[1] < m.group[3] && cue[3] > m.group[1], at + ': level with the quest group');
+      assert.ok(cue[2] <= width, at + ': on screen');
+    }
+    if (m.boxes.tracker) assert.equal(m.left, 16 + (height <= 500 ? m.party : 0), at + ': no indent for the button');
+    assert.deepEqual(m.overlaps, [], at + ': nothing overlaps');
+    assert.ok(m.hit, at + ': the button takes its own click');
+    assert.equal(m.keys['nb-cue'], 'J', at + ': the J chip shows');
+  }
+  for (const name of ['none', 'track', 'quest']) {
+    await page.evaluate((views) => { const { tracker, views: show } = journalhud; for (const by of ['race', 'track', 'courier', 'quest']) tracker.clear(by); for (const v of views) show[v](); T.frame(); }, STATES[name]);
+    await page.locator('#nb-cue').click();
+    assert.deepEqual(await state(page), { active: 'notebook', page: 'quests', chip: '' }, name + ': a click opens Quests');
+    await page.keyboard.press('j');
+    assert.equal((await state(page)).active, null, name + ': J puts it away');
+    await page.keyboard.press('j');
+    assert.equal((await state(page)).page, 'quests', name + ': J opens Quests');
+    await closeAll(page);
+  }
+  await page.close();
+  await context.close();
+}
+
 async function layout() {
   for (const [width, height] of [[1280, 800], [820, 480], [1024, 500]]) {
     const context = await browser.newContext({ viewport: { width, height } });
-    for (const arg of ['', 'track,party', 'track,long,party', 'long,home']) {
+    for (const arg of ['', 'track,party', 'track,long,party', 'long,home', 'way,courier,quest,party']) {
       const page = await mount(context, '', arg);
-      await page.evaluate(() => document.fonts.ready);
-      const stats = await page.evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return window.capture.stats; });
+      const stats = await page.evaluate(async () => { await document.fonts.ready; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return journalhud.measure(); });
       assert.deepEqual(stats.overlaps, [], width + 'x' + height + ' ' + arg + ': nothing overlaps, the location line included');
       for (const id of ['nb-cue', 'location', ...(arg.includes('track') ? ['tracker'] : [])]) assert.ok(stats.boxes[id], width + 'x' + height + ' ' + arg + ': ' + id + ' shows');
       const r = stats.boxes.tracker;
@@ -294,7 +350,10 @@ async function layout() {
 async function touch(width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2.625 });
   const page = await mount(context);
-  assert.equal(await page.evaluate(() => T.nb.cue.parentElement.id), 'hud-btns', 'touch keeps the Notebook in its top row');
+  for (const views of [['way', 'quest'], [], ['quest'], ['race']]) {
+    const parent = await page.evaluate((views) => { const { tracker, views: show } = journalhud; for (const by of ['race', 'track', 'courier', 'quest']) tracker.clear(by); for (const v of views) show[v](); return T.nb.cue.parentElement.id; }, views);
+    assert.equal(parent, 'hud-btns', 'touch keeps the Notebook in its top row with ' + (views.join('+') || 'no view'));
+  }
   assert.ok(await page.locator('#inv-btn').isHidden(), 'no second Inventory button on touch');
   assert.ok(await page.locator('#t-bag').isVisible());
   assert.equal(await page.locator('.hud-btn kbd:visible').count(), 0, 'no keycaps on touch');
@@ -312,6 +371,7 @@ async function touch(width, height) {
 try {
   await desktop();
   await layout();
+  for (const [w, h, party] of [[1280, 800, false], [1280, 800, true], [820, 480, true], [820, 480, false]]) await docking(w, h, party);
   await touch(412, 915);
   await touch(360, 740);
   assert.deepEqual(errors, []);

@@ -1440,6 +1440,8 @@ function step(dt) {
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside && !hubs.busy, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ quests: quests.book, player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
+tracker.onQuest = (el) => handbook.dock(el);
+handbook.dock(tracker.quest);
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
 Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
 const knockcam = new KnockCam({
