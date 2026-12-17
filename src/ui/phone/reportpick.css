@@ -7,4 +7,3 @@
 .rp-hint { color: var(--ui-red); font-size: var(--ui-t-xs); }
 .rp-hint:empty { display: none; }
 .rp-dialog .ui-dialog-head { padding-right: calc(var(--ui-pad) + var(--ui-x-size)); }
-.rp-esc { margin-left: auto; }

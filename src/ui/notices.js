@@ -48,7 +48,6 @@ export class Notices {
     Object.assign(ctx.phone.ctx, {
       answer: (n, i) => this.answer(n, i),
       attach: (el, n, close) => this.attach(el, n, close),
-      bannerActs: (n, reserved) => this.bannerActs(n, reserved),
     });
     ctx.el.addEventListener('click', (e) => {
       const t = this.live;
@@ -177,14 +176,6 @@ export class Notices {
     return ownsEsc(owner) ? owner : null;
   }
 
-  bannerActs(note, reserved) {
-    const t = this.live;
-    if (TOUCH || !t || t.el === this.ctx.el) return null;
-    t.reserved = note === t.note && reserved && this.owner(t) ? WORLD.concat(reserved) : null;
-    this.choices(t, t.reserved);
-    return t.reserved ? t.box : null;
-  }
-
   choices(t, reserved) {
     t.keys ??= t.body ? [t.body, ...t.box.children] : [...t.box.children];
     if (t.body) choice(t.body, '9', reserved);
@@ -197,7 +188,7 @@ export class Notices {
     if (TOUCH) return;
     const t = this.live, owner = this.owner(t);
     if (!owner) return this.clearKeys();
-    this.choices(t, owner === WORLD_ESC ? WORLD : t.reserved);
+    this.choices(t, owner === WORLD_ESC ? WORLD : null);
     if (t.note.ask) return;
     const b = t.box.children[0];
     const code = granted === t && enabled(b) && K.live('interact') && K.bound('interact').find(interact);
@@ -208,7 +199,7 @@ export class Notices {
 
   onKey(e, target) {
     const t = this.live;
-    const native = t && (e.target?.closest?.('.note-acts') === t.box || e.target === t.body);
+    const native = t?.el === this.ctx.el && (e.target?.closest?.('.note-acts') === t.box || e.target === t.body);
     if (native && ['Enter', 'Space'].includes(norm(e.code)) && (modified(e) || !this.owner(t))) {
       e.preventDefault();
       return true;

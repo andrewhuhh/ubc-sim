@@ -176,6 +176,21 @@ jobs:
       - name: Phone home screen and app places
         if: matrix.part == 2
         run: node tools/phonehome-test.mjs
+      - name: Phone takes no shortcuts and keeps native input
+        if: matrix.part == 2
+        run: node tools/phone-input-test.mjs
+      - name: Phone keyboard confirm on irreversible actions
+        if: matrix.part == 2
+        run: node tools/keyconfirm-test.mjs
+      - name: Phone money safety (Market and Bank)
+        if: matrix.part == 2
+        run: node tools/phonemoney-test.mjs
+      - name: Phone social, invite and Courier actions
+        if: matrix.part == 2
+        run: node tools/phonesocial-test.mjs
+      - name: Phone photos, camera and Controls
+        if: matrix.part == 2
+        run: node tools/phonemedia-test.mjs
       - name: Wallet displays follow the server's balance
         if: matrix.part == 2
         run: node tools/wallet-test.mjs

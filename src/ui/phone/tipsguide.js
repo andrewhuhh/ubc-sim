@@ -325,7 +325,6 @@ function browse(el, selected) {
   const locked = (group) => group.topics.filter((row) => indexable(row) && !readable(row, shown)).length;
   el.innerHTML = '<header class="tg-cover">' + skyline + '<div><small>UBC SIMULATOR</small><h3 tabindex="-1">Campus field guide</h3></div></header>' +
     '<div class="tg-index-label"><b>By situation</b><span>' + groups.length + ' chapters</span></div>' +
-    (TOUCH ? '' : '<p class="ui-legend tg-keys"><span><kbd class="ui-key sm">Tab</kbd>Next</span><span><kbd class="ui-key sm">Enter</kbd>Open</span></p>') +
     groups.map((group, i) => '<details class="tg-group tg-' + group.color + '"' + (group === selected ? ' open' : '') + '><summary><span class="tg-icon">' + illustration(group.icon) + '</span><span><strong>' + group.title + '</strong><small>' + group.sample + '</small></span><i aria-hidden="true"></i></summary><div class="tg-topics">' +
       group.topics.filter((row) => indexable(row) && readable(row, shown)).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">' + icon('chevron-right', 'sm') + '</i></button>').join('') +
       (locked(group) ? '<p class="tg-locked">' + icon('lock', 'sm') + '<span>' + locked(group) + ' locked</span></p>' : '') + '</div></details>').join('');

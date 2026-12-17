@@ -37,7 +37,7 @@ export async function levelnote(arg = '8', frames) {
     $('hud').hidden = next === 'intro';
     document.body.classList.toggle('intro', next === 'intro');
   };
-  const phone = new Phone({ root: $('phone'), place: 'UBC', name: () => 'Sam', look: () => null, play: () => start(true), isOut: () => held?.active === 'phone', escOwner: () => held?.esc, shortcutBusy: () => false, putAway: () => held.close(), buzz: (n) => log.push('buzz:' + n) });
+  const phone = new Phone({ root: $('phone'), place: 'UBC', name: () => 'Sam', look: () => null, play: () => start(true), isOut: () => held?.active === 'phone', shortcutBusy: () => false, putAway: () => held.close(), buzz: (n) => log.push('buzz:' + n) });
   const notices = new Notices({ phone, el: $('toast'), toast, out: () => held?.active === 'phone', phoneEsc: () => held.esc, open: (app, topic) => (openPhone(app, false, topic), held.active === 'phone'),
     ready: () => state === 'play', hudFree: () => state === 'play' && !document.hidden && uiOn && !busy && !held.active && !notices.live && $('toast').hidden && $('hud').checkVisibility({ visibilityProperty: true }) });
   function openPhone(app, direct = false, topic) {
@@ -54,7 +54,7 @@ export async function levelnote(arg = '8', frames) {
     setState('play');
   }
   held = new Held({ player: {}, blocked: (obj) => busy || (state !== 'play' && !obj.anyState), release: noop, lock: noop });
-  held.register({ id: 'phone', key: 'phone', free: true, anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back(), onClose: () => phone.onClose() });
+  held.register({ id: 'phone', key: 'phone', free: true, anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e), onEsc: () => phone.back(), onClose: () => phone.onClose() });
   const transcript = transcriptApp({ phone, hud: (n, shown) => notices.hud(n, shown) });
   phone.addApp(transcript);
   document.body.classList.add('intro');
@@ -73,7 +73,6 @@ export async function levelnote(arg = '8', frames) {
     }
     if (held.active === 'phone') {
       $('phone').classList.add('held-in');
-      phone.syncShortcuts(held.esc);
     }
     requestAnimationFrame(frame);
   };

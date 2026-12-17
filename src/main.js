@@ -336,7 +336,6 @@ const phone = new Phone({
   onboardPath,
   play: () => start(true),
   isOut: () => held?.active === 'phone',
-  escOwner: () => held?.esc,
   shortcutBusy: () => mp.chat.isOpen || focused() || clubs.busy,
   putAway: () => held.close(),
   noted: tabIcon.waiting,
@@ -1432,7 +1431,7 @@ handbook.cueOwner = () => !mp.chat.isOpen && !busStops.open && !knockcam.active 
 held.register({ id: 'notebook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => handbook.onKey(e), onOpen: () => handbook.show(true, held.esc), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
-  if (!app) return phone.onKey(e, held.esc);
+  if (!app) return phone.onKey(e);
   if (e.repeat) return true;
   if (phone.app === app) held.close();
   else phone.openApp(app);
@@ -1524,11 +1523,7 @@ const photo = new PhoneCamera({
 phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
 linkNotebook(handbook);
-phone.addApp({
-  id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos),
-  shortcutRoot: (e) => fullMap.shortcutRoot(e),
-  shortcutSelection: () => fullMap.controls.querySelector('button:focus'),
-});
+phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, onOpen: () => fullMap.open(P.pos) });
 const messages = messagesApp({ social, safety: mp.safety, toast, tips, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
@@ -1848,7 +1843,6 @@ const markers = () => ({
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
-  shortcutOwner: held.esc,
   physics,
   places: places.list,
   markers: () => ({ ...markers(), stops: busStops.markers() }),
@@ -2194,7 +2188,6 @@ function frame(now) {
   knockcam.update(dt);
   prof.lap('knockcam');
   held.update(dt);
-  if (held.active === 'phone') phone.syncShortcuts(held.esc);
   partyHud?.syncShortcut();
   syncClose(dismissFree());
   study.update(dt);

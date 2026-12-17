@@ -1,6 +1,7 @@
 // The home group's contextual keys in isolated Chromium (real modules, inert callbacks, no network writes): the leasing
-// sheet (lease.js), the Decor app (ui/phone/decor.js through the phone dispatcher), the decorating dock (ui/decorbar.js),
-// the paint strip (ui/paintbar.js) and the recall button and pill (recall.js), on desktop and two touch sizes.
+// sheet (lease.js), the decorating dock (ui/decorbar.js),
+// the paint strip (ui/paintbar.js) and the recall button and pill (recall.js), on desktop and two touch sizes. The
+// phone's Decor app (ui/phone/decor.js) takes none.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -205,152 +206,33 @@ try {
     await p.close();
   }
 
-  // The Decor app through the real phone dispatcher.
+  // The phone's Decor app takes no shortcuts: its keys do nothing, and a click or tap still acts at once.
   const phoneSetup = async (page) => page.evaluate(async () => {
     const { Held } = await import('/src/player/held.js');
     const { opensChat } = await import('/src/core/chatkey.js');
     const { phone } = homeFixture;
     const held = new Held({ player: {}, blocked: () => false, release() {}, lock() {} });
-    phone.ctx.shortcutBusy = () => !!window.chat;
-    held.register({ id: 'phone', key: 'phone', free: true, root: phone.root, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.register({ id: 'phone', key: 'phone', free: true, root: phone.root, onKey: (e) => phone.onKey(e), onEsc: () => phone.back() });
     held.open('phone');
     phone.root.classList.add('held-in');
-    window.sync = () => phone.syncShortcuts(held.esc);
     record(phone.root, '[data-act]', (b) => [b.dataset.act, b.dataset.id || b.dataset.i || '']);
     addEventListener('keydown', (e) => {
       if (opensChat(e, true) || e.target.matches?.('input, textarea, select')) return;
       if (held.keydown(e)) e.preventDefault();
     }, true);
-    sync();
   }).then(() => page.waitForFunction(() => {
     const top = homeFixture.phone.root.getBoundingClientRect().top, still = top === window.lastTop;
     window.lastTop = top;
     return still;
   }, null, { polling: 100 }));
-  p = await mount('decor&arg=away');
-  await phoneSetup(p);
-  assert.equal(await cap(p, '[data-act="home"]'), 'G');
-  await key(p, '9', '4');
-  await check(p);
-  await key(p, 'PageDown');
-  const first = await p.locator('.money-selected').getAttribute('data-open');
-  assert.equal(await cap(p, '.money-selected .ph-decor-detail'), '4');
-  assert.equal(await cap(p, '.money-selected [data-act="buy"]'), '9');
-  assert.equal(await p.locator('.ph-decor-list li:not(.money-selected) [data-act="buy"]').first().evaluate((b) => getComputedStyle(b, '::before').display), 'none');
-  await key(p, '9');
-  await armed(p, new RegExp('Buy .* · \\$'));
-  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-armed.png' : undefined });
-  await check(p);
-  await p.keyboard.down('9');
-  await wait(p);
-  await p.keyboard.down('9');
-  await p.keyboard.up('9');
-  await check(p);
-  await key(p, 'PageDown');
-  await armed(p);
-  assert.equal(await p.locator('.money-selected').getAttribute('data-open'), first);
-  await key(p, 'Escape');
-  await none(p);
-  await key(p, 'PageDown', 'PageUp', '9');
-  await wait(p);
-  await key(p, '9');
-  await check(p, ['buy', first]);
-  await p.locator('.ph-decor-list li:nth-child(3) [data-act="buy"]').click();
-  const third = await p.locator('.ph-decor-list li:nth-child(3)').getAttribute('data-open');
-  await check(p, ['buy', third]);
-  await none(p);
-  await p.evaluate(() => document.activeElement.blur());
-  await key(p, ']');
-  assert.equal(await p.locator('.ph-decor-tabs .on').getAttribute('data-tab'), 'floor');
-  await key(p, 'PageDown', '4');
-  const opened = await p.evaluate(() => homeFixture.phone.title.textContent);
-  await key(p, '9');
-  await armed(p, /Buy .* · \$/);
-  await key(p, 'Escape');
-  await none(p);
-  await key(p, 'Escape');
-  assert.equal(await p.locator('.money-selected .ph-decor-name b').textContent(), opened);
-  await p.evaluate(() => K.set('track', 0, 'Semicolon'));
-  assert.equal(await cap(p, '[data-act="home"]'), ';');
-  await key(p, 'Semicolon');
-  await check(p, ['home', '']);
-  await p.evaluate(() => K.reset());
-  for (const code of ['Enter', 'NumpadEnter']) {
-    await p.evaluate(() => document.activeElement?.blur());
-    await hold(p, code, '.money-selected [data-act="buy"]');
-    await check(p);
-    await none(p);
-  }
-  await p.evaluate(() => document.activeElement.blur());
-  for (const block of ['modal()', 'window.chat = true']) {
-    await p.evaluate(block);
-    await key(p, 'PageDown', '9');
-    await none(p);
-    await check(p);
-    await p.evaluate(() => { if (window.chat) window.chat = false; else unmodal(); });
-  }
-  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-away.png' : undefined });
-  await p.close();
-
-  p = await mount('decor&arg=home');
-  await phoneSetup(p);
-  await key(p, '5');
-  await check(p, ['arrange', '']);
-  await key(p, 'PageDown', '9');
-  const row = await p.locator('.money-selected').getAttribute('data-open');
-  const act = await p.evaluate(() => document.querySelector('.money-selected [data-act]')?.dataset.act);
-  await none(p);
-  if (act) await check(p, [act, act === 'place' ? await p.locator('.money-selected [data-act]').getAttribute('data-i') : row]);
-  await p.evaluate(() => document.querySelector('[data-open="desklamp"] .ph-decor-name').click());
-  assert.equal(await p.locator('.ph-decor-page .money-steps').count(), 0);
-  await key(p, '1');
-  await check(p, ['lamp', '4']);
-  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-lamp.png' : undefined });
-  // Up to DECOR_MAX lamps of one kind can be out: every one is reachable through the lamp selection, kept by place.
-  const lamps = async () => p.evaluate(() => [...document.querySelectorAll('[data-act="lamp"]')].map((b) => [b.dataset.i, getComputedStyle(b, '::before').content !== 'none' && b.dataset.keycap ? b.dataset.keycap : null, b.classList.contains('money-selected')]));
-  const reopen = () => p.evaluate(async () => {
-    document.querySelector('.ph-up').click();
-    document.querySelector('[data-open="desklamp"] .ph-decor-name').click();
-  });
-  await p.evaluate(async () => {
-    const [{ economy }, { DECOR_MAX }] = await Promise.all([import('/src/net/ledger.js'), import('/src/activities/residences/decordata.js')]);
-    const list = economy().home.decor;
-    for (let n = 0; n < 11; n++) list.push({ id: 'desklamp', s: 0.25 + n * 0.25, t: 1, r: 0 });
-    window.lampMax = DECOR_MAX;
-  });
-  await reopen();
-  let shown = await lamps();
-  assert.equal(shown.length, 12);
-  assert.ok(await p.evaluate(() => lampMax) > 6, 'more than six lamps can be out');
-  assert.deepEqual(shown.filter(([, k]) => k).map(([i, k]) => [i, k]), [['4', '1']]);
-  for (let n = 0; n < 11; n++) await key(p, 'PageDown');
-  shown = await lamps();
-  assert.deepEqual(shown.filter(([, k]) => k).map(([i, k, on]) => [i, k, on]), [[shown.at(-1)[0], '1', true]]);
-  await key(p, '1');
-  await check(p, ['lamp', shown.at(-1)[0]]);
-  await p.evaluate(async () => { const { economy } = await import('/src/net/ledger.js'); economy().home.decor.splice(0, 1); });
-  await reopen();
-  shown = await lamps();
-  assert.equal(shown.at(-1)[1], '1', 'a removal ahead keeps the same lamp selected');
-  await key(p, '1');
-  await check(p, ['lamp', String(+shown.at(-1)[0])]);
-  await p.evaluate(async () => { const { economy } = await import('/src/net/ledger.js'); economy().home.decor.pop(); });
-  await reopen();
-  shown = await lamps();
-  assert.equal(shown.length, 11);
-  assert.equal(shown[0][1], '1', 'the selected lamp gone, the first takes Choice 1');
-  await key(p, 'PageUp');
-  shown = await lamps();
-  assert.equal(shown.at(-1)[1], '1', 'PgUp from the first wraps to the last reachable lamp');
-  await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-lamps.png' : undefined });
-  await p.close();
-
-  for (const opts of TOUCH) {
+  for (const opts of [DESKTOP, ...TOUCH]) {
     p = await mount('decor&arg=away', opts);
     await phoneSetup(p);
-    await key(p, 'PageDown', '9');
-    assert.equal(await p.locator('#phone [data-keycap], .money-steps, .money-selected').count(), 0);
-    await p.locator('.ph-decor-list li:nth-child(2) [data-act="buy"]').tap();
+    await key(p, '9', '4', '5', 'g', 'PageDown', 'PageUp');
+    await check(p);
+    assert.equal(await p.locator('#phone [data-keycap], #phone [data-shortcut], .money-steps, .money-selected, .ph-decor-detail').count(), 0);
+    const buy = p.locator('.ph-decor-list li:nth-child(2) [data-act="buy"]');
+    await (opts.hasTouch ? buy.tap() : buy.click());
     assert.equal((await p.evaluate(() => calls.splice(0))).length, 1);
     await none(p);
     await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/decor-' + opts.viewport.width + '.png' : undefined });
