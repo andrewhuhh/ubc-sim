@@ -2208,7 +2208,7 @@ function frame(now) {
     }
     simulate(TICK);
   }
-  aboard.update();
+  if (!cabin.seated) aboard.update();
   if (n) {
     for (const t of shown) t.end();
     view.end();
