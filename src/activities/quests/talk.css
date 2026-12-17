@@ -16,7 +16,7 @@
 .talk-btn .ui-key { text-shadow: none; }
 .talk-btn small { opacity: 0.8; font-size: var(--ui-t-sm); }
 .talk-btn.gone { visibility: hidden; }
-.talk-on #touch, .talk-on #hud-btns, .talk-on #minimap, .talk-on #map-key, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt, .talk-on #tip-stack { visibility: hidden; }
+.talk-on #touch, .talk-on #hud-btns, .talk-on #nb-cue, .talk-on #minimap, .talk-on #map-key, .talk-on #t-bag, .talk-on #t-chips, .talk-on #prompt, .talk-on #tip-stack { visibility: hidden; }
 .touch .talk-ctl { left: auto; transform: none; right: calc(var(--ui-safe-r, 0px) + var(--ui-s4)); bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6)); flex-direction: column; align-items: flex-end; gap: var(--ui-gap); }
 .touch .talk-panel { left: calc(var(--ui-safe-l, 0px) + var(--ui-s3)); right: calc(var(--ui-safe-r, 0px) + var(--ui-s3)); width: auto; transform: none; bottom: calc(var(--ui-safe-b, 0px) + var(--ui-s6) + var(--ui-hit-touch) * 2.3 + var(--ui-gap) * 2); }
 .touch .talk-focus .talk-next { min-height: calc(var(--ui-hit-touch) * 1.3); min-width: calc(var(--ui-hit-touch) * 2.6); padding: 0 var(--ui-inset-lg); font-size: var(--ui-t-lg); }

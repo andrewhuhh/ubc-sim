@@ -145,6 +145,7 @@ import { Aircraft } from './world/aircraft.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
+import { available } from './ui/kit/shortcut.js';
 import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
@@ -1427,7 +1428,7 @@ held = new Held({
   stow: (on) => { clubGear.stowed = fight.stowed = fishing.stowed = on; },
   posing: () => !!selfie,
 });
-handbook.cueOwner = () => !mp.chat.isOpen && !busStops.open && !knockcam.active && (held.free ? held.esc : WORLD_ESC);
+handbook.cueOwner = () => !mp.chat.isOpen && !busStops.open && !knockcam.active && (held.free ? held.esc : !held.active && WORLD_ESC);
 held.register({ id: 'notebook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => handbook.onKey(e), onOpen: () => handbook.show(true, held.esc), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
@@ -1954,6 +1955,7 @@ $('tips-btn').addEventListener('click', () => openGuide());
 $('feedback-btn').addEventListener('click', () => feedback.show());
 $('btn-feedback').addEventListener('click', () => feedback.show());
 $('parcels-btn').addEventListener('click', () => (held.active === 'parcels' ? held.close() : held.open('parcels') && setState('play')));
+$('inv-btn').addEventListener('click', (e) => available(e.currentTarget) && (held.active === 'inventory' ? held.close() : held.open('inventory') && setState('play')));
 
 let creditsTimer = 0;
 function fadeCredits(ms) {

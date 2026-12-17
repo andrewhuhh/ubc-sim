@@ -254,10 +254,10 @@ async function desktop() {
   assert.ok(await page.locator('#notebook').isHidden());
   assert.equal(await page.locator('#nb-cue kbd').textContent(), 'J');
   await page.evaluate(() => { pushEsc(cover); book.cueSync(); });
+  assert.equal(await page.locator('#nb-cue kbd').textContent(), 'J', 'a world Esc holder (a rod, a find card) keeps the J chip');
   await key('j');
-  assert.ok(await page.locator('#notebook').isHidden());
-  assert.ok(await page.locator('#nb-cue kbd').isHidden());
-  await page.evaluate(() => { popEsc(cover); notebook.held.open('other'); book.cueSync(); });
+  assert.ok(await page.locator('#notebook').isVisible(), 'a world Esc holder (a rod, a find card) keeps J');
+  await page.evaluate(() => { notebook.held.close(); popEsc(cover); notebook.held.open('other'); book.cueSync(); });
   await key('j');
   assert.ok(await page.locator('#notebook').isVisible());
   await page.waitForFunction(() => book.root.checkVisibility({ opacityProperty: true }));
