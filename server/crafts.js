@@ -49,7 +49,7 @@ const TAU = Math.PI * 2;
 /** The fastest a seated player may move (m/s): the fastest craft, with the region's slack. */
 export const CRAFT_TOP = Math.max(...FLIGHT.map((f) => f.top)) * HOME.slack;
 /** Who left from a seat is kept BACK.ms, stored under BACK.key. */
-export const BACK = { ms: 180000, key: 'cabin' };
+export const BACK = { ms: 180000, key: 'cabin', settle: 20000 };
 const _p = {}, _w = [0, 0, 0];
 
 /** Whether the craft are open on this Worker. */
@@ -136,19 +136,23 @@ export class Crafts {
     this.welcomeBack(c, now);
   }
 
-  /** A hello from an account that left a seat within BACK.ms: once, back to that seat while it is free on a craft away from home, else where it was. */
+  /**
+   * A hello from an account that left a seat within BACK.ms: once, it is given that seat back while it is free on a craft
+   * away from home (with BACK.settle ms more before a state outside the cabin frees it, while the game loads), else told
+   * where it was.
+   */
   welcomeBack(c, now) {
     const e = c.account && this.left.get(c.account);
     if (!e) return;
     this.left.delete(c.account);
     this.saveLeft(now);
     if (now - e.at > BACK.ms) return;
-    const runs = !!this.recs[e.i] && e.seat < this.seats[e.i].length && !this.seats[e.i][e.seat];
-    if (runs) {
-      craftPose(this.recs[e.i], now, _p);
-      c.travel = { x: _p.x, z: _p.z, at: now };
-    }
+    const runs = !!this.recs[e.i] && e.seat < this.seats[e.i].length && !this.seats[e.i][e.seat] && !this.seats.some((row) => row.includes(c.tid));
     this.region.text(c, [0, ['e', 'cabin', runs ? [e.i, e.seat] : [-1, Math.round(e.x * 10) / 10, Math.round(e.z * 10) / 10]]]);
+    if (!runs) return;
+    craftPose(this.recs[e.i], now, _p);
+    c.travel = { x: _p.x, z: _p.z, at: now };
+    this.take(c, e.i, e.seat, now + BACK.settle);
   }
 
   /** Sends craft i's record and crew to the whole room and stores them. */
@@ -298,19 +302,24 @@ export class Crafts {
     const r = this.rec(i), p = craftPose(r, now, _p);
     const other = this.seats.some((s, j) => j !== i && s.includes(c.tid));
     if (row[k] || other || !this.near(c, i, k, p, HOME.reach + LAG * Math.hypot(r[8], r[9], r[10]), true)) return this.tell(c, i);
-    const was = row.indexOf(c.tid);
+    this.take(c, i, k, now);
+  }
+
+  /** Seats connection c in seat k of craft i (leaving any other seat of it); seat 0 makes it the pilot. at: when its states may first leave the cabin. */
+  take(c, i, k, at) {
+    const row = this.seats[i], now = this.region.clock(), was = row.indexOf(c.tid), r = this.rec(i), p = craftPose(r, now, {});
     if (was >= 0) {
       row[was] = 0;
       if (was === 0 && this.recs[i]?.[1] === FLOWN) {
         row[k] = c.tid;
-        c.cabin = { i, k, at: now };
+        c.cabin = { i, k, at };
         return this.lose(i, now);
       }
     }
     row[k] = c.tid;
-    c.cabin = { i, k, at: now };
+    c.cabin = { i, k, at };
     if (k === 0) {
-      const y = Number.isFinite(p.y) ? p.y : c.pos.y;
+      const y = Number.isFinite(p.y) ? p.y : c.pos?.y ?? 0;
       const g = Number.isFinite(r[14]) ? r[14] : y;
       const keep = r[1] === SETTLING ? Math.max(0, 1 - (now - r[12]) / 1000 / SETTLE.coast) : 0;
       this.recs[i] = [i, FLOWN, p.x, y, p.z, p.a, p.pitch, p.roll, r[8] * keep, 0, r[10] * keep, r[11] * keep, now, c.tid, g];
