@@ -39,6 +39,8 @@ import { SLOTS, ORDER_PAY, windowOf, keyOf, orderAt, satisfies, payOf } from '..
 
 export const WALLET_MAX = 1_000_000_000;
 const UID_MAX = 2 ** 31 - 1;
+/** The lowest grade (2, Great) a catch lands at when the Glass Rod's hot hand was full at the bite. */
+const HOT_HAND_FLOOR = 2;
 /** Items one lock act may name. */
 const LOCK_MAX = 4000;
 
@@ -1028,7 +1030,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: true, ambush: next };
       }
       const gi = { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par };
-      const parts = gradeParts(c, gi), g = parts?.g ?? 0;
+      const parts = gradeParts(c, gi), g = parts ? (line.hh && rod?.id === 'glass' ? Math.max(parts.g, HOT_HAND_FLOOR) : parts.g) : 0;
       if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, ...where, won: 1, ...gi, ...parts, grade: g });
       if (meter) {
         meter.wind = 0;
