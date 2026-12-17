@@ -24,15 +24,17 @@ const G = 9.81, TAU = Math.PI * 2;
  * hull drag `hull` per m/s to taxi speed, then the plow hump `hump` that full throttle climbs over onto the step
  * (`step` from `plane` m/s), capped at `water` × rotate unless the pilot pulls back; `rudder` the water turn rate
  * per FLIGHT.turn, `scrape` the deceleration on land. Rates in rad/s: `pitchRate`, `rollRate`, `trim` (hands-off
- * pitch back to level), `drop` (the nose falling in a stall). Helicopter: `accel`/`brake` forward, `side` the
+ * pitch back to level), `drop` (the nose falling in a stall); `turn` how much harder than a coordinated turn a bank turns it. Helicopter: `accel`/`brake` forward, `side` the
  * sideways drag, `lift` the vertical acceleration, `yawAcc` rad/s², `cushion` the ground effect's height in
  * rotor radii, `hover` the height kept over ground it may not set down on.
  */
 export const FLY = {
-  plane: { thrust: 6.5, hull: 0.36, hump: 3.9, plane: 14, step: 2.4, water: 1.15, throttle: 0.6, rudder: 1, scrape: 6, pitchRate: 0.6, rollRate: 1.4, trim: 0.25, drop: 0.35, vAcc: 7, side: 3 },
+  plane: { thrust: 6.5, hull: 0.36, hump: 3.9, plane: 14, step: 2.4, water: 1.15, throttle: 0.6, rudder: 1, scrape: 6, pitchRate: 0.6, rollRate: 1.4, trim: 0.25, drop: 0.35, vAcc: 7, side: 3, turn: 2.5 },
   heli: { accel: 5, brake: 3.5, side: 2, lift: 8, yawAcc: 3, attRate: 1.5, cushion: 1.5, hover: 0.4 },
   /** A collision's bounce (restitution) and the seconds of RECOVER that follow, when the craft levels itself. */
   bounce: 0.25, recover: 0.8,
+  /** Meeting anything faster than this (m/s) closes the floatplane's throttle. */
+  crash: 8,
   /** In contact or upside down this long (s), the craft rights itself in place. */
   stuck: 2,
 };
@@ -153,20 +155,20 @@ function plane(s, c0, c1, c2, sf, floor) {
     s.vy = 0;
     v *= Math.exp(-P.side * 3 * dt);
   } else {
-    const level = s.shock > 0 || !c0;
-    s.pitch += (c0 * P.pitchRate) * dt;
-    if (level) s.pitch = toward(s.pitch, 0, (s.shock > 0 ? 1.2 : P.trim) * dt);
     if (u < F.stall) {
       s.stall = true;
-      s.pitch = Math.max(s.pitch, toward(s.pitch, F.pitch * 0.8, P.drop * dt));
+      s.pitch = toward(s.pitch, F.pitch * 0.8, P.drop * dt);
+    } else {
+      s.pitch += c0 * P.pitchRate * dt;
+      if (s.shock > 0 || !c0) s.pitch = toward(s.pitch, 0, (s.shock > 0 ? 1.2 : P.trim) * dt);
     }
     s.pitch = clamp(s.pitch, -F.pitch, F.pitch) === s.pitch ? s.pitch : toward(s.pitch, clamp(s.pitch, -F.pitch, F.pitch), 2 * dt);
     s.roll = toward(s.roll, s.shock > 0 ? 0 : -c1 * F.bank, P.rollRate * dt);
-    u = clamp(u + (thrust - k * u * u + G * Math.sin(s.pitch) * 0.5) * dt, 0, F.top);
+    u = clamp(u + (thrust - k * u * Math.abs(u) + G * Math.sin(s.pitch) * 0.5) * dt, s.shock > 0 ? -F.stall : 0, F.top);
     let vy = -u * Math.sin(s.pitch);
     if (u < F.stall) vy -= ((F.stall - u) / F.stall) * F.sink * 1.5;
     s.vy = toward(s.vy, clamp(vy, -F.sink, F.climb), P.vAcc * dt);
-    s.w = clamp((G * Math.tan(clamp(-s.roll, -1.2, 1.2))) / Math.max(u, F.stall), -F.turn, F.turn);
+    s.w = clamp((P.turn * G * Math.tan(clamp(-s.roll, -1.2, 1.2))) / Math.max(u, F.stall), -F.turn, F.turn);
     v *= Math.exp(-P.side * dt);
   }
   join(s, u, v);
@@ -207,14 +209,14 @@ function surface(s, env, px, py, pz) {
     if (s.kind === FLOAT) {
       s.onWater = sf.water;
       s.onGround = !sf.water;
-      if (floor - py > 1.2) return wall(s, px, py, pz, floor);
+      if (floor - py > 1.2) return wall(s, env, px, pz);
     }
     s.y = floor;
     s.vy = 0;
     return;
   }
   if (s.y > floor) return;
-  if (floor - py > 2) return wall(s, px, py, pz, floor);
+  if (floor - py > 2) return wall(s, env, px, pz);
   const sink = -s.vy;
   if (s.kind === FLOAT) {
     const sane = s.pitch > -F.pitch * 0.95 && s.pitch < 0.15;
@@ -227,6 +229,8 @@ function surface(s, env, px, py, pz) {
       return;
     }
     s.vy = Math.min(F.climb, Math.abs(s.vy) * 0.35);
+    s.pitch = 0;
+    s.roll = 0;
     const [u, v] = split(s);
     join(s, u * 0.7, v * 0.5);
     s.shock = FLY.recover;
@@ -253,13 +257,18 @@ function surface(s, env, px, py, pz) {
 }
 
 /** Terrain rose into the craft's path: it stops at the face, bounces back and levels itself. */
-function wall(s, px, py, pz, floor) {
+function wall(s, env, px, pz) {
   s.x = px;
   s.z = pz;
-  s.y = Math.max(py, floor - 2);
+  if (s.onWater || s.onGround) {
+    const o = env.surface(px, pz);
+    s.onWater = o.water;
+    s.onGround = !o.water;
+    s.y = restOn(s.i, o.h, o.water);
+  }
   const [u, v] = split(s);
+  if (u > FLY.crash) s.throttle = 0;
   join(s, -Math.max(0, u) * FLY.bounce, v * 0.5);
-  s.vy = Math.max(0, s.vy);
   s.shock = FLY.recover;
   s.contact = true;
   s.hits++;
@@ -278,6 +287,7 @@ function collide(s, env) {
     s.z += nz * d;
     const vn = s.vx * nx + s.vy * ny + s.vz * nz;
     if (vn < 0) {
+      if (-vn > FLY.crash) s.throttle = 0;
       const j = (1 + FLY.bounce) * vn;
       s.vx -= j * nx;
       s.vy -= j * ny;
@@ -315,6 +325,7 @@ function right(s, env) {
   s.vx = s.vy = s.vz = s.w = 0;
   s.stuck = 0;
   s.shock = 0;
+  s.throttle = 0;
   if (s.contact) s.y += 2;
   if (s.y <= floor + 0.5) {
     s.y = floor;

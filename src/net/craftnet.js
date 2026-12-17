@@ -28,20 +28,26 @@ function hermite(p0, v0, p1, v1, t, d) {
 /**
  * Another player's craft drawn from the region's records. push(rec) as each arrives (in any order; a record older
  * than one already held is dropped, one for another mode resets the buffer), pose(now, out) each frame with the
- * server clock now (ms). `home` (y) fills a record's missing height (the craft at home).
+ * server clock now (ms). A record that moves where the craft is drawn now eases the change in over NET.ease ms. `home` (y) fills a record's missing height (the craft at home).
  */
 export class Track {
   constructor(home = NaN) {
     this.recs = [];
     this.home = home;
-    this.ver = 0;
-    this.seen = -1;
-    this.last = null;
+    this.rt = NaN;
+    this.now = NaN;
     this.off = { x: 0, y: 0, z: 0, a: 0, at: 0 };
+  }
+
+  /** The eased offset left at now. */
+  left(now) {
+    const o = this.off;
+    return o.at ? Math.max(0, 1 - (now - o.at) / NET.ease) : 0;
   }
 
   push(rec) {
     if (!isRecord(rec)) return false;
+    const before = Number.isFinite(this.rt) && this.recs.length ? this.raw(this.rt, {}) : null;
     const t = rec[12], R = this.recs;
     if (R.length && t <= R[R.length - 1][12]) {
       if (R.some((r) => r[12] === t) || t < R[0][12]) return false;
@@ -51,7 +57,12 @@ export class Track {
     const newest = R[R.length - 1];
     if (newest[1] !== FLOWN || !t) this.recs = [newest];
     else this.recs = R.filter((r) => r[1] === FLOWN && r[13] === newest[13]).slice(-NET.keep);
-    this.ver++;
+    const after = before && this.raw(this.rt, {}), o = this.off;
+    if (after && Number.isFinite(before.y) && Number.isFinite(after.y)) {
+      const k = this.left(this.now), dx = before.x - after.x + o.x * k, dy = before.y - after.y + o.y * k, dz = before.z - after.z + o.z * k;
+      if (Math.hypot(dx, dy, dz) > NET.snap) Object.assign(o, { x: 0, y: 0, z: 0, a: 0, at: 0 });
+      else if (Math.hypot(dx, dy, dz) > 1e-6 || o.at) Object.assign(o, { x: dx, y: dy, z: dz, a: turnTo(after.a, before.a) + o.a * k, at: this.now });
+    }
     return true;
   }
 
@@ -78,21 +89,16 @@ export class Track {
 
   /** The craft's pose to draw at server time now (ms), into out; null with no record. */
   pose(now, out = {}) {
-    if (!this.raw(now - NET.delay, out)) return null;
-    const o = this.off, L = this.last;
-    if (this.ver !== this.seen) {
-      this.seen = this.ver;
-      if (L && Number.isFinite(L.y) && Number.isFinite(out.y) && Math.hypot(L.x - out.x, L.y - out.y, L.z - out.z) <= NET.snap) Object.assign(o, { x: L.x - out.x, y: L.y - out.y, z: L.z - out.z, a: turnTo(out.a, L.a), at: now });
-      else Object.assign(o, { x: 0, y: 0, z: 0, a: 0, at: 0 });
-    }
-    const k = o.at ? Math.max(0, 1 - (now - o.at) / NET.ease) : 0;
+    this.now = now;
+    this.rt = now - NET.delay;
+    if (!this.raw(this.rt, out)) return null;
+    const o = this.off, k = this.left(now);
     if (k > 0) {
       out.x += o.x * k;
       out.y += o.y * k;
       out.z += o.z * k;
       out.a = wrap(out.a + o.a * k);
     }
-    this.last = Object.assign(this.last || {}, out);
     return out;
   }
 }
