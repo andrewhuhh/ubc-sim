@@ -182,3 +182,18 @@ export function toWorld(p, lx, ly, lz, out = [0, 0, 0]) {
 
 /** Shortest signed angle from a to b. */
 export const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+/** World (x, y, z) in craft-local [lx, ly, lz] for pose p: the inverse of toWorld. */
+export function toCraft(p, x, y, z, out = [0, 0, 0]) {
+  const dx = x - p.x, dy = y - p.y, dz = z - p.z, c = Math.cos(p.a), s = Math.sin(p.a);
+  const x1 = dx * c - dz * s, z2 = dx * s + dz * c;
+  const cp = Math.cos(p.pitch || 0), sp = Math.sin(p.pitch || 0), cr = Math.cos(p.roll || 0), sr = Math.sin(p.roll || 0);
+  const y1 = dy * cp + z2 * sp, lz = -dy * sp + z2 * cp;
+  out[0] = x1 * cr + y1 * sr;
+  out[1] = -x1 * sr + y1 * cr;
+  out[2] = lz;
+  return out;
+}
+
+/** The origin's height over a surface at height h: afloat at the waterline, or resting on its floats or skids. */
+export const restOn = (i, h, water) => h + (water ? 0 : SHAPE[CRAFTS[i].kind].rest);
