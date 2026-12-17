@@ -36,5 +36,9 @@ export const MARKET_OPEN = true;
 // `hubs` to every account while HUBS is on (server/hubzone.js hubsFor).
 export const HUB_REALMS = true;
 
+// Hidden aircraft (world/craftdata.js): the floatplane off the southwest coast and the helicopter in Ecological
+// Reserve #74. Off builds neither craft and the region refuses their events. `?craft` on localhost shows them while off.
+export const CRAFT_OPEN = false;
+
 // Diving under the sea (player/dive.js, render/seabed.js): off keeps the swimmer at the surface and builds no sea floor.
 export const DIVE_OPEN = false;

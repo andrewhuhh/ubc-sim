@@ -65,7 +65,7 @@ try {
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !((shell || diveplay) && SHELL_OK.test(u)) && !((talk || diveplay) && u === '/src/main.js') && !(/^dive(play)?=/.test(target) && DIVE_OK.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|craft|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       if (result.stats?.trace) {
         fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');

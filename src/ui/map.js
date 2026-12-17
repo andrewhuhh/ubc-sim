@@ -308,6 +308,32 @@ function fightZone(g, [cx, cy], r, tint, label) {
   g.restore();
 }
 
+/** A name over a minimap marker at (x, y), or under it, kept inside W and H and clear of the boxes in taken (the arrow, N, every map mark, pinned and edge-held players, and the names placed before it); false when it can't fit. */
+function placeLabel(g, x, y, name, W, H, taken) {
+  g.font = '700 11px system-ui, sans-serif';
+  const w = g.measureText(name).width + 6, h = 14, lx = Math.max(w / 2, Math.min(W - w / 2, x));
+  for (const top of [y - 8 - h, y + 8]) {
+    if (top < 0 || top + h > H) continue;
+    const box = [lx - w / 2, top, lx + w / 2, top + h];
+    if (taken.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+    taken.push(box);
+    g.textAlign = 'center';
+    g.textBaseline = 'bottom';
+    g.lineJoin = 'round';
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(0, 14, 36, 0.85)';
+    g.strokeText(name, lx, top + h - 1);
+    g.fillStyle = '#fbf7ee';
+    g.fillText(name, lx, top + h - 1);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The HUD minimap around the player, heading-up unless northUp. Its shape follows the canvas: a circle when it is
+ * styled round (touch), else the rectangle it is laid out as (desktop), with off-map markers held inside its edge.
+ */
 export class Minimap {
   constructor(canvas, img) {
     this.cv = canvas;
@@ -319,67 +345,87 @@ export class Minimap {
 
   draw(m, yaw) {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const size = this.cv.clientWidth || 180;
-    if (this.cv.width !== Math.round(size * dpr)) this.cv.width = this.cv.height = Math.round(size * dpr);
-    const g = this.g, img = this.img, c = size / 2;
+    const W = this.cv.clientWidth || 180, H = this.cv.clientHeight || W;
+    if (this.cv.width !== Math.round(W * dpr) || this.cv.height !== Math.round(H * dpr)) {
+      this.cv.width = Math.round(W * dpr);
+      this.cv.height = Math.round(H * dpr);
+      const r = getComputedStyle(this.cv).borderTopLeftRadius;
+      this.round = (r.endsWith('%') ? (parseFloat(r) / 100) * W : parseFloat(r)) >= Math.min(W, H) / 2;
+    }
+    const g = this.g, img = this.img, cx = W / 2, cy = H / 2, c = Math.min(cx, cy), round = this.round;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, size, size);
+    g.clearRect(0, 0, W, H);
     g.save();
     g.beginPath();
-    g.arc(c, c, c, 0, Math.PI * 2);
+    if (round) g.arc(cx, cy, c, 0, Math.PI * 2);
+    else g.rect(0, 0, W, H);
     g.clip();
     g.fillStyle = WATER;
-    g.fillRect(0, 0, size, size);
+    g.fillRect(0, 0, W, H);
     const rot = this.northUp ? 0 : yaw;
+    const cs = Math.cos(rot), sn = Math.sin(rot);
     const toScreen = (x, z) => {
       const dx = (x - m.player.x) * this.k, dz = (z - m.player.z) * this.k;
-      const cs = Math.cos(rot), sn = Math.sin(rot);
-      return [c + dx * cs - dz * sn, c + dx * sn + dz * cs];
+      return [cx + dx * cs - dz * sn, cy + dx * sn + dz * cs];
     };
-    g.translate(c, c);
+    g.translate(cx, cy);
     g.rotate(rot);
     g.scale(this.k, this.k);
     g.translate(-m.player.x, -m.player.z);
-    const r = c / this.k;
-    img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr, r / 2);
+    const rx = (round ? c : Math.abs(cs) * cx + Math.abs(sn) * cy) / this.k, rz = (round ? c : Math.abs(sn) * cx + Math.abs(cs) * cy) / this.k;
+    img.paint(g, m.player.x - rx, m.player.z - rz, m.player.x + rx, m.player.z + rz, this.k * dpr, Math.max(rx, rz) / 2);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    playArea(g, toScreen, size, size);
+    playArea(g, toScreen, W, H);
     for (const z of m.fightZones || []) fightZone(g, toScreen(z.x, z.z), z.r * this.k, z.tint);
-    if (m.fight) fightMask(g, toScreen(m.fight.x, m.fight.z), m.fight.r * this.k, size, size);
+    if (m.fight) fightMask(g, toScreen(m.fight.x, m.fight.z), m.fight.r * this.k, W, H);
     g.restore();
     const clampEdge = ([x, y]) => {
-      const dx = x - c, dy = y - c, d = Math.hypot(dx, dy), max = c - 8;
-      return d > max ? [c + (dx / d) * max, c + (dy / d) * max] : [x, y];
+      const dx = x - cx, dy = y - cy;
+      if (round) {
+        const d = Math.hypot(dx, dy), max = c - 8;
+        return d > max ? [cx + (dx / d) * max, cy + (dy / d) * max] : [x, y];
+      }
+      const t = Math.min(1, (cx - 8) / Math.abs(dx || 1e-9), (cy - 8) / Math.abs(dy || 1e-9));
+      return t < 1 ? [cx + dx * t, cy + dy * t] : [x, y];
     };
+    const taken = [[cx - 10, cy - 10, cx + 10, cy + 10]], mark = ([x, y], r) => (taken.push([x - r, y - r, x + r, y + r]), [x, y]);
     for (const cp of m.checkpoints || []) {
       if (cp.done) continue;
-      const [x, y] = clampEdge(toScreen(cp.x, cp.z));
+      const [x, y] = mark(clampEdge(toScreen(cp.x, cp.z)), 6);
       dot(g, x, y, 5, '#f2a900');
     }
     for (const plant of m.plants || []) {
-      const [x, y] = clampEdge(toScreen(plant.x, plant.z));
+      const [x, y] = mark(clampEdge(toScreen(plant.x, plant.z)), 6);
       activePlantDot(g, x, y, 5);
     }
     for (const f of m.frenzies || []) {
-      const [x, y] = clampEdge(toScreen(f.x, f.z));
+      const [x, y] = mark(clampEdge(toScreen(f.x, f.z)), 7);
       frenzyDot(g, x, y, 6);
     }
-    if (m.home) homeIcon(g, ...clampEdge(toScreen(m.home.x, m.home.z)), 0.85);
+    if (m.home) homeIcon(g, ...mark(clampEdge(toScreen(m.home.x, m.home.z)), 8), 0.85);
     for (const w of m.waypoints || []) {
-      const [x, y] = clampEdge(toScreen(w.x, w.z));
+      const [x, y] = mark(clampEdge(toScreen(w.x, w.z)), 7);
       waypointDot(g, x, y, 6);
     }
     for (const p of m.pings || []) {
-      const [x, y] = clampEdge(toScreen(p.x, p.z));
+      const [x, y] = mark(clampEdge(toScreen(p.x, p.z)), 10);
       pingDot(g, x, y, 4, p);
     }
+    const named = [];
     for (const p of m.players) {
-      const s = toScreen(p.x, p.z), [x, y] = clampEdge(s);
-      playerDot(g, x, y, p, x === s[0] && y === s[1]);
+      const s = toScreen(p.x, p.z), [x, y] = clampEdge(s), on = x === s[0] && y === s[1];
+      if (p.pinned || !on) mark([x, y], p.friend ? 7 : 6);
+      playerDot(g, x, y, p, round && on);
+      if (!round && on) named.push([p, x, y]);
     }
-    arrow(g, c, c, rot + Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 9, '#002145');
-    if (!this.northUp) {
-      const [nx, ny] = clampEdge(toScreen(m.player.x, m.player.z - 10000));
+    const north = this.northUp ? null : mark(clampEdge(toScreen(m.player.x, m.player.z - 10000)), 6);
+    if (named.length) {
+      const rank = (p) => (p.pinned ? 0 : p.friend ? 1 : 2);
+      for (const [p, x, y] of named.sort((a, b) => rank(a[0]) - rank(b[0]))) placeLabel(g, x, y, p.name, W, H, taken);
+    }
+    arrow(g, cx, cy, rot + Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 9, '#002145');
+    if (north) {
+      const [nx, ny] = north;
       g.fillStyle = '#002145';
       g.font = '700 11px system-ui, sans-serif';
       g.textAlign = 'center';

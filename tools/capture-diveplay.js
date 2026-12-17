@@ -1,7 +1,7 @@
 // Diving as played (player/dive.js behind DIVE_OPEN): diveplay=<fp|tp|shore|dock|touch>[@spanish|@tower]. Like dive= it
 // reads data/terrain.bin (the heightfield alone) for the real sea floor and the ocean's shore texture, with the bounded
 // stand-in shore of tools/capture-dive.js. The player is the game's own: the real Traverse (swimStep, move, mantle,
-// headroom), the real Dive, real Physics and colliders, and main.js's own step block, read as text from `dive?.step(` to
+// headroom), the real Dive, real Physics and colliders, and main.js's own step block, read as text from `trav.aim(` to
 // the water bookkeeping and run with stand-ins for the systems it touches (as talk= reads main.js), so the floor,
 // ceiling and surface rules are the ones the game runs. The real CameraRig follows it in first person (fp, dock) or the
 // Close third-person view (tp, shore, touch), the real Avatar takes the dive pose, a stand-in remote avatar is placed
@@ -10,7 +10,9 @@
 // 3 s, then let go and float back to the surface swim; shore dives and swims for the beach along the floor until the
 // player walks out; dock dives under a stand-in dock (a collider box whose underside is below the surface swimmer's head),
 // rises into it holding jump (the head must stop at its underside), lets go and must be steered out and surface; touch does the tp dive holding the real TouchControls crouch
-// and jump buttons (run with --touch; a synthetic pointer can't be captured, so the two buttons' setPointerCapture is a
+// and jump buttons (run with --touch; seat holds crouch and jump while seated in a craft (P.seat, as the cabin seats a
+// player; main.js runs Dive.step before cabin.hold returns) and must never dive or show the keys; getout leaves the seat,
+// falls into the sea, dives and surfaces; a synthetic pointer can't be captured, so the two buttons' setPointerCapture is a
 // no-op). Fails if the script compiles a program or uploads a buffer or texture after the
 // warm-up (the skinned avatars' per-frame bone matrices, which every avatar in the game sends, are counted apart as
 // bonePoses), or if the depth trace misses its marks. Stats: compiled (0), uploads (0), diveMs (max Dive.step), seabedMs
@@ -20,10 +22,10 @@ import * as THREE from 'three';
 import { land } from './capture-dive.js';
 
 const SPOTS = { spanish: { at: [1330, -1934], out: [0, -1] }, tower: { at: [-1352, -821], out: [-1, 0] } };
-const SHOTS = ['fp', 'tp', 'shore', 'dock', 'touch'];
+const SHOTS = ['fp', 'tp', 'shore', 'dock', 'touch', 'seat', 'getout'];
 const UPLOADS = ['compileShader', 'linkProgram', 'bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texStorage2D', 'compressedTexImage2D'];
 const DT = 1 / 60;
-const STEP_FROM = '  dive?.step(dt, crouchHeld', STEP_TO = '  if (P.grounded || P.swimming) {\n    const pool';
+const STEP_FROM = '  trav.aim(cam.yaw', STEP_TO = '  if (P.grounded || P.swimming) {\n    const pool';
 const PARAMS = ['BIKE', 'CAM_PITCH', 'HARD', 'MAX_MOVE', 'P', 'SWIM', 'THREE', 'WATER_LEVEL', 'bike', 'cam', 'clampInto', 'crouchHeld', 'dive', 'dt', 'fwdIn', 'heightAt', 'jumpHeld', 'jumpPressed', 'knocks', 'physics', 'playing', 'prevX', 'prevY', 'prevZ', 'props', 'rig', 'sideIn', 'slopeAt', 'slopeN', 'smash', 'sound', 'splash', 'trav', 'waterAt'];
 
 export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
@@ -148,12 +150,15 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     const wx = -sy * fwd, wz = -cy * fwd, len = Math.hypot(wx, wz);
     trav.posture(DT, false, crouchHeld);
-    if (P.swimming) trav.swimStep(DT, len ? wx / len : 0, len ? wz / len : 0, Math.min(1, len), false);
-    else trav.groundStep(DT, wx * trav.gait.walk, wz * trav.gait.walk, 14, trav.gait.walk * Math.min(1, len), false);
-    if (len > 0) P.heading = fp ? cam.yaw + Math.PI : Math.atan2(wx, wz);
-    const t0 = performance.now();
-    block(BIKE, 0.28, HARD, 0.3, P, SWIM, THREE, WL, bike, cam, clampInto, crouchHeld, { step: (...a) => { const s = performance.now(); const r = dive.step(...a); if (t > 0.2) diveMs = Math.max(diveMs, performance.now() - s); return r; } }, DT, fwd, T.heightAt, jumpHeld, false, () => {}, physics, playing, prevX, prevY, prevZ, props, rig, 0, T.slopeAt, slopeN, () => {}, sound, splash, trav, waterAt);
-    void t0;
+    const d0 = performance.now();
+    dive.step(DT, crouchHeld, jumpHeld, fwd !== 0);
+    if (t > 0.2) diveMs = Math.max(diveMs, performance.now() - d0);
+    if (!P.seat) {
+      if (P.swimming) trav.swimStep(DT, len ? wx / len : 0, len ? wz / len : 0, Math.min(1, len), false);
+      else trav.groundStep(DT, wx * trav.gait.walk, wz * trav.gait.walk, 14, trav.gait.walk * Math.min(1, len), false);
+      if (len > 0) P.heading = fp ? cam.yaw + Math.PI : Math.atan2(wx, wz);
+      block(BIKE, 0.28, HARD, 0.3, P, SWIM, THREE, WL, bike, cam, clampInto, crouchHeld, dive, DT, fwd, T.heightAt, jumpHeld, false, () => {}, physics, playing, prevX, prevY, prevZ, props, rig, 0, T.slopeAt, slopeN, () => {}, sound, splash, trav, waterAt);
+    }
     t += DT;
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(0, P.heading, 0);
@@ -248,6 +253,36 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     marks.steeredOut = +Math.hypot(P.pos.x - from.x, P.pos.z - from.z).toFixed(2);
     marks.outside = Math.abs(P.pos.x - dx) > deck.hx || Math.abs(P.pos.z - dz) > deck.hz;
     marks.escapeS = +t.toFixed(1);
+  } else if (shot === 'seat') {
+    P.seat = { craft: 0, seat: 1 };
+    P.swimming = false;
+    P.pos.y = WL + 0.6;
+    setHold('crouch', true);
+    setHold('jump', true);
+    let dove = false, shown = false;
+    run(3, 0, () => { dove ||= !!P.diving || dive.sea; shown ||= !document.getElementById('dive-legend')?.hidden && !!document.getElementById('dive-legend'); return false; });
+    setHold('crouch', false);
+    setHold('jump', false);
+    marks.seatedDove = dove;
+    marks.seatedLegend = shown;
+    marks.seatedY = +(P.pos.y - WL).toFixed(2);
+    marks.poseWhileSeated = dive.pose;
+  } else if (shot === 'getout') {
+    P.seat = { craft: 0, seat: 1 };
+    P.swimming = false;
+    P.pos.y = WL + 0.6;
+    run(0.5);
+    P.seat = null;
+    P.grounded = false;
+    P.vel.set(ox * 1.5, 2, oz * 1.5);
+    marks.fellIn = run(4, 0, () => P.swimming);
+    run(0.5);
+    setHold('crouch', true);
+    run(2);
+    marks.downAt = +(SWIM.y - P.pos.y).toFixed(2);
+    setHold('crouch', false);
+    marks.surfaced = run(15, 0, () => !P.diving && SWIM.y - P.pos.y < 0.05);
+    marks.surfaceS = +t.toFixed(1);
   } else {
     setHold('crouch', true);
     run(2.5);
@@ -269,12 +304,14 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   const fails = [];
   if (shot === 'shore') { if (!marks.walkedOut || !marks.onShore) fails.push('never walked out onto the shore'); }
   else if (shot === 'dock') { if (!marks.underDock) fails.push('never reached under the dock'); if (!marks.surfaced || !marks.outside) fails.push('stayed trapped under the dock'); if (marks.headUnderDeck < -0.01 || marks.pinnedDepth < 0.2) fails.push('rose through the dock'); }
+  else if (shot === 'seat') { if (marks.seatedDove || marks.seatedLegend || marks.seatedY !== 0.6 || marks.poseWhileSeated) fails.push('a seated player dove or saw the dive keys'); }
   else {
+    if (shot === 'getout' && !marks.fellIn) fails.push('never fell into the sea from the seat');
     if (marks.downAt < 2) fails.push('dove only ' + marks.downAt + ' m');
     if (!marks.surfaced) fails.push('never floated back to the surface');
     if (camLow > -0.5) fails.push('the camera never went under the waterline');
   }
-  if (!TOUCH && !(legend?.shown && legend.text === K.text('crouch') + 'Dive' + K.text('jump') + 'Rise')) fails.push('no Dive and Rise keys shown at sea: ' + JSON.stringify(legend));
+  if (!TOUCH && shot !== 'seat' && !(legend?.shown && legend.text === K.text('crouch') + 'Dive' + K.text('jump') + 'Rise')) fails.push('no Dive and Rise keys shown at sea: ' + JSON.stringify(legend));
   if (touch && !(labels?.crouch === 'Dive (hold)' && labels?.jump === 'Rise (hold)')) fails.push('touch buttons not labelled Dive and Rise at sea: ' + JSON.stringify(labels));
   if (fails.length) throw new Error(fails.join('; ') + ' ' + JSON.stringify({ marks, depths, floor: [0, 20, 40, 60, 80, 100, 120, 150, 190].map((d) => [d, +(WL - T.heightAt(...along(d))).toFixed(2)]) }));
 
@@ -294,7 +331,7 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     P.pos.set(hx, Math.max(T.heightAt(hx, hz), SWIM.y - 1.2), hz);
     setHold('crouch', true);
     run(0.4, 1);
-  } else {
+  } else if (shot !== 'seat') {
     const [hx, hz] = along(60);
     P.pos.set(hx, SWIM.y - 2.5, hz);
     P.vel.set(0, 0, 0);
