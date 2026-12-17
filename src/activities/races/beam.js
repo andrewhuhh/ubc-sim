@@ -58,6 +58,7 @@ export class Beam {
     this.u = { uColor: { value: new THREE.Color('#ffd34d') }, uFlash: { value: 0 }, uR: { value: 1.6 } };
     const geo = new THREE.CylinderGeometry(1, 1, HEIGHT, 24, 1, true).translate(0, HEIGHT / 2, 0);
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    this.mat.userData.plain = true;
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;

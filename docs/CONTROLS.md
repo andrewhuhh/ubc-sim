@@ -43,7 +43,7 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 | Choice 1–3 (counter shift orders at Blue Chip and DaBao) | 1–3 |
 | Unstuck | Unbound; also Settings → World |
 
-Driving: W/S throttle, brake and reverse, A/D steer, Space handbrake. On a scooter Space hops and Shift kicks.
+Driving: W/S throttle, brake and reverse, A/D steer, Space handbrake. On a Lyme scooter Space hops, Shift sprints and left mouse kicks (Kick a Lyme scooter, unbound by default); riding into a tall wall fast with W held rides up it, Space leaps off, and in fun mode X or right mouse swings the scooter on the web.
 
 ## Activities
 

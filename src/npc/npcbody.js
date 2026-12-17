@@ -328,6 +328,7 @@ export function makeBodies(paint, max) {
   const umbrellas = new THREE.InstancedMesh(umbrellaGeometry(), paint(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), { snow: false }), max);
   for (let i = 0; i < max; i++) umbrellas.setColorAt(i, col.set('#ffffff'));
   umbrellas.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  umbrellas.material.userData.instanced = true;
   for (const m of [people, umbrellas]) {
     m.castShadow = true;
     m.frustumCulled = false;

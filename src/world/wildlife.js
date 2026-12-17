@@ -363,6 +363,7 @@ export class Wildlife {
     }
 
     const material = wildlifeMaterial();
+    material.userData.instanced = true;
     this.materials = [material];
     this.agents = [];
     const caps = { bird: 0, duck: 0, squirrel: 0 };

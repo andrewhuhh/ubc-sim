@@ -95,6 +95,7 @@ export class Marks {
   constructor(ctx) {
     this.ctx = ctx;
     this.mat = new THREE.MeshBasicMaterial({ color: '#35c4ff', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+    this.mat.userData.plain = true;
     this.geo = new THREE.CylinderGeometry(WAYPOINT.radius, WAYPOINT.radius, WAYPOINT.height, 16, 1, true).translate(0, WAYPOINT.height / 2, 0);
     this.group = new THREE.Group();
     ctx.scene.add(this.group);

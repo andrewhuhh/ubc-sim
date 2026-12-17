@@ -344,10 +344,11 @@ export class CameraRig {
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
     const D = P.driving;
-    if (D && v.fp && this.heading !== null) cam.yaw = turn(cam.yaw, cam.yaw + D.it.a - this.heading, 1);
-    this.heading = D ? D.it.a : null;
+    const facing = D ? D.facing ?? D.it.a : null;
+    if (D && v.fp && this.heading !== null) cam.yaw = turn(cam.yaw, cam.yaw + facing - this.heading, 1);
+    this.heading = facing;
     if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1)) {
-      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
+      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, (D ? facing : P.heading) + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;

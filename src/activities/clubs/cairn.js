@@ -71,6 +71,7 @@ export class Cairn {
     this.beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     this.splats = new Splats(ctx.scene, 320);
     this.cast = new Cast(ctx, 9);
+    this.coatMat.userData.plain = this.signMat.userData.plain = this.beamMat.userData.plain = true;
     this.materials = [this.propMat, this.coatMat, this.signMat, this.beamMat, this.splats.mesh.material, ...this.cast.materials];
     this.build();
     this.crew();

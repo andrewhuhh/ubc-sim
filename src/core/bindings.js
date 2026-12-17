@@ -65,6 +65,7 @@ export const ALL_ACTIONS = [
   { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyR'], shares: ['rod', 'reload'] },
   { id: 'horn', label: 'Horn', layer: 'vehicle', keys: ['KeyR'], shares: ['rod', 'reload'] },
+  { id: 'scootKick', label: 'Kick a Lyme scooter (also left mouse)', layer: 'vehicle', keys: [] },
   { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
   { id: 'fun', label: 'Fun mode on/off', layer: 'world', keys: ['KeyZ'], shares: ['aim'] },
   { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: [] },

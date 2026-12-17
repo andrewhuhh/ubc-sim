@@ -1667,6 +1667,22 @@ const UI = {
     await frames(4);
   },
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
+  /** The Lyme scooter's kick meter (ui/kickmeter.js) in the corner stack over the speedometer, or the touch kick button with --touch: ui=kickmeter&arg=<charges>.<next %> (default 1.40). */
+  async kickmeter(arg = '1.40') {
+    const [n, pct] = String(arg).split('.').map(Number), { KickMeter } = await import('../src/ui/kickmeter.js'), { TOUCH } = await import('../src/core/quality.js');
+    document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="corner" style="position:absolute"><div id="speedo" class="ui-hudtext on"><b>112</b><span class="ui-hudcap">km/h</span></div></div></div>');
+    let touchRoot = null;
+    if (TOUCH) {
+      touchRoot = Object.assign(document.createElement('div'), { id: 'touch', innerHTML: '<div class="t-pad" style="position:fixed;right:24px;bottom:24px"></div>' });
+      document.body.append(touchRoot);
+    }
+    stage.classList.add('model');
+    const drive = { scoot: { meter: { n, max: 3, next: n >= 3 ? 1 : (pct || 0) / 100 }, kicks: 0 }, pressKick() {} };
+    const m = new KickMeter({ drive, canvas: document.createElement('canvas'), touchRoot, live: () => true, playing: () => true });
+    m.update();
+    await frames(3);
+    return { hidden: m.el.hidden, empty: m.el.classList.contains('empty'), key: m.key?.textContent ?? null };
+  },
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
   /** The level notice wired as main.js wires it (tools/capture-levelnote.js): ui=levelnote&arg=<seen>[.<level>]. */
@@ -5973,12 +5989,14 @@ try {
   else if (q.has('hairmem')) stats = await (await import('./capture-hairmem.js')).hairMem(q.get('hairmem'), SIZE, stage);
   else if (q.has('portrait')) stats = await (await import('./capture-portrait.js')).portraitShot(q.get('portrait'), SIZE, stage);
   else if (q.has('avatarlight')) stats = await (await import('./capture-avatarlight.js')).avatarLightShot(q.get('avatarlight'), SIZE, stage);
+  else if (q.has('scooter')) stats = await (await import('./capture-scooter.js')).scooterShot(q.get('scooter'), SIZE, stage, frames);
   else if (q.has('boat')) stats = await boatSway(q.get('boat'));
   else if (q.has('lights')) stats = await lightsShot(q.get('lights'));
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
+  else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
