@@ -573,7 +573,6 @@ const UI = {
     document.body.append(root);
     const phone = new Phone({ root, place: 'UBC', name: () => 'Andrew', look: () => null, isOut: () => true, putAway() {}, buzz() {}, play() {} });
     const bank = bankApp({ transfers, social, mask: (t) => t, open() {} });
-    if (q.has('moneykeys')) window.moneyFixture = { phone, bank, transfers, social };
     phone.addApp(bank);
     root.classList.add('held-in');
     bank.compose('LUCA4K2', 'send', { c: 1250, memo: 'lunch' });
@@ -1496,11 +1495,10 @@ const UI = {
     const panel = new ControlsPanel(root.querySelector('#keybinds'));
     const { Held } = await import('../src/player/held.js');
     const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
-    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e), onEsc: () => phone.back() });
     held.open('phone');
     root.classList.add('held-in');
     window.__controls = { phone, held, panel };
-    phone.syncShortcuts(held.esc);
     const settings = arg ? { lookSens: +arg, touchSens: +arg, invertY: true } : { lookSens: 1, touchSens: 1, invertY: false };
     const sync = lookSettings(root, { settings, set: (k, v) => { settings[k] = v; sync(); }, touch: TOUCH });
     await new Promise((done) => setTimeout(done, 300));
@@ -1598,6 +1596,8 @@ const UI = {
   /** The phone's home grid with every app tile (home), or the Posters app with stock (4 of 4 up) and three drafts (posters). */
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  /** The level notice wired as main.js wires it (tools/capture-levelnote.js): ui=levelnote&arg=<seen>[.<level>]. */
+  levelnote: async (arg) => (await import('./capture-levelnote.js')).levelnote(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */
   /** The Closet app in the real phone and its category strip (tools/capture-closet.js): ui=closet&arg=<start|end|last|reopen|hair[.<style id>]>. */
   closet: async (arg) => (await import('./capture-closet.js')).closetShot(arg || 'start', frames),
@@ -1771,6 +1771,7 @@ const UI = {
    * one sold); printbuy (the Prints filter, each with its artist and what is left of its edition), printpage (a print's page), printlist (Sell with a poster 18 left and one sold out), printsell (pricing a print of your poster) or printmine (a print in review, one listed, one rejected, one returned unreviewed, a sold one and a bought print, each with its number); resalebuy (a resold print among the Prints: its artist and number), resalepage (its page: number and seller), resalelist (Sell with a bought print) or resalesell (pricing it: fee, artist royalty and what you get); clothes (the Clothing filter with two listed pieces), clotheslist (Sell with two closet pieces) or clothessell (pricing a closet piece), with clothing on.
    * The stand-in records buys and delists in window.marketCalls, answers a buy with window.marketAnswer(row) when set,
    * and window.marketPing() redraws the app as a market poll does; toasts land in window.toasts (tools/marketbuy-test.mjs).
+   * window.__market is the stand-in itself, for tools/phonemoney-test.mjs.
    */
   async market(arg = 'list', tips = null) {
     localStorage.clear();
@@ -1811,9 +1812,9 @@ const UI = {
       buy: (r) => { (window.marketCalls ||= []).push(['buy', r.id, r.c]); return window.marketAnswer ? window.marketAnswer(r) : Promise.resolve(null); },
       delist: (id) => { (window.marketCalls ||= []).push(['delist', id]); return Promise.resolve(null); },
     } : null;
+    window.__market = market;
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, rename: async () => true, setFun: noop, pov: () => false, setPov: noop, spawn: () => '', dressRandom: noop, play: noop, openBag: noop, isOut: () => true, putAway: noop, buzz: noop });
     phone.addApp(marketApp({ market, toast: (t) => (window.toasts ||= []).push(t), sound: null, tips, carsOn: true, clothesOn: arg.startsWith('clothes') }));
-    if (q.has('moneykeys')) window.moneyFixture = { phone, market };
     phone.openApp('market');
     const click = (q) => document.querySelector(q).click();
     if (arg === 'lamps') click('[data-filter="lamp"]');
@@ -1964,80 +1965,6 @@ const UI = {
     await frames(6);
   },
   /**
-   * The media apps' shortcuts (ui/phone/roll.js, newsletter.js, newsphoto.js, camera.js) with inert callbacks and stand-in routes:
-   * the real Phone and Held with Photos (30 stand-in photos) and Newsletter, and the real PhoneCamera over a fake drone, inside
-   * tools/mediakeys-test.mjs. arg: photos, photo (one open), form (its newsletter form), news, past (issue list, one selected) or camera.
-   */
-  async mediakeys(arg = 'photos') {
-    localStorage.clear();
-    await fakeNewsletter(false);
-    const calls = [], real = window.fetch;
-    window.fetch = async (url, o) => {
-      const path = new URL(url, location.href).pathname;
-      if (!path.startsWith('/api/photos')) return real(url, o);
-      calls.push((o?.method || 'GET') + ' ' + path);
-      return new Response(JSON.stringify({ can: true, left: 2, photos: [] }), { headers: { 'Content-Type': 'application/json' } });
-    };
-    await new Promise((done) => {
-      const del = indexedDB.deleteDatabase('ubcsim');
-      del.onsuccess = del.onerror = del.onblocked = done;
-    });
-    const { scene } = await import('./capture-newsphotos.js');
-    const photos = await import('../src/ui/phone/photos.js');
-    for (let i = 0; i < 30; i++) {
-      const big = scene(i, 640, 360), blob = await new Promise((done) => big.toBlob(done, 'image/jpeg', 0.7));
-      await photos.add({ blob, thumb: scene(i, 120, 68).toDataURL('image/jpeg', 0.7), w: 640, h: 360, at: Date.UTC(2026, 11, 1) + i * 3600e3, where: 'Spot ' + (i + 1), pinned: i % 3 !== 0 });
-    }
-    const [{ Phone }, { photosApp }, { newsletterApp }, { PhoneCamera }, { TOUCH }, { Held }, { bindings: K }, { pushEsc, popEsc }, { opensChat }] = await Promise.all([import('../src/ui/phone/phone.js'),
-      import('../src/ui/phone/roll.js'), import('../src/ui/phone/newsletter.js'), import('../src/ui/phone/camera.js'), import('../src/core/quality.js'), import('../src/player/held.js'),
-      import('../src/core/bindings.js'), import('../src/core/escape.js'), import('../src/core/chatkey.js')]);
-    const lookups = { n: 0 }, live = K.live;
-    K.live = (...a) => (lookups.n++, live(...a));
-    addEventListener('keydown', (e) => {
-      if (!opensChat(e, true)) return;
-      calls.push('chat');
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }, true);
-    if (TOUCH) {
-      document.documentElement.classList.add('touch');
-      document.body.classList.add('touch');
-    }
-    const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
-    document.body.append(root, Object.assign(document.createElement('div'), { id: 'hud' }));
-    const noop = () => {};
-    const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-    lookups.n = 0;
-    phone.addApp(photosApp());
-    phone.addApp(newsletterApp());
-    const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
-    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
-    held.open('phone');
-    root.classList.add('held-in');
-    const drone = { on: false, fov: 60, roll: 0, edge: 0, dist: 0, start() { this.on = true; calls.push('drone start'); }, stop() { this.on = false; }, reset: () => calls.push('reset'), portrait: () => calls.push('portrait'), zoom: noop };
-    K.context(() => ({ camera: drone.on }));
-    const camera = new PhoneCamera({ canvas: document.createElement('canvas'), camera: {}, drone, held: { close: noop }, sound: { shutter: () => calls.push('shutter') }, lock: noop, busy: () => false, where: () => ({ name: 'Here', x: 0, z: 0 }), site: () => null, photos: () => calls.push('photos') });
-    window.__media = { phone, held, camera, drone, K, calls, photos, pushEsc, popEsc, lookups: lookups.n };
-    if (arg === 'camera') {
-      held.close();
-      camera.open();
-    } else phone.openApp(arg === 'news' || arg === 'past' ? 'news' : 'photos', arg === 'past' ? 'past' : undefined);
-    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-    if (arg === 'photo' || arg === 'form') {
-      await wait(300);
-      root.querySelector('[data-id]')?.click();
-      await wait(300);
-      if (arg === 'form') (root.querySelector('[data-act="nl-open"]')?.click(), await wait(200));
-    }
-    if (arg === 'past') {
-      await wait(200);
-      root.querySelector('[data-step="1"]')?.click();
-    }
-    phone.syncShortcuts(held.esc);
-    await wait(900);
-    await frames(6);
-  },
-  /**
    * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a Level 3 board, the far tier locked),
    * active (a picked-up job with its clock running) or late (the same past its par).
    */
@@ -2069,23 +1996,22 @@ const UI = {
     phone.addApp(courierApp({ courier }));
     const { Held } = await import('../src/player/held.js');
     const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
-    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e), onEsc: () => phone.back() });
     held.open('phone');
     root.classList.add('held-in');
     window.__courier = { phone, courier, held };
     phone.openApp('courier');
-    phone.syncShortcuts(held.esc);
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
   /**
    * The Progress app (ui/phone/transcript.js) against a stand-in /api/progress: app (leveled, milestones in progress
-   * and passed), veteran (all milestones) or note (the reveal notice on the phone's banner).
+   * and passed) or veteran (all milestones). Its level notice is ui=levelnote.
    */
   async transcript(arg = 'app') {
     localStorage.clear();
-    const [{ COURSES, milestoneTotal, levelOf }, { Phone }, { Notices }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
-      import('../src/ui/phone/phone.js'), import('../src/ui/notices.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
+    const [{ COURSES, milestoneTotal, levelOf }, { Phone }, { transcriptApp }, { TOUCH }] = await Promise.all([import('../src/activities/transcript/transcriptdata.js'),
+      import('../src/ui/phone/phone.js'), import('../src/ui/phone/transcript.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
       document.body.classList.add('touch');
@@ -2102,12 +2028,10 @@ const UI = {
     document.body.append(root);
     const noop = () => {};
     const phone = new Phone({ root, place: 'UBC', name: () => 'Sam', look: () => null, isOut: () => true, putAway: noop, buzz: noop, play: noop });
-    const notices = new Notices({ phone, el: document.getElementById('toast'), toast: noop, out: () => true, open: noop });
-    const app = transcriptApp({ phone, post: (n) => (arg === 'note' ? notices.post(n) : null) });
+    const app = transcriptApp({ phone, hud: noop });
     phone.addApp(app);
     await app.load();
-    if (arg === 'note') phone.home();
-    else phone.openApp('transcript');
+    phone.openApp('transcript');
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
   },
@@ -2193,7 +2117,6 @@ const UI = {
       incoming.clear();
       await notices.answer(notices.top.note, 0);
     } else notices.post(partyNote(party, 'CODE002', 'maya.k'));
-    if (!hud) phone.syncShortcuts(phoneEsc);
     notices.arm(notices.target()?.notice);
     await frames(6);
   },

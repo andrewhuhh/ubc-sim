@@ -84,18 +84,20 @@ const noWorth = (e) => /worth/i.test(String(e?.message)) && /column/i.test(Strin
 /**
  * Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores.
  * Statements in `also` run in the same transaction right after the write, where changes() is 1 only if the write took.
+ * A `guard` ({ sql, args }) is one more condition the write needs, checked in the same statement.
  * The same write stores the economy's net worth (economy/worth.js) in `worth` and raises `worth_peak` to it; until
  * migration 0014 adds those columns the save is written without them.
  */
-export async function writeSave(env, accountId, expected, data, now, also = []) {
+export async function writeSave(env, accountId, expected, data, now, also = [], guard = null) {
   const text = JSON.stringify(data), worth = netWorth(economyOf(data));
+  const [cond, args] = guard ? [' AND ' + guard.sql, guard.args] : ['', []];
   const statement = (withWorth) => expected === 0
     ? withWorth
-      ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at, worth, worth_peak) VALUES (?, 1, ?, ?, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now, worth, worth)
-      : env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now)
+      ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at, worth, worth_peak) SELECT ?, 1, ?, ?, ?, ? WHERE 1' + cond + ' ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now, worth, worth, ...args)
+      : env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) SELECT ?, 1, ?, ? WHERE 1' + cond + ' ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now, ...args)
     : withWorth
-      ? env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ?, worth = ?, worth_peak = MAX(COALESCE(worth_peak, 0), ?) WHERE account_id = ? AND version = ?').bind(text, now, worth, worth, accountId, expected)
-      : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected);
+      ? env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ?, worth = ?, worth_peak = MAX(COALESCE(worth_peak, 0), ?) WHERE account_id = ? AND version = ?' + cond).bind(text, now, worth, worth, accountId, expected, ...args)
+      : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?' + cond).bind(text, now, accountId, expected, ...args);
   const run = (write) => (also.length ? env.DB.batch([write, ...also]).then((r) => r[0]) : write.run());
   let res;
   try {

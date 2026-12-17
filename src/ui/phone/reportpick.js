@@ -4,7 +4,6 @@
 import { REPORT } from '../../net/protocol.js';
 import { dialog } from '../kit/overlay.js';
 import { icon } from '../kit/icons.js';
-import { TOUCH } from '../../core/quality.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -41,7 +40,7 @@ export async function reportDialog(name) {
   const scrim = document.createElement('div');
   scrim.className = 'ui-scrim rp-dialog';
   scrim.innerHTML = '<div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="rp-h">' +
-    '<div class="ui-dialog-head"><h2 id="rp-h"></h2>' + (TOUCH ? '' : '<kbd class="ui-key sm rp-esc">Esc</kbd>') + '<button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>' +
+    '<div class="ui-dialog-head"><h2 id="rp-h"></h2><button type="button" class="ui-x in" data-close="x" aria-label="Close">' + icon('x') + '</button></div>' +
     '<div class="ui-dialog-body">' + reportForm() + '</div>' +
     '<div class="ui-dialog-foot"><button type="button" class="ui-btn primary" data-close="send">Send</button></div></div>';
   scrim.querySelector('h2').textContent = 'Report ' + (name || 'player');

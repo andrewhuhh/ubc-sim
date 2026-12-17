@@ -4,21 +4,22 @@ import { Notices } from '../src/ui/notices.js';
 import { icon } from '../src/ui/kit/icons.js';
 import { courierApp } from '../src/ui/phone/courier.js';
 
-export async function mountKeys(phone, view) {
+/** The phone held as main.js holds it (player/held.js routing, its notices and the Courier app) for tools/phone-input-test.mjs: ui=phonehome&arg=<persona>.input[.<view>]. */
+export async function mountInput(phone, view) {
   const noop = () => {};
   const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
-  const log = [], out = () => held.active === 'phone', phoneEsc = () => held.esc;
+  const log = [], out = () => held.active === 'phone';
   K.context(() => ({}));
-  const notices = new Notices({ phone, el: document.createElement('div'), toast: noop, out, phoneEsc, open: (id) => phone.openApp(id) });
+  const notices = new Notices({ phone, el: document.createElement('div'), toast: noop, out, open: (id) => phone.openApp(id) });
   Object.assign(phone.ctx, {
-    escOwner: phoneEsc, isOut: out, putAway: () => held.close(), shortcutBusy: () => false,
+    isOut: out, putAway: () => held.close(), shortcutBusy: () => false,
     play: () => log.push('play'), rename: async () => ({ ok: true }), dressRandom: () => log.push('quick'), setPov: (v) => log.push(v), setFun: (v) => log.push(v),
   });
   held.register({
     id: 'phone', root: phone.root, key: 'phone', free: true, onEsc: () => phone.back(), onClose: () => phone.onClose(),
     onKey: (e) => {
       const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : K.is(e, 'tips') ? 'tips' : null;
-      if (!app) return phone.onKey(e, held.esc);
+      if (!app) return phone.onKey(e);
       if (!e.repeat) phone.app === app ? held.close() : phone.openApp(app);
       return true;
     },
@@ -59,7 +60,6 @@ export async function mountKeys(phone, view) {
     e.stopImmediatePropagation();
   }, true);
   const frame = () => {
-    if (out()) phone.syncShortcuts(held.esc);
     grant();
     requestAnimationFrame(frame);
   };

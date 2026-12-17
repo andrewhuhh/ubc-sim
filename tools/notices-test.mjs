@@ -38,13 +38,12 @@ async function mount(width, height, touch) {
     n.ctx.open = (...args) => log.push(args.join(':'));
     const call = () => api.callNote({ call: { dir: 'in', phase: 'ringing' }, accept: record('accept'), decline: record('decline') }, 'Priya is calling');
     const frame = (target = n.target()) => {
-      if (n.ctx.out()) phone.syncShortcuts(esc);
       n.arm(target?.notice);
       grant(target);
     };
     const post = (note) => { n.post(note); frame(); };
     addEventListener('keydown', (e) => {
-      if (n.ctx.out() && phone.onKey(e, esc)) e.stopImmediatePropagation();
+      if (n.ctx.out() && phone.onKey(e)) e.stopImmediatePropagation();
     }, true);
     const grant = new Function('K', 'notices', 'PressHold', 'state', 'focused', 'isTyping', 'target', `${listener}
       addEventListener('keyup', (e) => { ${release} });
@@ -269,19 +268,16 @@ try {
   });
   assert.equal(await page.locator('#toast [data-keycap]').count(), 0);
   await page.waitForFunction(() => n.top.box.checkVisibility({ opacityProperty: true }));
-  assert.equal(await run(() => phone.ctx.bannerActs({ ...phone.bannerNote }, []) === null), true);
-  assert.equal(await run(() => phone.ctx.bannerActs(phone.bannerNote) === null), true);
-  await run(() => { phone.ctx.bannerActs(phone.bannerNote, ['Digit8', 'Numpad8']); });
-  assert.equal(await page.locator('.ph-banner [data-i="1"][data-keycap]').count(), 0);
-  assert.equal(await run(() => phone.ctx.bannerActs(phone.bannerNote, []) === n.top.box), true);
-  assert.equal(await page.locator('.ph-banner [data-i="1"]').getAttribute('data-keycap'), '8');
-  assert.equal(await run(async () => {
-    const { pressShortcut } = await import('/src/ui/kit/shortcut.js');
-    const e = { type: 'keydown', code: 'Digit8', target: document.body, preventDefault() {} };
-    return pressShortcut(e, phone.ctx.bannerActs(phone.bannerNote, []), esc);
-  }), true);
+  assert.equal(await run(() => 'bannerActs' in phone.ctx), false);
+  assert.equal(await page.locator('.ph-banner [data-shortcut], .ph-banner [data-keycap]:not([data-i="0"])').count(), 0);
+  for (const key of ['8', '9', 'Numpad8']) await press(key);
+  await expect();
+  await page.locator('.ph-banner [data-i="1"]').focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect('decline');
-  await run(() => post(call()));
+  await run(() => { document.activeElement.blur(); post(call()); });
   await run(() => { phone.openTray(true); frame(); });
   assert.equal(await page.locator('.ph-banner .note-acts [data-keycap]').count(), 0);
   await press('e');
@@ -289,7 +285,6 @@ try {
   await run(() => { phone.openTray(false); frame(); });
   await press('e');
   await expect('accept', 'call');
-  assert.equal(await run(() => phone.ctx.bannerActs(phone.bannerNote, []) === null), true);
   await page.close();
 
   for (const [width, height] of [[412, 915], [360, 740]]) {

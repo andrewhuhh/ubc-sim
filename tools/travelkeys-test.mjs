@@ -51,11 +51,8 @@ async function check(touch) {
     const el = doc.querySelector('#map');
     phone.body.append(el);
     const player = { x: -603, z: -475, heading: 0 };
-    const map = new FullMap(el, { paint: noop }, { shortcutOwner: held.esc, places: [], markers: () => ({ player, players: [] }), locate: () => player });
-    phone.addApp({
-      id: 'map', name: 'Map', icon: '', onOpen: () => map.center(-540, -400),
-      shortcutRoot: (e) => map.shortcutRoot(e), shortcutSelection: () => map.controls.querySelector('button:focus'),
-    });
+    const map = new FullMap(el, { paint: noop }, { places: [], markers: () => ({ player, players: [] }), locate: () => player });
+    phone.addApp({ id: 'map', name: 'Map', icon: '', onOpen: () => map.center(-540, -400) });
     map.controls.addEventListener('click', (e) => actions.push(e.target.closest('button').getAttribute('aria-label')));
     Object.assign(window, { phone, held, board, offer, actions, K, modal: (on) => (on ? pushEsc : popEsc)(noop) });
   });
@@ -68,17 +65,18 @@ async function check(touch) {
     await page.keyboard.up(key);
   };
   await press('g');
-  assert.deepEqual(await actions(), touch ? [] : ['courier']);
-  await page.evaluate(() => {
-    phone.openApp('map');
-    phone.syncShortcuts(held.esc);
-  });
+  assert.deepEqual(await actions(), []);
+  assert.equal(await page.locator('#phone [data-keycap], #phone [data-shortcut]').count(), 0);
+  await page.evaluate(() => phone.openApp('map'));
   await press('g');
   await repeat('1');
   await press('2');
   await press('3');
   await press('3');
-  assert.deepEqual(await actions(), touch ? [] : ['Zoom in', 'Zoom out', 'Re-centre']);
+  assert.deepEqual(await actions(), []);
+  assert.equal(await page.locator('#map [data-keycap], #map [data-shortcut]').count(), 0);
+  await page.click('.map-ctl [data-zoom]');
+  assert.deepEqual(await actions(), ['Zoom in']);
   await page.evaluate(() => {
     held.close();
     offer.sync();

@@ -81,6 +81,8 @@ export const WAGE = 50;
  * The first `full` jobs of a Vancouver day pay in full, the rest up to `max` pay `after` of it; PAYOUTS.courier meters it.
  */
 export const COURIER = { near: { base: 250, perKm: 300 }, mid: { base: 400, perKm: 400 }, far: { base: 700, perKm: 450 }, tip: 0.3, late: 0.5, full: 15, max: 30, after: 0.5 };
+/** Speed pay on a quoted job (server/courier.js, COURIER_QUOTES): a Gold or Silver medal adds this share of the on-time pay. */
+export const COURIER_SPEED = { gold: 0.5, silver: 0.25 };
 export const courierPay = (tier, dist) => (COURIER[tier] ? Math.round(COURIER[tier].base + (COURIER[tier].perKm * dist) / 1000) : 0);
 
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;

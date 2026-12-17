@@ -36,6 +36,3 @@
 .ph-decor-acts > * { flex: 1; justify-content: center; }
 .ph-decor-lamps { display: flex; flex-wrap: wrap; gap: var(--ui-gap-sm); }
 .ph-decor-lamps .ui-btn.on { background: var(--ui-gold); color: var(--ui-on-gold); }
-.ph-decor-detail { display: none; }
-.money-selected .ph-decor-detail[data-keycap] { display: block; align-self: start; padding: 0; border: 0; box-shadow: none; background: none; color: var(--ph-blue); font-size: var(--ui-t-sm); }
-.money-selected .ph-decor-name b { white-space: normal; overflow-wrap: anywhere; }

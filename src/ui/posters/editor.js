@@ -1,10 +1,8 @@
-import { ownsEsc, pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
-import { TOUCH } from '../../core/quality.js';
+import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { POSTERS, safeText } from '../../net/protocol.js';
 import { hasSlur } from '../../net/chatfilter.js';
 import { icon } from '../kit/icons.js';
 import { enter, exit } from '../kit/motion.js';
-import { pressShortcut, setShortcut, shortcutAttr } from '../kit/shortcut.js';
 import { History, encodeWithin, parseHex, wrapLines } from './postercore.js';
 import { colourWheel } from './wheel.js';
 
@@ -31,11 +29,11 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !inField) {
     e.preventDefault();
     open.undo();
-  } else open.keydown(e);
+  }
   e.stopImmediatePropagation();
 }, true);
 
-const button = (cls, name, label, key) => '<button type="button" class="ui-btn icon ' + cls + '" aria-label="' + label + '"' + (key ? shortcutAttr(key) : '') + '>' + icon(name) + '</button>';
+const button = (cls, name, label) => '<button type="button" class="ui-btn icon ' + cls + '" aria-label="' + label + '">' + icon(name) + '</button>';
 
 /** Whether this browser's canvas encodes a type (Safari falls back to PNG for WebP; the server takes JPEG then). */
 const encodes = (type) => {
@@ -60,20 +58,20 @@ export function openPosterEditor({ draft = null } = {}) {
   root.className = 'pe';
   root.innerHTML = '<div class="pe-card" role="dialog" aria-label="Poster">'
     + '<div class="pe-head">'
-    + (TOUCH ? '' : '<kbd class="ui-key sm pe-esc">Esc</kbd>') + '<button type="button" class="ui-x in pe-close" aria-label="Close">' + icon('x') + '</button></div>'
+    + '<button type="button" class="ui-x in pe-close" aria-label="Close">' + icon('x') + '</button></div>'
     + '<div class="pe-wrap"><div class="pe-stage"><canvas width="' + W + '" height="' + H + '"></canvas><canvas class="pe-ink" width="' + W + '" height="' + H + '"></canvas><div class="pe-texts"></div></div>'
     + '<div class="pe-picker" hidden><div class="pe-pick-side"><input class="ui-input pe-hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Hex"><div class="pe-recent"></div></div></div></div>'
     + '<div class="pe-tools">'
-    + button('pe-tool on', 'brush', 'Brush', 'KeyB') + button('pe-tool', 'eraser', 'Eraser', 'KeyE') + button('pe-add', 'type', 'Add text', 'KeyA')
+    + button('pe-tool on', 'brush', 'Brush') + button('pe-tool', 'eraser', 'Eraser') + button('pe-add', 'type', 'Add text')
     + '<span class="pe-sep"></span>'
-    + '<span class="pe-sep"></span>' + button('pe-undo', 'undo-2', 'Undo', 'KeyZ')
+    + '<span class="pe-sep"></span>' + button('pe-undo', 'undo-2', 'Undo')
     + '</div>'
-    + '<div class="pe-palette">' + PALETTE.map((t, i) => '<button type="button" class="pe-swatch" aria-label="Colour ' + (i + 1) + '"' + shortcutAttr(String(i + 1)) + ' style="background: var(' + t + ')"></button>').join('')
-    + '<button type="button" class="pe-swatch pe-wheel" aria-label="Colour wheel" aria-expanded="false"' + shortcutAttr('9') + '><i></i></button></div>'
+    + '<div class="pe-palette">' + PALETTE.map((t, i) => '<button type="button" class="pe-swatch" aria-label="Colour ' + (i + 1) + '" style="background: var(' + t + ')"></button>').join('')
+    + '<button type="button" class="pe-swatch pe-wheel" aria-label="Colour wheel" aria-expanded="false"><i></i></button></div>'
     + '<div class="pe-brush">'
     + '<label class="pe-slide"><span>Size</span><input type="range" class="ui-slider pe-size" min="' + SIZE_MIN + '" max="' + SIZE_MAX + '" step="1"><b></b></label>'
     + '<label class="pe-slide"><span>Opacity</span><input type="range" class="ui-slider pe-alpha" min="5" max="100" step="5"><b></b></label></div>'
-    + '<div class="pe-foot"><span class="pe-msg" role="status"></span><button type="button" class="ui-btn primary pe-done"' + shortcutAttr('KeyS') + ' disabled>' + icon('check', 'sm') + ' Save</button></div>'
+    + '<div class="pe-foot"><span class="pe-msg" role="status"></span><button type="button" class="ui-btn primary pe-done" disabled>' + icon('check', 'sm') + ' Save</button></div>'
     + '</div>';
   const $ = (s) => root.querySelector(s);
   const $$ = (s) => [...root.querySelectorAll(s)];
@@ -205,15 +203,9 @@ export function openPosterEditor({ draft = null } = {}) {
   const height = (t) => t.area.offsetHeight / k;
   const select = (t) => {
     flushText();
-    if (active && active !== t) {
-      active.el.classList.remove('on');
-      setShortcut(active.el.querySelector('.pe-del'));
-    }
+    if (active && active !== t) active.el.classList.remove('on');
     active = t;
-    if (t) {
-      t.el.classList.add('on');
-      setShortcut(t.el.querySelector('.pe-del'), 'KeyX');
-    }
+    if (t) t.el.classList.add('on');
   };
   const drag = (t, e, move) => {
     e.preventDefault();
@@ -337,12 +329,6 @@ export function openPosterEditor({ draft = null } = {}) {
   };
   const drawRecent = () => {
     $('.pe-recent').innerHTML = recent.map((c) => '<button type="button" class="pe-swatch" aria-label="' + c + '" data-c="' + c + '" style="background: ' + c + '"></button>').join('');
-    keyRecent();
-  };
-  /** [ and ] step from the ink to the recent colour beside it (the first one when the ink isn't among them). */
-  const keyRecent = () => {
-    const list = $$('.pe-recent [data-c]'), i = list.findIndex((b) => b.dataset.c === ink);
-    list.forEach((b, j) => setShortcut(b, j === i - 1 ? 'BracketLeft' : j === (i < 0 ? 0 : i + 1) ? 'BracketRight' : null));
   };
   const onPickerEsc = () => showPicker(false);
   const showPicker = (on) => {
@@ -359,7 +345,6 @@ export function openPosterEditor({ draft = null } = {}) {
     const i = swatches.indexOf(c);
     $$('.pe-palette .pe-swatch').forEach((b, j) => b.classList.toggle('on', j === i));
     wheelBtn.style.setProperty('--pe-ink', c);
-    if (!picker.hidden) keyRecent();
     if (from !== wheel) wheel.set(c);
     if (from !== hex) hex.value = c;
     if (tool === 'eraser') setTool('brush');
@@ -450,43 +435,23 @@ export function openPosterEditor({ draft = null } = {}) {
     for (const d of draft.texts || []) makeText({ ...d, id: nextId++ });
   };
 
-  let onEsc = null, frame = 0;
-  const escOwner = () => (picker.hidden ? onEsc : onPickerEsc);
-  /** Shortcuts work, and show, while the editor is the foreground owner and no text field, range or hex input has focus. */
-  const keysLive = () => {
-    const focus = document.activeElement;
-    return document.hasFocus() && ownsEsc(escOwner()) && (focus === document.body || (root.contains(focus) && focus.matches('button')));
-  };
-  const syncKeys = () => {
-    frame = requestAnimationFrame(syncKeys);
-    const live = keysLive();
-    if (live !== root.classList.contains('pe-keys')) root.classList.toggle('pe-keys', live);
-  };
-  const keydown = (e) => {
-    if (TOUCH) return;
-    const focus = document.activeElement;
-    pressShortcut(e, root, escOwner(), root.contains(focus) && focus.matches('button') ? focus : null);
-  };
-
   return new Promise((resolve) => {
     const close = async (value) => {
       if (open !== api) return;
       open = null;
-      cancelAnimationFrame(frame);
       popEsc(onEsc);
       popEsc(onPickerEsc);
       ro.disconnect();
       resolve(value);
       await exit(root, 'fade', () => root.remove());
     };
-    onEsc = () => close(null);
-    const api = { undo, keydown };
+    const onEsc = () => close(null);
+    const api = { undo };
     save = close;
     $('.pe-close').addEventListener('click', () => close(null));
     open = api;
     pushEsc(onEsc);
     document.body.append(root);
-    if (!TOUCH) syncKeys();
     ro.observe(wrap);
     fit();
     busy = !!draft;

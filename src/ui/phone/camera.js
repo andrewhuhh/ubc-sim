@@ -1,6 +1,5 @@
 import { add, available, count, list, subscribe, PHOTO_CAP } from './photos.js';
 import { icon } from '../kit/icons.js';
-import { setShortcut } from '../kit/shortcut.js';
 import { clockLabel } from '../../core/gametime.js';
 import { gameNow } from '../../net/clock.js';
 import { stat, best } from '../../core/stats.js';
@@ -143,9 +142,8 @@ export class PhoneCamera {
     this.root.hidden = false;
     this.fade();
     document.body.classList.add('camera-mode');
-    this.el.keys.innerHTML = '<kbd>Click</kbd>' + K.hint('shutter') + ' shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('portrait') + ' portrait ' + K.hint('droneHome') + ' reset ' + K.hint('photos') + ' photos <kbd>Esc</kbd> put away';
+    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('portrait') + ' portrait ' + K.hint('droneHome') + ' reset ' + K.hint('photos') + ' photos <kbd>Esc</kbd> put away';
     refreshKeys(this.root);
-    this.caps();
     this.readAt = 0;
     this.ctx.lock();
     return true;
@@ -169,16 +167,6 @@ export class PhoneCamera {
   setPose(k) {
     this.pose = k;
     for (const b of this.el.poses.children) b.classList.toggle('on', b.dataset.pose === k);
-    if (this.active) this.caps();
-  }
-
-  /** The keycaps on the strip's next pose (the pose key's target) and the portrait button, set once the camera layer is live. */
-  caps() {
-    const next = ORDER[(ORDER.indexOf(this.pose) + 1) % ORDER.length];
-    for (const b of this.el.poses.children) setShortcut(b, b.dataset.pose === next ? 'pose' : '');
-    setShortcut(this.root.querySelector('.vf-portrait'), 'portrait');
-    this.el.poses.querySelector('[data-keycap]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    this.fade();
   }
 
   update(dt) {

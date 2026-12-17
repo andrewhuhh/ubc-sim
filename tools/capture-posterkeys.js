@@ -1,4 +1,4 @@
-// Poster shortcuts in isolation (tools/posterkeys-test.mjs): ui=posterkeys&arg=<app|editor|view|mine|place>. The real
+// Poster keys in isolation (tools/posterkeys-test.mjs): ui=posterkeys&arg=<app|editor|view|mine|place>. The real
 // Posters app in a real phone and held-object owner over local drafts; the real editor; the real Posters activity's bar
 // in an empty scene with a stand-in aim and every server call replaced by a log (window.__posters.log). No network.
 export async function posterKeys(arg = 'app', frames) {
@@ -32,7 +32,7 @@ export async function posterKeys(arg = 'app', frames) {
       make: async (d) => { log.push(['edit', d?.id ?? null]); return null; }, place: (d) => log.push(['place', d.id]),
     };
     const held = new Held({ player: {}, blocked: () => false, release: noop, lock: noop });
-    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e, held.esc), onEsc: () => phone.back() });
+    held.register({ id: 'phone', key: 'phone', root, free: true, onKey: (e) => phone.onKey(e), onEsc: () => phone.back() });
     held.open('phone');
     addEventListener('keydown', (e) => {
       if (!held.keydown(e)) return;
@@ -45,8 +45,7 @@ export async function posterKeys(arg = 'app', frames) {
     phone.openApp = (id, ...rest) => (id === 'posters' ? opened(id, ...rest) : log.push(['app', id, ...rest]));
     window.__posters = { phone, held, posters, state, log };
     phone.openApp('posters');
-    for (let i = 0; i < 50 && !root.querySelector('[data-draft]'); i++) await new Promise((done) => setTimeout(done, 20));
-    phone.syncShortcuts(held.esc);
+    for (let i = 0; i < 50 && !root.querySelector('.ph-posters-draft'); i++) await new Promise((done) => setTimeout(done, 20));
   } else if (arg === 'editor') {
     const { openPosterEditor } = await import('../src/ui/posters/editor.js');
     window.__posters = { log, done: openPosterEditor().then((v) => log.push(['closed', !!v])) };
