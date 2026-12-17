@@ -1,6 +1,8 @@
 // Drive check: a car, a motorcycle and a scooter run with constant throttle and steer over flat ground, small bumps
 // and a rolling campus-style hill. Over rough ground they must keep turning at close to the flat-ground rate, stay on
-// their wheels, and only lose authority (keeping modest air control) on real airtime off a drop.
+// their wheels, and only lose authority (keeping modest air control) on real airtime off a drop. A Lyme scooter's own
+// moves (player/scoot.js) are checked too: sprint, stored kicks and the boost they hold, riding up a building wall onto
+// its roof, and the web sling.
 // node tools/drive-check.mjs
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -27,7 +29,8 @@ Object.assign(globalThis, {
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const { STEP } = await src('core/fixedstep.js');
 const { Driving } = await src('player/driving.js');
-const { DRIVE, SCOOT } = await src('world/vehicledata.js');
+const { Scoot } = await src('player/scoot.js');
+const { DRIVE, SCOOT, TOP_SPEED } = await src('world/vehicledata.js');
 const { BIKE } = await src('player/movedata.js');
 const { Physics } = await src('world/physics.js');
 const { colliders, ARCH } = await src('world/colliders.js');
@@ -54,6 +57,7 @@ function car(kind, ground, { spec = STEER_SPEC[kind] ?? DRIVE[kind], surface } =
   const T = { ...BODY[kind], spec, seats: [{ x: 0, y: 0.5, z: 0 }] };
   const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z) => ground(x, z) }, water: () => null, tip() {}, sound: {}, surface });
   Object.assign(d, { it: { T, x: 0, y: ground(0, 0), z: 0, a: 0, pitch: 0, roll: 0 }, S: T.spec, idx: 0, air: false, collide() {}, traffic() {}, allowed: () => true, sync() {} });
+  if (spec.scoot) (d.scoot = new Scoot(d)).mount();
   return d;
 }
 
@@ -120,29 +124,120 @@ check('a big drop is real airtime: control eases to a modest share and comes bac
   assert.ok(Math.abs(back - 1) < 0.2, 'full control after landing');
 });
 
-check('a scooter outruns the bike on pavement and kicks, but the bike wins on grass and uphill', () => {
-  const top = (ground, surface, kickAt = -1, secs = 8) => {
+check('a sprinting scooter outruns the bike on pavement, but the bike wins on grass and uphill', () => {
+  const top = (ground, surface, sprint = true) => {
     const d = car('scooter', ground, { spec: DRIVE.scooter, surface });
-    let best = 0;
-    for (let i = 0; i < Math.round(secs / STEP); i++) {
-      d.step(STEP, 1, 0, false, i === kickAt || i === kickAt + 30);
-      best = Math.max(best, d.speed);
-    }
-    return { end: d.speed, best };
+    for (let i = 0; i < Math.round(8 / STEP); i++) d.step(STEP, 1, 0, false, sprint);
+    return d.speed;
   };
-  const bike = BIKE.sprint * BIKE.boost, pave = top(flat).end, grass = top(flat, () => 'grass').end, hillUp = top((x, z) => 0.12 * z).end;
-  const kicked = top(flat, undefined, Math.round(8 / STEP) - 60, 9);
+  const bike = BIKE.sprint * BIKE.boost, pave = top(flat), cruise = top(flat, undefined, false), grass = top(flat, () => 'grass'), hillUp = top((x, z) => 0.12 * z);
   const climb = bike * (1 - 0.12 * 2.5), onGrass = BIKE.cruise * BIKE.boost * 0.8;
-  console.log('    scooter ' + pave.toFixed(1) + ' m/s on pavement (bike sprint ' + bike.toFixed(1) + '), ' + grass.toFixed(1) + ' on grass (bike cruise ' + onGrass.toFixed(1) + '), ' + hillUp.toFixed(1) + ' up a 12% grade (bike ' + climb.toFixed(1) + '), ' + kicked.best.toFixed(1) + ' kicking');
+  console.log('    scooter ' + pave.toFixed(1) + ' m/s on pavement sprinting, ' + cruise.toFixed(1) + ' cruising (bike sprint ' + bike.toFixed(1) + '), ' + grass.toFixed(1) + ' on grass (bike cruise ' + onGrass.toFixed(1) + '), ' + hillUp.toFixed(1) + ' up a 12% grade (bike ' + climb.toFixed(1) + ')');
   assert.ok(pave > bike, 'faster than the bike on pavement');
+  assert.ok(Math.abs(cruise - DRIVE.scooter.top * SCOOT.cruise) < 0.5 && cruise < pave - 5, 'cruises well under its sprint without the sprint key');
   assert.ok(grass < onGrass, 'slower than a cruising bike on grass');
   assert.ok(hillUp < climb, 'slower than the bike uphill');
-  assert.ok(kicked.best > pave + SCOOT.kick.add * 0.5, 'a kick adds a burst');
-  const twice = car('scooter', flat, { spec: DRIVE.scooter });
-  twice.step(STEP, 1, 0, false, true);
-  const cool = twice.kickCool;
-  twice.step(STEP, 1, 0, false, true);
-  assert.ok(twice.kickCool < cool, 'a second kick waits out the rest');
+});
+
+check('a scooter kick adds a share of its speed, holds the boost, and stores a few kicks that refill', () => {
+  const K = SCOOT.kick, d = car('scooter', flat, { spec: DRIVE.scooter });
+  for (let i = 0; i < Math.round(8 / STEP); i++) d.step(STEP, 1, 0, false, true);
+  const before = d.speed;
+  d.step(STEP, 1, 0, false, true, false, true);
+  const after = d.speed;
+  assert.ok(after - before >= Math.min(K.max - before, K.pct * before) - 0.5, 'a kick adds ' + (K.pct * 100) + '% of the speed: ' + before.toFixed(1) + ' to ' + after.toFixed(1));
+  assert.ok(after <= K.max + 1e-6 && K.max < TOP_SPEED, 'a kick never passes its cap, under the region\'s limit');
+  for (let i = 0; i < Math.round((K.hold - 0.5) / STEP); i++) d.step(STEP, 1, 0, false, true);
+  assert.ok(d.speed > after - 1, 'the boost holds while held for ' + K.hold + ' s: ' + d.speed.toFixed(1));
+  for (let i = 0; i < Math.round((K.fade + 2) / STEP); i++) d.step(STEP, 1, 0, false, true);
+  assert.ok(Math.abs(d.speed - DRIVE.scooter.top) < 0.5, 'then eases back to the sprint top speed: ' + d.speed.toFixed(1));
+  const slow = car('scooter', flat, { spec: DRIVE.scooter });
+  for (let i = 0; i < Math.round(1 / STEP); i++) slow.step(STEP, 1, 0, false, true);
+  const v0 = slow.speed;
+  slow.step(STEP, 1, 0, false, true, false, true);
+  assert.ok(slow.speed - v0 >= K.min - 0.5, 'a slow kick still adds ' + K.min + ' m/s');
+  const store = car('scooter', flat, { spec: DRIVE.scooter });
+  const kicked = [];
+  for (let i = 0; i <= K.charges; i++) {
+    const was = store.scoot.charges;
+    store.step(STEP, 1, 0, false, true, false, true);
+    kicked.push(store.scoot.charges < was);
+  }
+  assert.deepEqual(kicked, [...Array(K.charges).fill(true), false], 'kicks spend the store, then wait for a refill');
+  for (let i = 0; i < Math.round((K.refill + 0.1) / STEP); i++) store.step(STEP, 1, 0, false, true);
+  assert.equal(store.scoot.charges, 1, 'one kick refills every ' + K.refill + ' s');
+  assert.ok(store.scoot.meter.next < 0.2, 'and the meter starts on the next');
+});
+
+/** A scooter driving from z0 at `speed` toward a building's face at z = 6 (20 m wide, `H` m tall, its roof `deep` m deep), heading `a`. */
+function wallRun({ speed = 20, a = 0, H = 12, deep = 20, secs = 6, fwd = 1, side = 0, jumpAt = -1, z0 = 0 } = {}) {
+  const real = new Physics({ buildings: [{ p: [-10, 6, 10, 6, 10, 6 + deep, -10, 6 + deep], H, y: 0 }] });
+  const d = car('scooter', flat, { spec: DRIVE.scooter });
+  const T = d.it.T, r = T.W / 2, n = Math.max(2, Math.ceil((T.z1 - T.z0 - 2 * r) / r) + 1);
+  T.circles = Array.from({ length: n }, (_, i) => T.z0 + r + ((T.z1 - T.z0 - 2 * r) * i) / (n - 1));
+  delete d.collide;
+  d.ctx.physics = real;
+  d.ctx.riders = () => {};
+  d.ctx.sound = { live: () => false };
+  d.ctx.player = { pos: { x: 0, y: 0, z: 0 } };
+  d.it.a = a;
+  d.it.z = z0;
+  d.vx = Math.sin(a) * speed;
+  d.vz = Math.cos(a) * speed;
+  const log = { walled: false, peak: 0, roll: 0, end: null };
+  for (let i = 0; i < Math.round(secs / STEP); i++) {
+    d.step(STEP, fwd, side, false, true, i === jumpAt);
+    if (d.scoot.wall) {
+      log.walled = true;
+      log.roll = Math.max(log.roll, Math.abs(d.it.roll));
+    }
+    log.peak = Math.max(log.peak, d.it.y);
+  }
+  log.end = { x: d.it.x, y: d.it.y, z: d.it.z, air: d.air, wall: !!d.scoot.wall, pitch: d.it.pitch, roll: d.it.roll };
+  return log;
+}
+
+check('a fast scooter rides up a wall and over onto the roof, and settles upright', () => {
+  const r = wallRun({ deep: 300 });
+  assert.ok(r.walled, 'it takes the wall');
+  assert.ok(Math.abs(r.end.y - 12) < 0.05 && r.end.z > 6 && !r.end.air && !r.end.wall, 'it ends on the roof: ' + JSON.stringify(r.end));
+  assert.ok(Math.abs(r.end.pitch) < 0.05 && Math.abs(r.end.roll) < 0.05, 'standing level again');
+  const tall = wallRun({ H: 60, secs: 8 });
+  assert.ok(tall.walled && tall.peak > 8 && tall.peak < 40 && Math.abs(tall.end.y) < 0.05 && tall.end.z < 6, 'a wall too tall to top peels off and lands back on the ground, peaked at ' + tall.peak.toFixed(1));
+});
+
+check('a scooter skims a wall it meets too slowly, too sideways or without throttle, and carves along one it meets glancing', () => {
+  assert.ok(!wallRun({ speed: 5, z0: 4, secs: 1 }).walled, 'too slow');
+  assert.ok(!wallRun({ fwd: 0, secs: 1.5 }).walled, 'without throttle');
+  assert.ok(!wallRun({ a: 1.45, secs: 1.5 }).walled, 'nearly parallel');
+  const glance = wallRun({ a: 0.9, speed: 24, secs: 1 });
+  assert.ok(glance.walled && glance.roll > 0.6, 'a glancing hit rides along the wall on its side');
+});
+
+check('the jump key leaps off a ridden wall', () => {
+  const r = wallRun({ H: 60, secs: 2.5, jumpAt: Math.round(0.8 / STEP) });
+  assert.ok(r.walled && !r.end.wall && Math.abs(r.end.y) < 0.05 && r.end.z < 5, 'it leaps back off the wall and lands: ' + JSON.stringify(r.end));
+});
+
+check('a scooter swings on the web: it lifts off, the rope holds its length, and letting go flings it on', () => {
+  const d = car('scooter', flat, { spec: DRIVE.scooter });
+  d.ctx.player = { pos: { x: 0, y: 0, z: 0 } };
+  d.vz = 15;
+  const A = { i: 0, x: 0, y: 25, z: 25 };
+  let longest = 0, swung = false;
+  for (let i = 0; i < Math.round(1.5 / STEP); i++) {
+    d.step(STEP, 1, 0, false, true, false, false, i > 0, () => A);
+    const R = d.scoot.rope;
+    if (R) swung = true;
+    if (R && R.L <= R.min) longest = Math.max(longest, Math.hypot(d.it.x - A.x, d.it.y + 1.7 - A.y, d.it.z - A.z) - R.L);
+  }
+  assert.ok(swung && d.air, 'it swings in the air');
+  assert.ok(longest < 0.6, 'once reeled in, the rope never stretches far: ' + longest.toFixed(2));
+  const hs = Math.hypot(d.vx, d.vz);
+  d.step(STEP, 1, 0, false, true, false, false, false, () => A);
+  assert.ok(!d.scoot.rope && Math.hypot(d.vx, d.vz) > hs, 'letting go flings it on');
+  for (let i = 0; i < Math.round(6 / STEP) && d.air; i++) d.step(STEP, 0, 0, false, true);
+  assert.ok(!d.air && Math.abs(d.it.y) < 1e-6 && Math.abs(d.it.pitch) < 0.05, 'and it lands upright');
 });
 
 check('a scooter hop and double jump under a canopy bonk and land back on the ground', () => {

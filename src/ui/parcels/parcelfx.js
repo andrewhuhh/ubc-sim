@@ -97,6 +97,7 @@ export class ParcelFx {
     spiralGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     const spiral = new THREE.Line(spiralGeo, new THREE.LineBasicMaterial(add()));
     for (const o of [ring, glow, beam, spiral, rays]) o.frustumCulled = false;
+    for (const m of [rayMat, ring.material, glow.material, beam.material]) m.userData.plain = true;
     root.add(sparks, rays, ring, glow, halo, beam, spiral);
     root.visible = false;
     this.scene.add(root);

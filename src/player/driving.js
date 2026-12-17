@@ -11,6 +11,7 @@ import { GRAVITY as FALL, JUMP } from './movedata.js';
 import { score, HOLD as KEEP } from '../core/interact.js';
 import { lampsOf, drawnBase } from './vehiclelights.js';
 import { HARD } from '../world/bounddata.js';
+import { Scoot, facingOf } from './scoot.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -160,7 +161,7 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '') + (this.S.scoot && !this.idx && this.kickCool <= 0 ? ' · ' + K.hint('sprint') + ' Kick' : '');
+    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '');
     if (this.dist === Infinity) return '';
     if (this.candSeat && this.cand.driver) return K.hint('passenger') + ' Ride along';
     const ride = this.paxCand && this.candSeat === 0 ? ' · ' + K.hint('passenger') + ' Ride along' : '';
@@ -300,8 +301,9 @@ export class Driving {
     this.pvz = this.vz;
     this.vy = this.airT = this.gap = 0;
     this.steer = this.speed = this.spin = this.slip = this.lean = 0;
-    this.kickT = this.kickCool = 0;
     this.still = false;
+    this.scoot = this.S.scoot && !idx ? (this.scooter ??= new Scoot(this)) : null;
+    this.scoot?.mount();
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
     this.net[2] = it.paint;
@@ -324,6 +326,8 @@ export class Driving {
     const it = this.it;
     if (!it) return false;
     this.horn(false);
+    this.scoot?.dismount();
+    this.scoot = null;
     vehicles.solid(it, true);
     if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
     if (!this.idx && it.T.spec.dock) this.dock(it);
@@ -402,7 +406,11 @@ export class Driving {
     this.ctx.bail?.();
   }
 
-  step(dt, fwd, side, hand, kick = false, jump = false) {
+  /**
+   * One fixed step for the driver's seat (a passenger follows the driver). `sprint` holds a scooter's sprint, `jump` and
+   * `kick` are fresh presses, `sling` holds the web sling and `anchor()` returns its target (player/scoot.js).
+   */
+  step(dt, fwd, side, hand, sprint = false, jump = false, kick = false, sling = false, anchor = null) {
     const it = this.it;
     if (!it) return false;
     const { vehicles } = this.ctx;
@@ -416,36 +424,42 @@ export class Driving {
       this.sync();
       return true;
     }
-    this.kicks(dt, kick);
-    if (this.S.scoot) {
-      this.hop(jump);
+    const C = this.scoot;
+    if (C) {
+      kick ||= this.kickPress;
+      this.kickPress = false;
+      C.restore();
+      if (!C.input(dt, { fwd, side, sprint, jump, kick, sling, anchor })) this.hop(jump && !C.rope);
       hand = false;
     }
     vehicles.solid(it, false);
-    const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
-    for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
-    if (this.thrown()) {
-      vehicles.solid(it, true);
-      return true;
+    if (C?.wall) C.wallStep(dt);
+    else {
+      const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
+      for (let i = 0; i < n && !C?.wall; i++) this.integrate(dt / n, fwd, side, hand);
+      if (this.thrown()) {
+        vehicles.solid(it, true);
+        return true;
+      }
+      if (!C?.wall) this.ground(this, dt);
+      if (C?.rope) C.swing(dt);
     }
-    this.ground(this, dt);
+    C?.present(dt);
     vehicles.solid(it, true);
     vehicles.pose(it);
     this.sync();
     return true;
   }
 
-  /** A scooter's kick (vehicledata.js SCOOT.kick): the sprint key starts one on the ground once it has rested. */
-  kicks(dt, kick) {
-    const k = this.S.scoot?.kick;
-    if (!k) return;
-    this.kickT = Math.max(0, this.kickT - dt);
-    this.kickCool = Math.max(0, this.kickCool - dt);
-    if (!kick || this.kickCool > 0 || this.air || this.stalled) return;
-    this.kickT = k.time;
-    this.kickCool = k.time + k.cool;
-    this.ctx.sound.land?.(0.25, 'pave');
-    stat('scooter.kick');
+  /** Queues a kick for the next step while driving a scooter (the kick key, left mouse or the touch button: ui/kickmeter.js). */
+  pressKick() {
+    if (this.scoot) this.kickPress = true;
+  }
+
+  /** The heading the camera follows: the vehicle's, or on a scooter riding a wall, along and into the wall. */
+  get facing() {
+    const it = this.it;
+    return it ? (this.scoot?.view ? facingOf(it.pitch, it.a, it.roll) : it.a) : 0;
   }
 
   /**
@@ -467,12 +481,14 @@ export class Driving {
     }
   }
 
-  /** A scooter's top speed here (vehicledata.js SCOOT): cut off pavement and uphill, raised while a kick lasts. */
+  /** A scooter's top speed here (vehicledata.js SCOOT): cruising or sprinting, cut off pavement and uphill, raised while a kick's boost lasts. */
   topSpeed(S, it) {
     const C = S.scoot;
     if (!C) return S.top;
     const rough = C.rough[this.ctx.surface?.(it.x, it.z)] ?? 1, up = Math.max(0, -Math.sin(it.pitch || 0));
-    return S.top * rough * Math.max(C.floor, 1 - C.climb * up) + (this.kickT > 0 ? C.kick.add : 0);
+    this.cap = rough * Math.max(C.floor, 1 - C.climb * up);
+    const K = this.scoot;
+    return K ? K.top(this.cap) + K.extra : S.top * this.cap;
   }
 
   thrown() {
@@ -494,11 +510,12 @@ export class Driving {
     const hold = this.stalled ? 0 : authority(t, gap, 0), yaw = this.stalled ? 0 : authority(t, gap, AIR_STEER);
     if (hold > 0) {
       const vl0 = vl, vs0 = vs, top = this.topSpeed(S, it);
-      if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, top * fwd), vl + (S.acc + (this.kickT > 0 ? S.scoot.kick.push : 0)) * fwd * Math.max(0.25, 1 - vl / top) * dt);
+      const K = this.scoot, glide = K ? 1 - (1 - S.scoot.kick.drag) * (K.boost > 0 ? K.lift : 0) : 1;
+      if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, top * fwd), vl + S.acc * fwd * Math.max(0.25, 1 - vl / top) * dt);
       else if (fwd < 0) vl = vl > 0.3 ? Math.max(0, vl + S.brake * fwd * dt) : Math.max(Math.min(vl, S.rev * fwd), vl + S.revAcc * fwd * dt);
-      else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.8 + 0.012 * vl * vl) * dt);
+      else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.8 + 0.012 * vl * vl) * glide * dt);
       if (hand) vl -= Math.sign(vl) * Math.min(Math.abs(vl), 5 * dt);
-      if (S.scoot && vl > top) vl = Math.max(top, vl - S.scoot.scrub * dt);
+      if (S.scoot && vl > top) vl = Math.max(top, vl - (K && vl <= K.top(this.cap, true) + K.extra ? S.scoot.ease : S.scoot.scrub) * dt);
       vl += 9.8 * Math.sin(it.pitch) * 0.7 * dt;
       vs *= Math.exp(-(hand ? 1.4 : S.grip) * (1 - 0.85 * this.slip) * dt);
       vl = vl0 + (vl - vl0) * hold;
@@ -518,7 +535,11 @@ export class Driving {
     this.slip *= Math.exp(-2.5 * dt);
     it.x = rx - Math.sin(it.a) * ra;
     it.z = rz - Math.cos(it.a) * ra;
+    const wvx = this.vx, wvz = this.vz;
+    this.wallHit = null;
     this.collide(this);
+    const W = this.wallHit;
+    if (W && this.scoot?.meet(W.b, W.nx, W.nz, wvx, wvz)) return;
     if (!this.allowed()) {
       it.x = px;
       it.z = pz;
@@ -626,6 +647,7 @@ export class Driving {
       pos.x = cx + nx * r;
       pos.z = cz + nz * r;
       this.hit = b;
+      this.wallHit ??= { b, nx, nz };
       hit = true;
     });
     for (const e of physics.extra) if (e.resolve(pos, r, height)) hit = true;
@@ -911,6 +933,7 @@ export class Driving {
   place(x, z, a) {
     const it = this.it, { vehicles } = this.ctx;
     if (!it || this.idx) return;
+    this.scoot?.mount();
     vehicles.solid(it, false);
     it.x = x;
     it.z = z;
@@ -1027,7 +1050,8 @@ export class Driving {
     P.climbing = P.swimming = false;
     P.wallrun = 0;
     const rod = this.ctx.rod?.();
-    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, still: !this.idx && this.still });
+    const C = this.idx ? null : this.scoot;
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, still: !this.idx && this.still, kick: C?.push || 0, rope: !!C?.rope });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(it.pitch, rod ? rod.yaw : it.a, it.roll, 'YXZ');
     this.net[3] = Math.round(it.pitch * 1000) / 1000;

@@ -122,6 +122,7 @@ export class Highlight {
 
   /** What the loader's warm-up compiles (main.js warmMaterials), so the first outline compiles nothing. */
   get materials() {
+    for (const m of [hullMat, underMat, rimMat]) m.userData.plain = true;
     return [hullMat, underMat, rimMat];
   }
 

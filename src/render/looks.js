@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
 import { GROUNDED } from '../buildings/facade.js';
+import { QUALITY } from '../core/quality.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -63,7 +64,9 @@ export function applyLook(name, renderer, post) {
   }
 }
 
+/** The screen pass for every look's tone mapping, and the glow passes (drawn into `post.a`) when the preset has post. */
 export function lookScreen(post) {
   post.quad.material = post.final;
-  return { scene: post.quadScene, camera: post.quadCam, toneMappings: [...new Set(Object.values(LOOKS).map((L) => L.tone))] };
+  const glow = QUALITY.post ? [post.down, post.blur].map((m) => new THREE.Mesh(post.quad.geometry, m)) : [];
+  return { scene: post.quadScene, camera: post.quadCam, toneMappings: [...new Set(Object.values(LOOKS).map((L) => L.tone))], glow, glowTarget: post.a };
 }

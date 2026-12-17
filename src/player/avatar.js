@@ -1528,23 +1528,41 @@ export class Avatar {
       }
     }
     this.ropeW += ((o.rope ? 1 : 0) - this.ropeW) * (1 - Math.exp(-10 * dt));
-    const R = this.ropeW;
+    const R = this.ropeW, free = R * (1 - this.w.stand);
     if (R > 0.001) {
       const sway = 0.12 * Math.sin(this.t * 2.2);
-      p.spX = lerp(p.spX, 0.05, R);
+      p.spX = lerp(p.spX, 0.05, free);
       p.hdX = lerp(p.hdX, -0.3, R);
       p.shX1 = lerp(p.shX1, -3.0, R);
       p.shZ1 = lerp(p.shZ1, 0.15, R);
       p.elX1 = lerp(p.elX1, -0.05, R);
-      p.shX0 = lerp(p.shX0, -0.6, R);
-      p.shZ0 = lerp(p.shZ0, -0.7, R);
-      p.elX0 = lerp(p.elX0, -0.6, R);
+      p.shX0 = lerp(p.shX0, -0.6, free);
+      p.shZ0 = lerp(p.shZ0, -0.7, free);
+      p.elX0 = lerp(p.elX0, -0.6, free);
       for (let i = 0; i < 2; i++) {
-        p['thX' + i] = lerp(p['thX' + i], -0.35 + sway + (i ? 0.15 : 0), R);
-        p['kn' + i] = lerp(p['kn' + i], 0.5 + (i ? 0.2 : 0), R);
-        p['ft' + i] = lerp(p['ft' + i], 0.4, R);
+        p['thX' + i] = lerp(p['thX' + i], -0.35 + sway + (i ? 0.15 : 0), free);
+        p['kn' + i] = lerp(p['kn' + i], 0.5 + (i ? 0.2 : 0), free);
+        p['ft' + i] = lerp(p['ft' + i], 0.4, free);
       }
     }
+    this.scootPose(p, o);
+  }
+
+  /**
+   * Standing on a Lyme scooter: through a kick (`o.kick`, 0 to 1 and back) the back foot drops off the deck and pushes
+   * back while the front knee bends to reach the ground. (On the web, aerial keeps the legs and left hand on the deck and bar.)
+   */
+  scootPose(p, o) {
+    const k = Math.min(1, o.kick || 0) * this.w.stand;
+    if (k < 0.002) return;
+    p.hipY -= 0.24 * k;
+    p.spX += 0.22 * k;
+    p.thX1 -= 0.45 * k;
+    p.kn1 += 0.9 * k;
+    p.ft1 -= 0.45 * k;
+    p.thX0 = lerp(p.thX0, 0.75, k);
+    p.kn0 = lerp(p.kn0, 0.05, k);
+    p.ft0 = lerp(p.ft0, 0.6, k);
   }
 
   fidget(dt, p, calm) {

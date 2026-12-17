@@ -133,6 +133,7 @@ export class Podium {
     this.numTex.colorSpace = THREE.SRGBColorSpace;
     this.numMat = new THREE.MeshBasicMaterial({ map: this.numTex, transparent: true, depthWrite: false });
     for (const [id, k] of Object.entries(LOOKS)) this.mats[id] = new THREE.MeshStandardMaterial({ map: surface(k), roughness: k.rough });
+    for (const m of [...Object.values(this.mats), this.numMat]) m.userData.plain = true;
     this.people = [0, 1, 2].map(() => {
       const a = new Avatar({});
       a.root.visible = false;

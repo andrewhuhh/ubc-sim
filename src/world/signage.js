@@ -584,6 +584,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const mesh = new THREE.Mesh(geo, paint(new THREE.MeshStandardMaterial({ map, roughness: 0.6 })));
+  mesh.material.userData.plain = true;
   mesh.name = 'wayfinding';
   mesh.visible = false;
   mesh.receiveShadow = true;
