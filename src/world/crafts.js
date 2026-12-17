@@ -1,7 +1,8 @@
 import { WATER_LEVEL, heightAt } from './terrain.js';
 import { STEP } from './physics.js';
 import { craftMaterials, buildCraft } from './craftmodels.js';
-import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft, turnTo } from './craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft } from './craftdata.js';
+import { Track } from '../net/craftnet.js';
 
 // The hidden aircraft (world/craftdata.js): the floatplane and the helicopter, built at boot while CRAFT_OPEN is on and
 // drawn within RANGE m, posed every frame from the region's craft records (server/crafts.js; at home, their fixed
@@ -11,8 +12,6 @@ import { CRAFTS, SHAPE, FLOAT, FLOWN, craftPose, homeCraft, toWorld, toCraft, tu
 
 /** Drawn within this many metres of the focus. */
 export const RANGE = 1800;
-/** A record's correction eases in over EASE ms; one that moves a craft more than SNAP m is a jump. */
-const EASE = 250, SNAP = 30;
 /** Feet within LAND m above a floor stand on it. */
 const LAND = 0.35;
 
@@ -36,7 +35,8 @@ export class Crafts {
     this.recs = CRAFTS.map(() => null);
     /** The pilot's own craft state, { i, x, y, z, a, pitch, roll, ... }, or null: it wins over that craft's record here. */
     this.local = null;
-    this.err = CRAFTS.map(() => ({ x: 0, y: 0, z: 0, a: 0 }));
+    /** Each craft as drawn from the region's records (net/craftnet.js: a short jitter buffer, eased corrections). */
+    this.tracks = CRAFTS.map((c, i) => new Track(this.homeY[i]));
     this.last = 0;
     this.prev = CRAFTS.map(() => ({ x: NaN, y: NaN, z: NaN }));
     this.speed = CRAFTS.map(() => 0);
@@ -54,10 +54,10 @@ export class Crafts {
 
   /** Poses every craft at server time ms and shows the ones within RANGE of focus. */
   update(ms, focus = null, hidden = false) {
-    const dt = Math.max(0, ms - this.last) / 1000, ease = Math.exp((-dt * 1000) / EASE);
+    const dt = Math.max(0, ms - this.last) / 1000;
     this.last = ms;
     this.poses.forEach((p, i) => {
-      const L = this.local?.i === i ? this.local : null, e = this.err[i];
+      const L = this.local?.i === i ? this.local : null;
       if (L) {
         p.x = L.x;
         p.y = L.y;
@@ -65,18 +65,7 @@ export class Crafts {
         p.a = L.a;
         p.pitch = L.pitch;
         p.roll = L.roll;
-        e.x = e.y = e.z = e.a = 0;
-      } else {
-        this.pose(i, ms, p);
-        e.x *= ease;
-        e.y *= ease;
-        e.z *= ease;
-        e.a *= ease;
-        p.x += e.x;
-        p.y += e.y;
-        p.z += e.z;
-        p.a += e.a;
-      }
+      } else if (!this.recs[i] || !this.tracks[i].pose(ms, p)) this.pose(i, ms, p);
       const q = this.prev[i], sp = dt > 0 && dt < 0.5 ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / dt : 0;
       this.speed[i] += ((Number.isFinite(sp) ? sp : 0) - this.speed[i]) * 0.2;
       q.x = p.x;
@@ -92,25 +81,22 @@ export class Crafts {
     });
   }
 
-  /** Takes the region's record for its craft (a home one clears it), easing to it over EASE ms unless it is a jump. */
-  apply(rec, ms) {
-    const i = rec[0], p = this.poses[i], e = this.err[i];
-    const was = { x: p.x, y: p.y, z: p.z, a: p.a };
-    this.recs[i] = rec[12] ? rec : null;
-    if (this.local?.i === i) return;
-    this.pose(i, ms, p);
-    const dx = was.x - p.x, dy = was.y - p.y, dz = was.z - p.z, da = turnTo(p.a, was.a);
-    const jump = !Number.isFinite(dx) || Math.hypot(dx, dy, dz) > SNAP;
-    e.x = jump ? 0 : dx;
-    e.y = jump ? 0 : dy;
-    e.z = jump ? 0 : dz;
-    e.a = jump ? 0 : da;
+  /** Takes the region's record for its craft: a home one clears it, any other goes to its track. */
+  apply(rec) {
+    const i = rec[0];
+    if (!rec[12]) {
+      this.recs[i] = null;
+      this.tracks[i] = new Track(this.homeY[i]);
+      return;
+    }
+    this.recs[i] = rec;
+    this.tracks[i].push(rec);
   }
 
   /** Every craft back home (a new connection, before the region's records). */
   reset() {
     this.recs.fill(null);
-    for (const e of this.err) e.x = e.y = e.z = e.a = 0;
+    this.tracks = CRAFTS.map((c, i) => new Track(this.homeY[i]));
   }
 
   /** Whether craft i is away from home or flown here. */

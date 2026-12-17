@@ -343,10 +343,10 @@ export class CameraRig {
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
-    const D = P.driving;
-    if (D && v.fp && this.heading !== null) cam.yaw = turn(cam.yaw, cam.yaw + D.it.a - this.heading, 1);
-    this.heading = D ? D.it.a : null;
-    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1)) {
+    const D = P.driving, C = D ? null : this.ctx.craft?.() || null, ride = D ? D.it.a : C ? C.a : null;
+    if ((D || C) && v.fp && this.heading !== null && ride !== null) cam.yaw = turn(cam.yaw, cam.yaw + ride - this.heading, 1);
+    this.heading = ride;
+    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1) || (C && C.speed > 3)) {
       if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
@@ -354,6 +354,7 @@ export class CameraRig {
     const shake = settings.shake ? settings.shakeAmt / 100 : 0;
     const steady = 1 - cam.ads;
     if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt, D.idx);
+    else if (C) C.view(this.eye, this.tilt);
     else {
       this.aerial(dt);
       this.follow(dt, headY + 0.12, shake * steady);
@@ -361,7 +362,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = clubGear.aiming;
-    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || this.ctx.fight?.active ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D || C ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || this.ctx.fight?.active ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode === 'char') cam.yaw = this.charYaw;
       if (mode === 'char') this.charYaw = cam.yaw;
@@ -383,7 +384,7 @@ export class CameraRig {
     this.aiming = aiming;
     const table = this.ctx.focus?.();
     const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
-    const raw = !D && !P.riding && mode !== 'char' && !focus ? this.ctx.surge?.() || 0 : 0;
+    const raw = !D && !C && !P.riding && mode !== 'char' && !focus ? this.ctx.surge?.() || 0 : 0;
     this.felt += (raw - this.felt) * (1 - Math.exp(-DOLLY.ease * dt));
     const surge = (LEVEL[settings.speedFx] ?? 1) * Math.tanh(Math.sign(this.felt) * Math.max(0, Math.abs(this.felt) - DOLLY.calm) / DOLLY.accel);
     this.kick += ((surge > 0 ? DOLLY.widen : DOLLY.narrow) * surge - this.kick) * (1 - Math.exp(-DOLLY.rate * dt));
@@ -421,21 +422,22 @@ export class CameraRig {
         pitch = CHAR.pitch;
         side = 0;
       }
-      if (D) {
+      if (D || C) {
+        const far = D ? D.S.camDist : C.camDist;
         pitch = Math.max(cam.pitch, v.minPitch ?? 0.06);
-        dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
+        dist = cam.view === 0 ? far : Math.max(v.dist, far * 1.6);
         side = 0;
       }
       dist *= tanHalf(fov) / tanHalf(widen(fov, kick));
       const pivotY = mode === 'char' ? headY - CHAR.mid : headY;
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
-      if (D || this.ty === null) this.ty = pivotY;
+      if (D || C || this.ty === null) this.ty = pivotY;
       else {
         this.ty += (pivotY - this.ty) * (1 - Math.exp(-(P.grounded ? PIVOT_RATE : 4 * PIVOT_RATE) * dt));
         this.ty = Math.min(pivotY + PIVOT_LAG, Math.max(pivotY - PIVOT_LAG, this.ty));
       }
-      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, this.ty, P.pos.z);
+      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : C ? this.target.set(C.x, C.y + C.camH, C.z) : this.target.set(P.pos.x, this.ty, P.pos.z);
       if (side) {
         this.pivot.copy(target);
         target.x += Math.cos(yaw) * side;
@@ -443,7 +445,7 @@ export class CameraRig {
         const s = this.blocked(this.pivot, target);
         if (s < 1) target.lerpVectors(this.pivot, target, Math.max(0, s - 0.1));
       }
-      const wr = D ? 0 : avatar.w.wallrun;
+      const wr = D || C ? 0 : avatar.w.wallrun;
       this.wallSide = P.wallrun || this.wallSide || 1;
       if (wr > 0.01) {
         target.x += Math.cos(P.heading) * WALL_CAM * wr * this.wallSide;
@@ -493,7 +495,7 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov = widen(fov, 7 * (P.slide || 0));
-    fov = Math.min(Math.max(fov, 120), widen(fov, kick + (D || P.riding ? this.ctx.speedFov() * (1 - cam.ads) : 0)));
+    fov = Math.min(Math.max(fov, 120), widen(fov, kick + (D || C || P.riding ? this.ctx.speedFov() * (1 - cam.ads) : 0)));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -515,6 +517,7 @@ export class CameraRig {
     }
     camera.lookAt(this.dir.add(camera.position));
     if (D && mode === 'fp') camera.quaternion.premultiply(hullShare(this.tilt, D.it, shake));
+    else if (C && mode === 'fp') camera.quaternion.premultiply(this.tilt.slerp(FLAT, 1 - shake));
     if (mode === 'fp' && !D) {
       camera.rotateX(-this.lean[0]);
       camera.rotateZ(-this.lean[1]);
