@@ -39,6 +39,7 @@ import { veilPaint } from './render/decals.js';
 import { PAINT, PaintPost } from './render/paint.js';
 import { updateFoliage, parseSeason } from './render/foliage.js';
 import { SpeedFx } from './render/speedfx.js';
+import { KickMeter } from './ui/kickmeter.js';
 import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
@@ -695,7 +696,7 @@ function dressShore() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || !!held?.active || mp.chat.isOpen || clubs.busy || drone.on || !!study.active, hold: () => raceHud.racing || !!cinematic.el, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot), bikeCallable: () => !TOUCH || bikeCallable(), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || !!held?.active || mp.chat.isOpen || clubs.busy || drone.on || !!study.active, hold: () => raceHud.racing || !!cinematic.el, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!drive.scoot, scootFast: () => !!drive.scoot && drive.speed > drive.scoot.C.wall.enter, bikeCallable: () => !TOUCH || bikeCallable(), software: () => !TOUCH && !!gpuProbe()?.software }, host: () => $('tip-stack') });
 const meets = new Meets({ raceHud, raceMode, scene, data, player: P, physics, bike, cam, views: VIEWS, sound, toast, tips, net, mapTiles, state: () => state });
 const valet = new Valet({ scene, camera, player: P, toast, sound, tips });
 const lines = new ParkourLines({ raceHud, raceMode, scene, physics, player: P, cam, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, state: () => state });
@@ -931,7 +932,7 @@ addEventListener('keydown', (e) => {
     if (P.driving || vehicleFirst()) drive.press();
     else if (!P.riding && busStops.act()) return;
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act() && !shops.act() && !farming.act()) toggleBike();
+    else if (!interiors.act() && !shops.act()) farming.act();
   }
   if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !clubGear.active && !fight.active) farming.plantSeed();
   if (K.is(e, 'passenger')) {
@@ -1001,9 +1002,7 @@ function toggleBike() {
     return;
   }
   if (P.swimming) return;
-  if (bikeDist() > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
-    return toast('Bike too far · ' + K.text('bike') + ' calls it');
-  }
+  if (bikeDist() > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) return;
   P.riding = true;
   P.pos.copy(bike.pos);
   P.heading = bike.heading;
@@ -1154,7 +1153,7 @@ function step(dt) {
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (interiors.hold(P, avatar, dt)) return;
   if (helm.hold(fwdIn, sideIn, jumpPressed)) return;
-  if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed)) {
+  if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed, false, steering && trav.on && trav.slingHeld(playing), () => trav.anchor())) {
     const car = drive.it;
     if (car && !drive.idx) {
       const keep = props.brush('car', car.x, car.y, car.z, car.T.W / 2, Math.hypot(drive.vx, drive.vz), dt);
@@ -1413,7 +1412,7 @@ const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, club
 handbook = new Notebook({ quests: quests.book, player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
-Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
+Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p), thwip: () => trav.playThwip(), fling: () => trav.playFling(), kicked: () => speedFx.burst() });
 const knockcam = new KnockCam({
   cam, player: P, physics, net, settings,
   allowed: () => state === 'play' && !P.driving && !clubs.busy && !engaged.table() && !clubGear.loan,
@@ -1688,6 +1687,7 @@ const bounds = new Bounds({
 const toggleReady = () => meets.toggleReady() || lines.toggleReady();
 const bikeCallable = () => !clubGear.active && !fight.active && ((garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy());
 const touch = TOUCH ? new TouchControls({ ready: toggleReady, leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable, chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const kickMeter = new KickMeter({ drive, canvas, touchRoot: touch?.root, live: () => state === 'play', playing: () => state === 'play' && !engaged.held() && !busStops.open && !drone.on });
 parcelNudge.refresh();
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -2121,7 +2121,7 @@ const carFields = (it) => new Track((v) => {
   v.push(it.x, it.y, it.z, it.a, it.pitch, it.roll);
 }, (v) => {
   [it.x, it.y, it.z, it.a, it.pitch, it.roll] = v;
-}, { angles: [3] });
+}, { angles: [3, 4, 5] });
 const shown = [transform(avatar.root), transform(bikeMesh)];
 const view = new Track((v) => {
   v.length = 0;
@@ -2362,6 +2362,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    kickMeter.update();
     if (calls.call) callScreen.syncChip(state === 'play' && !held.active && !mp.chat.isOpen && !focused());
     sonar.frame();
     inviteLanding.update(state === 'play' && !interiors.inside && !realm.inside);

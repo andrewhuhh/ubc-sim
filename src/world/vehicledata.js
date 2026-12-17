@@ -18,14 +18,34 @@ const BOAT = {
 /**
  * Lyme scooters (DRIVE.scooter): faster than the bike on pavement, worse everywhere else. Off pavement the top speed is
  * multiplied by `rough` for the ground under the deck (world/surface.js kinds) and uphill by 1 - `climb` * grade (at
- * least `floor`); above that cap the scooter sheds `scrub` m/s². A kick (the sprint key) adds `add` m/s to the top
- * speed and `push` m/s² for `time` s of simulation, then rests for `cool` s. The jump key hops it at `hop` times the
- * bike's take-off speed (player/movedata.js JUMP), and it falls like the bike.
+ * least `floor`); above that cap the scooter sheds `scrub` m/s². Without the sprint key it cruises at `cruise` of its top
+ * speed, easing down at `ease` m/s² after a sprint. The jump key hops it at `hop` times the bike's take-off speed
+ * (player/movedata.js JUMP), and it falls like the bike.
+ *
+ * `kick` (the scootKick action or left mouse, player/scoot.js): up to `charges` kicks are stored, refilling one every
+ * `refill` s. A kick from the ground or a wall adds `pct` of the current speed (at least `min` m/s, never past `max`,
+ * which stays under the region's TOP_SPEED check) and lifts the top speed to match, held for `hold` s then easing back
+ * over `fade` s, with coasting drag cut to `drag` of normal meanwhile.
+ *
+ * `wall`: riding into a building wall faster than `enter` m/s with forward held, at least `angle` of the speed going into
+ * it and facing within `face` (cosine) of the travel, rides on it: `carry` of the speed into the wall turns upward and the
+ * speed along it is kept. On the wall gravity pulls `g` m/s², throttle adds `push` m/s² up to the top speed, steering
+ * carves at `turn` rad/s and rolling drag is `drag` m/s². Under `min` m/s it peels off at `peel` m/s; the jump key leaps
+ * off at `leap` m/s with `lift` m/s up. Reaching the roof line going up it pops onto the roof at `over` m/s plus `roll` of
+ * its climb, keeping `keep` of the climb upward; coming back down to the ground `out` of the drop turns into speed away from the wall. The same wall can't be
+ * ridden again for `again` s.
+ *
+ * `sling` (fun mode, the web sling on the scooter): a rope like the on-foot sling (player/traverse.js), zipping `zip`
+ * m/s toward the anchor, reeling in at `reel` m/s down to `short` of its length (at least `min` m), pulling `pull` m/s
+ * per metre of stretch up to `pullMax`; a grounded scooter lifts off at `lift` m/s. Steering turns the swing at `turn`
+ * rad/s and forward pumps `pump` m/s². Letting go flings: speed times `fling` plus `fwd` m/s, and `up` m/s upward.
  */
 export const SCOOT = {
   rough: { grass: 0.35, dirt: 0.45, sand: 0.2, water: 0.2 },
-  climb: 4, floor: 0.2, scrub: 14,
-  kick: { add: 8, push: 20, time: 1.5, cool: 6 },
+  climb: 4, floor: 0.2, scrub: 14, cruise: 0.7, ease: 5,
+  kick: { charges: 3, refill: 2.6, pct: 0.35, min: 6, max: 48, hold: 4.5, fade: 2.5, drag: 0.3 },
+  wall: { enter: 8, angle: 0.25, face: 0.7, carry: 0.9, g: 15, push: 6, turn: 2.4, drag: 0.6, min: 3, peel: 3, leap: 7, lift: 6, over: 3.5, roll: 0.35, keep: 0.75, out: 0.85, again: 0.6 },
+  sling: { zip: 12, reel: 18, short: 0.6, min: 7, pull: 10, pullMax: 24, lift: 8, turn: 2.6, pump: 14, fling: 1.15, fwd: 3, up: 5 },
   hop: 0.9,
 };
 
