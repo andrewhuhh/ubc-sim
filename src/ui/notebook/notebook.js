@@ -226,7 +226,8 @@ export class Notebook {
     cue.addEventListener('keydown', (e) => {
       if (['Enter', 'Space'].includes(norm(e.code)) && (e.repeat || e.isComposing || !ownsEsc(this.cueOwner()))) e.preventDefault();
     });
-    (document.getElementById(TOUCH ? 'hud-btns' : 'hud') || document.body).append(cue);
+    (document.getElementById('hud-btns') || document.body).append(cue);
+    this.dock(null);
     const rebind = () => {
       this.cueCodes = K.bound('handbook').filter((c) => !['Shift', 'Alt', 'Meta', 'Ctrl'].includes(c)).map((code) => ({
         code, conflicts: ACTIONS.filter((a) => a.id !== 'handbook' && K.keys(a.id).includes(code)).map((a) => a.id),
@@ -235,6 +236,17 @@ export class Notebook {
     };
     rebind();
     K.on(rebind);
+  }
+
+  /** Desktop: puts the button beside the quest group the tracker draws (el), or right after Inventory in the top row. */
+  dock(el) {
+    if (TOUCH) return;
+    const cue = this.cue, inv = document.getElementById('inv-btn');
+    if (el) {
+      if (cue.parentElement !== el) el.append(cue);
+    } else if (inv) {
+      if (inv.nextElementSibling !== cue) inv.after(cue);
+    } else if (cue.parentElement?.id !== 'hud-btns') (document.getElementById('hud-btns') || document.body).append(cue);
   }
 
   openCode(code) {

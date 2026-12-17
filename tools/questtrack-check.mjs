@@ -9,7 +9,7 @@ let failed = 0;
 const check = (ok, what, got) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + what + (ok || got === undefined ? '' : '  ' + JSON.stringify(got))); };
 const THREE = await import('three');
 const els = {};
-const el = (id) => (els[id] ||= { id, hidden: true, dataset: {}, style: { setProperty() {}, transform: '' }, innerHTML: '', textContent: '', offsetHeight: 0 });
+const el = (id) => (els[id] ||= { id, hidden: true, dataset: {}, style: { setProperty() {}, transform: '' }, innerHTML: '', textContent: '', offsetHeight: 0, querySelector: () => null });
 globalThis.document.getElementById = el;
 const { QuestTracker } = await import('../src/ui/tracker.js');
 const { Quests } = await import('../src/activities/quests/quests.js');
