@@ -286,7 +286,7 @@ for (const kind of [FLOAT, HELI]) {
   let prev = s.a, wraps = 0, jump = 0;
   run(s, 60 * 3, () => ({ c2: 1 }), env, 'spin lift');
   run(s, 60 * 30, () => ({ c1: 1 }), env, 'spin', (c) => {
-    if (c.a < prev - Math.PI) wraps++;
+    if (Math.abs(c.a - prev) > Math.PI) wraps++;
     jump = Math.max(jump, Math.abs(D.turnTo(prev, c.a)));
     prev = c.a;
   });

@@ -5,8 +5,9 @@
 // pointing out of the obstacle; contact() below builds it from trees, boxes, players, vehicles and other craft).
 //
 // State: s = { i, x, y, z, a, pitch, roll, vx, vy, vz, w, throttle, onWater, onGround, stall, shock, stuck, ... }:
-// craft i's origin (as craftdata.js toWorld draws it), heading a in (−π, π], pitch (+ nose down) and roll (+ bank
-// left), world velocity m/s and turn rate w rad/s (+ to the right). Input: { c0, c1, c2, c3 } in −1..1.
+// craft i's origin (as craftdata.js toWorld draws it), heading a in (−π, π], pitch (+ nose down) and roll (+ lifts
+// the craft's left side, +x: a bank to the right), world velocity m/s and turn rate w rad/s (+ turns the nose toward
+// the craft's left, as a grows; a right turn is negative). Input: { c0, c1, c2, c3 } in −1..1.
 // - Floatplane: c0 the elevator (+1 W, nose down), c1 the bank (+1 D, right; the rudder on water), c2 the throttle
 //   lever (+1 Shift up, −1 C down; the throttle stays where it is left).
 // - Helicopter: c0 the cyclic (+1 W, forward), c1 the pedals (+1 D, yaw right, banking with speed), c2 the
@@ -119,7 +120,7 @@ export function tickCraft(s, input, env) {
   s.n++;
 }
 
-/** Forward and sideways (to the right) speeds of s. */
+/** Forward and sideways (toward the craft's left, +x) speeds of s. */
 function split(s) {
   const fx = Math.sin(s.a), fz = Math.cos(s.a);
   return [s.vx * fx + s.vz * fz, s.vx * fz - s.vz * fx];
@@ -143,13 +144,13 @@ function plane(s, c0, c1, c2, sf, floor) {
     const plow = u > F.taxi * 0.8 && u < P.plane;
     s.pitch = toward(s.pitch, lift ? c0 * F.pitch * 0.5 : plow ? -0.06 : 0, 0.5 * dt);
     s.roll = toward(s.roll, 0, P.rollRate * dt);
-    s.w = toward(s.w, c1 * F.turn * P.rudder * clamp(Math.abs(u) / 4, 0, 1) * (u > P.plane ? 0.5 : 1), 2 * dt);
+    s.w = toward(s.w, -c1 * F.turn * P.rudder * clamp(Math.abs(u) / 4, 0, 1) * (u > P.plane ? 0.5 : 1), 2 * dt);
     s.vy = lift && s.pitch < -0.05 ? Math.min(F.climb, -u * Math.sin(s.pitch)) : 0;
     if (s.vy > 0) s.onWater = false;
     v *= Math.exp(-P.side * 2 * dt);
   } else if (s.onGround) {
     u = toward(u, 0, P.scrape * dt);
-    s.w = toward(s.w, c1 * 0.2 * clamp(Math.abs(u) / 3, 0, 1), 2 * dt);
+    s.w = toward(s.w, -c1 * 0.2 * clamp(Math.abs(u) / 3, 0, 1), 2 * dt);
     s.pitch = toward(s.pitch, 0, P.rollRate * dt);
     s.roll = toward(s.roll, 0, P.rollRate * dt);
     s.vy = 0;
@@ -163,12 +164,12 @@ function plane(s, c0, c1, c2, sf, floor) {
       if (s.shock > 0 || !c0) s.pitch = toward(s.pitch, 0, (s.shock > 0 ? 1.2 : P.trim) * dt);
     }
     s.pitch = clamp(s.pitch, -F.pitch, F.pitch) === s.pitch ? s.pitch : toward(s.pitch, clamp(s.pitch, -F.pitch, F.pitch), 2 * dt);
-    s.roll = toward(s.roll, s.shock > 0 ? 0 : -c1 * F.bank, P.rollRate * dt);
+    s.roll = toward(s.roll, s.shock > 0 ? 0 : c1 * F.bank, P.rollRate * dt);
     u = clamp(u + (thrust - k * u * Math.abs(u) + G * Math.sin(s.pitch) * 0.5) * dt, s.shock > 0 ? -F.stall : 0, F.top);
     let vy = -u * Math.sin(s.pitch);
     if (u < F.stall) vy -= ((F.stall - u) / F.stall) * F.sink * 1.5;
     s.vy = toward(s.vy, clamp(vy, -F.sink, F.climb), P.vAcc * dt);
-    s.w = clamp((P.turn * G * Math.tan(clamp(-s.roll, -1.2, 1.2))) / Math.max(u, F.stall), -F.turn, F.turn);
+    s.w = clamp(-(P.turn * G * Math.tan(clamp(s.roll, -1.2, 1.2))) / Math.max(u, F.stall), -F.turn, F.turn);
     v *= Math.exp(-P.side * dt);
   }
   join(s, u, v);
@@ -194,9 +195,9 @@ function heli(s, c0, c1, c2, sf, floor, env) {
   const uT = c0 >= 0 ? c0 * F.top : c0 * F.top * 0.35;
   u = toward(u, uT, (Math.abs(uT) > Math.abs(u) && Math.sign(uT || 1) === Math.sign(u || uT || 1) ? H.accel : H.brake) * dt);
   v = toward(v, 0, H.side * dt);
-  s.w = toward(s.w, c1 * F.yaw, H.yawAcc * dt);
+  s.w = toward(s.w, -c1 * F.yaw, H.yawAcc * dt);
   s.pitch = toward(s.pitch, s.shock > 0 ? 0 : clamp(c0 * F.pitch + (uT - u) * 0.01, -F.pitch, F.pitch), H.attRate * dt);
-  s.roll = toward(s.roll, s.shock > 0 ? 0 : clamp(-c1 * F.bank * clamp(Math.abs(u) / 12, 0, 1) - v * 0.04, -F.bank, F.bank), H.attRate * dt);
+  s.roll = toward(s.roll, s.shock > 0 ? 0 : c1 * F.bank * clamp(Math.abs(u) / 12, 0, 1), H.attRate * dt);
   s.throttle = clamp(0.5 + c2 * 0.5, 0, 1);
   join(s, u, v);
 }

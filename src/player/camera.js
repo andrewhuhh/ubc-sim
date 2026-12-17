@@ -506,7 +506,7 @@ export class CameraRig {
     avatar.show(close ? this.shown : 1);
     if (close) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
-    const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
+    const flip = mode === 'fp' && !D && !C ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
       const r = ROLL_R * Math.sin(flip);
       camera.position.x += Math.sin(P.heading) * r;
