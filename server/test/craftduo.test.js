@@ -4,9 +4,9 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import campus from '../../data/campus.json';
 import { SESSION_COOKIE, RT, MODES, writeState, stateBytes, stateSizeAt, readState, stateDrive, regionName } from '../../src/net/protocol.js';
-import { CRAFTS, SHAPE, FLIGHT, FLOAT, HELI, CABIN, PARKED, FLOWN, SETTLING, HOME, toWorld, turnTo } from '../../src/world/craftdata.js';
+import { CRAFTS, SHAPE, FLIGHT, FLOAT, HELI, CABIN, PARKED, FLOWN, SETTLING, HOME, toWorld, turnTo, restOn } from '../../src/world/craftdata.js';
 import { NET } from '../../src/net/craftnet.js';
-import { wrap } from '../../src/world/craftfly.js';
+import { wrap, slopeUnder } from '../../src/world/craftfly.js';
 import { BACK } from '../crafts.js';
 
 // Two real client stacks (world/crafts.js, world/craftworld.js with the real terrain and data/campus.json trees,
@@ -729,6 +729,45 @@ describe('two clients fly a craft through the real region', () => {
       expect(ref.flags).toEqual([]);
       expect(ref.refused).toEqual([]);
       expect(ref.dropped).toEqual([]);
+      R.close();
+    }, 900000);
+  }
+
+  for (const cfg of CONFIGS) {
+    it('a pilot dropping while hovering over ground too steep to land on leaves the passenger a craft to get out of, ' + cfg.name, async () => {
+      const { R, A, B } = await pair(cfg, HELI, 1);
+      await board(R, A, B, HELI, 2);
+      const s = () => A.pilot.s, pad = A.crafts.homeY[HELI], steep = { x: 1162.4, z: 1685.2 };
+      const floor = (C, x, z) => { const sf = C.world.surface(x, z); return restOn(HELI, sf.h, sf.water); };
+      const alt = Math.max(pad, floor(A, steep.x, steep.z)) + 40;
+      await R.run(60 * 20, () => ({ A: { jump: true } }), () => s().y >= alt - 1);
+      await R.run(60 * 60, () => ({ A: heliTo(s(), steep.x, steep.z, alt, 40) }), () => Math.hypot(s().x - steep.x, s().z - steep.z) < 1.5 && Math.hypot(s().vx, s().vz) < 0.5);
+      // Down on the collective until it holds its hover over the slope, where neither the pilot nor the passenger may get out.
+      await R.run(60 * 40, () => ({ A: { ...heliTo(s(), steep.x, steep.z, -1e3, 2), jump: false, crouch: true } }), () => s().y - floor(A, s().x, s().z) < 0.45);
+      await R.run(60 * 3, () => ({ A: { crouch: true } }));
+      const hover = s().y - floor(A, s().x, s().z);
+      expect(hover).toBeGreaterThan(0.3);
+      expect(s().onGround).toBe(false);
+      expect(A.cabin.resting(HELI)).toBe(false);
+      expect(B.cabin.resting(HELI)).toBe(false);
+      B.cabin.act();
+      expect(B.cabin.on).toEqual({ i: HELI, seat: 2 });
+      // The pilot drops: the region parks the still craft on the slope under it at once, and the passenger gets out there.
+      await R.disconnect(A);
+      await R.run(60 * 20, () => ({}), () => B.crafts.recs[HELI]?.[1] === PARKED);
+      await R.run(60 * 2, () => ({}));
+      const parked = (await R.peek()).recs[HELI], p = B.crafts.poses[HELI];
+      expect(parked[1]).toBe(PARKED);
+      expect(Math.abs(p.y - floor(B, p.x, p.z))).toBeLessThan(0.01);
+      expect(B.cabin.resting(HELI)).toBe(true);
+      B.cabin.act();
+      expect(B.cabin.on).toBe(null);
+      await R.run(60, () => ({}));
+      expect((await R.peek()).seats[HELI]).toEqual([0, 0, 0, 0, 0]);
+      expect(B.P.pos.y).toBeGreaterThanOrEqual(B.world.surface(B.P.pos.x, B.P.pos.z).h - 0.01);
+      const ref = refusals(R, [B.link.tid]);
+      results.push({ config: cfg.name, scenario: 'steep drop', slope: r2(slopeUnder(B.world, p.x, p.z)), hover: r2(hover), parkedAbove: r2(p.y - floor(B, p.x, p.z)), out: r2(B.P.pos.y - B.world.surface(B.P.pos.x, B.P.pos.z).h), flags: ref.flags.length });
+      expect(ref.flags).toEqual([]);
       R.close();
     }, 900000);
   }

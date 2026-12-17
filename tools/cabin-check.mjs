@@ -211,11 +211,12 @@ for (const i of [0, 1]) {
 // sinks through the foliage on its collective, eased toward the clearance rather than pinned or flung, and never rests
 // on a trunk's top or sinks into one. Over the forest floor it lands where the ground allows; where it doesn't (too
 // steep) it hovers and the pilot and a passenger agree it is not landed, and it climbs back out on its collective.
-// Let down over the edge of the reserve clearing, it lands, and both agree it has.
+// Let down over the edge of the reserve clearing, it lands, and both agree it has. Let down onto a building's wall
+// top (where it once stuck 4 m up), it slides off beside the wall.
 {
   const i = 1, home = D.CRAFTS[i].home;
   const scan = (s) => world.brush?.(s).w ?? 0;
-  for (const [x, z, up, land] of [[815.3, 1950.8, 23.5, false], [819, 1954, 26, false], [842, 1962, 30, false], [1515, 1865, 78, true], [home.x + 4, home.z - 19, 78, true]]) {
+  for (const [x, z, up, land] of [[815.3, 1950.8, 23.5, false], [819, 1954, 26, false], [842, 1962, 30, false], [1515, 1865, 78, true], [home.x + 4, home.z - 19, 78, true], [1206.25, 1887.22, 50.3, false]]) {
     crafts.reset();
     crafts.update(ms, P.pos);
     pilot.start(i, null, ms);
@@ -232,7 +233,7 @@ for (const i of [0, 1]) {
     const seen = D.landed(i, crafts.poses[i].y, crafts.speed[i], world.surface(crafts.poses[i].x, crafts.poses[i].z)), flown = pilot.resting();
     let out = 0;
     for (; out < 20 && (scan(s) > 0 || s.y - floor() < 10); out += DT) pilot.tick(0, 0, 1);
-    notes.push('helicopter let down ' + high.toFixed(0) + ' m onto the canopy at ' + where + ': ' + above.toFixed(2) + ' m above the ground after ' + t.toFixed(1) + ' s, ' + moved.toFixed(1) + ' m aside (at most ' + fast.toFixed(1) + ' m/s), ' + deep.toFixed(3) + ' m into a trunk; landed for pilot ' + flown + ', passenger ' + seen + '; climbed clear in ' + out.toFixed(1) + ' s');
+    notes.push('helicopter let down ' + high.toFixed(0) + ' m at ' + where + ': ' + above.toFixed(2) + ' m above the ground after ' + t.toFixed(1) + ' s, ' + moved.toFixed(1) + ' m aside (at most ' + fast.toFixed(1) + ' m/s), ' + deep.toFixed(3) + ' m into a trunk; landed for pilot ' + flown + ', passenger ' + seen + '; climbed clear in ' + out.toFixed(1) + ' s');
     if (above > FLY_HOVER + 0.05) fail('helicopter held up ' + above.toFixed(1) + ' m above the ground at ' + where + ' after collective down');
     if (fast > 8) fail('the canopy flung the helicopter at ' + fast.toFixed(1) + ' m/s at ' + where);
     if (deep > 0.05) fail('the helicopter ended ' + deep.toFixed(2) + ' m into a trunk at ' + where);

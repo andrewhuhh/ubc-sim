@@ -7,7 +7,7 @@ import { ENVELOPE, contact } from './craftfly.js';
 
 // The world as a flown craft meets it (world/craftfly.js env): the ground or water under a point, the crowns it brushes
 // (env.brush: foliage never holds a craft up, it eases it toward the clearance), and the deepest overlap with tree
-// trunks (pushing only sideways, so nothing perches on one), buildings (their walls as thin boxes, and the roof under a craft over one), the
+// trunks (pushing only sideways, so nothing perches on one), buildings (their walls as thin boxes that also push only sideways, and the roof under a craft over one), the
 // colliders' solid shapes (props, parked and driven vehicles), other players and the other craft. Crowns and trunks come from
 // data.trees, bucketed by CELL m at construction (boot); a building's wall boxes are made the first time a craft
 // comes near it and kept.
@@ -86,7 +86,7 @@ export class CraftWorld {
       const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1], len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) continue;
       const ux = (bx - ax) / len, uz = (bz - az) / len;
-      w.push({ t: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, a: Math.atan2(-uz, ux), hx: len / 2, hz: WALL / 2, y0: b.m, y1: b.top });
+      w.push({ t: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, a: Math.atan2(-uz, ux), hx: len / 2, hz: WALL / 2, y0: b.m, y1: b.top, side: true });
     }
     this.walls.set(b, w);
     return w;

@@ -409,6 +409,7 @@ function sphereVs(o, x, y, z, r, out) {
   if (o.t === 'box') {
     const c = Math.cos(o.a || 0), sn = Math.sin(o.a || 0), rx = x - o.x, rz = z - o.z;
     const lx = rx * c - rz * sn, lz = rx * sn + rz * c, ly = y - (o.y0 + o.y1) / 2, hy = (o.y1 - o.y0) / 2;
+    if (o.side) return y > o.y0 && y < o.y1 && sideOut(o, lx, lz, r, c, sn, out);
     const qx = clamp(lx, -o.hx, o.hx), qy = clamp(ly, -hy, hy), qz = clamp(lz, -o.hz, o.hz);
     dx = lx - qx; dy = ly - qy; dz = lz - qz;
     d = Math.hypot(dx, dy, dz);
@@ -432,6 +433,19 @@ function sphereVs(o, x, y, z, r, out) {
   }
   return false;
 }
+/** A circle of radius r at (lx, lz) in box o's own frame (turned by c, sn) pushed out of it sideways only: through the nearest side face when inside. */
+function sideOut(o, lx, lz, r, c, sn, out) {
+  const qx = clamp(lx, -o.hx, o.hx), qz = clamp(lz, -o.hz, o.hz), dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
+  let nx, nz, depth;
+  if (d > 1e-6) {
+    if (d >= r) return false;
+    nx = dx / d; nz = dz / d; depth = r - d;
+  } else {
+    const fx = o.hx - Math.abs(lx), fz = o.hz - Math.abs(lz);
+    if (fx < fz) { nx = Math.sign(lx) || 1; nz = 0; depth = fx + r; } else { nx = 0; nz = Math.sign(lz) || 1; depth = fz + r; }
+  }
+  return put(out, nx * c + nz * sn, 0, -nx * sn + nz * c, depth);
+}
 function put(out, nx, ny, nz, depth) {
   out.nx = nx; out.ny = ny; out.nz = nz; out.depth = depth;
   return true;
@@ -451,6 +465,7 @@ function discVs(o, x, y, z, r, out) {
     const lx = rx * c - rz * sn, lz = rx * sn + rz * c, qx = clamp(lx, -o.hx, o.hx), qz = clamp(lz, -o.hz, o.hz), dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
     if (d >= r) return false;
     if (d > 1e-6) return put(out, (dx / d) * c + (dz / d) * sn, 0, -(dx / d) * sn + (dz / d) * c, r - d);
+    if (o.side) return sideOut(o, lx, lz, r, c, sn, out);
     const up = y > (o.y0 + o.y1) / 2;
     return put(out, 0, up ? 1 : -1, 0, up ? o.y1 + DISC - y : y + DISC - o.y0);
   }
@@ -484,7 +499,8 @@ export function parts(k, p, each) {
  * what } with the normal pointing out of the obstacle (the way to push the craft). An obstacle is one of
  * - { t: 'cyl', x, z, r, y0, y1, side }: an upright cylinder (a trunk, a crown, a player's capsule); one marked side
  *   (a trunk) only ever pushes sideways, so nothing rests on its top;
- * - { t: 'box', x, z, a, hx, hz, y0, y1 }: a box turned a about y with half-sizes hx, hz (a building, a vehicle; a 0 for one on the axes);
+ * - { t: 'box', x, z, a, hx, hz, y0, y1, side }: a box turned a about y with half-sizes hx, hz (a building, a vehicle; a 0 for one on the axes);
+ *   one marked side (a building's wall) only ever pushes sideways, so nothing rests on its top;
  * - { t: 'sphere', x, y, z, r };
  * - { t: 'craft', i, p }: another craft i at pose p.
  */
