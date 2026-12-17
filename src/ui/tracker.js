@@ -1,8 +1,9 @@
 // The quest tracker (#tracker): one HUD slot for the one thing you are heading for, with no background. On desktop it
 // sits in the left column under the minimap and the party HUD (--party-h and --party-w on #hud follow its size; on a
-// short screen the button and tracker sit beside the party HUD instead, clear of the location line), right
-// of the Notebook button (ui/notebook/notebook.js), which sits there on desktop with or without a view; on touch,
-// on the left under chat. Owners show(by, view) and clear(by); the slot shows the first of ORDER that has a view, so a
+// short screen it sits beside the party HUD instead, clear of the location line); on touch, on the left under chat.
+// `quest` is the element holding the quest group it draws (the slot itself when the quest stands alone, its heading
+// row under a waypoint or Courier job), or null when no quest shows; onQuest(el) hears each change (the desktop
+// Notebook button docks there, ui/notebook/notebook.js). Owners show(by, view) and clear(by); the slot shows the first of ORDER that has a view, so a
 // race (ui/racehud.js) takes it over and the tracked waypoint (ui/marks/marks.js) comes back once the race clears.
 // A quest's current step (`quest`, activities/quests/quests.js) is shown under the tracked waypoint, or on its own when
 // nothing is tracked, and gives way to a race: { name, step, detail?, at? } (at: the place, left out under the
@@ -36,6 +37,7 @@ export class QuestTracker {
     this.foot = $('tk-foot');
     this.views = new Map();
     this.angle = null;
+    this.quest = null;
     const party = $('party-hud');
     if (party && typeof ResizeObserver === 'function') {
       new ResizeObserver(() => {
@@ -72,11 +74,11 @@ export class QuestTracker {
         if (c.name !== v.name) list.push({ text: c.name, cls: 'stage' });
         list.push({ text: c.text, value: c.value, cls: 'next courier' });
       }
-      if (q) list.push({ text: q.name, cls: c && q.at === c.name ? 'stage delivery' : 'stage' }, ...questRows(q, q.at !== v.name && q.at !== c?.name));
+      if (q) list.push({ text: q.name, cls: c && q.at === c.name ? 'stage delivery quest' : 'stage quest' }, ...questRows(q, q.at !== v.name && q.at !== c?.name));
       v = { ...v, rows: list };
     }
     set(this.el, 'hidden', !v);
-    if (!v) return;
+    if (!v) return this.dock(null);
     if (c && !this.el.dataset.courier) this.el.dataset.courier = 'on';
     else if (!c && this.el.dataset.courier) delete this.el.dataset.courier;
     if (this.el.dataset.by !== by) this.el.dataset.by = by;
@@ -88,5 +90,12 @@ export class QuestTracker {
     set(this.dir, 'hidden', a == null);
     if (a != null && a !== this.angle) this.dir.style.transform = 'rotate(' + a + 'rad)';
     this.angle = a;
+    this.dock(by === 'quest' ? this.el : this.list.querySelector('li.quest'));
+  }
+
+  dock(el) {
+    if (el === this.quest) return;
+    this.quest = el;
+    this.onQuest?.(el);
   }
 }
