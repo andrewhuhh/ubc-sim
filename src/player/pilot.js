@@ -1,4 +1,4 @@
-import { CRAFTS, FLOAT, FLOWN, homePose } from '../world/craftdata.js';
+import { CRAFTS, FLOAT, FLOWN, PARKED, homePose } from '../world/craftdata.js';
 import { newCraft, tickCraft, groundOf } from '../world/craftfly.js';
 import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js';
 
@@ -14,6 +14,8 @@ import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js'
 
 /** How fast the drawn controls (the yoke, stick and pedals, the pilot's hands and feet) follow the keys, 1/s. */
 const FOLLOW = 9;
+/** How far before now the still pose a pilot lets go of is dated (ms), so it holds the craft where it is until the region's next record, which is always newer. */
+const HANDOVER = 1000;
 /** Ticks per craft in warm(). */
 const WARM = 240;
 
@@ -48,14 +50,16 @@ export class Pilot {
     crafts.local = this.drawn;
   }
 
-  /** Lets go: the region settles the craft from its last report (server/crafts.js). */
+  /** Lets go: the region settles the craft from its last report (server/crafts.js); until its record comes, the craft stays drawn where it was let go. */
   stop(send = true) {
     if (!this.s) return;
     if (send && this.ctx.net.tid) this.report(this.ctx.clock());
     const { crafts } = this.ctx, s = this.s;
     this.s = null;
     if (crafts.local === this.drawn) crafts.local = null;
-    if (!this.ctx.net.tid) crafts.apply([s.i, 0, s.x, s.y, s.z, s.a, 0, 0, 0, 0, 0, 0, this.ctx.clock() || 1, 0, groundOf(s, this.ctx.world)]);
+    const now = this.ctx.clock() || 1, tid = this.ctx.net.tid;
+    if (!tid) crafts.apply([s.i, PARKED, s.x, s.y, s.z, s.a, 0, 0, 0, 0, 0, 0, now, 0, groundOf(s, this.ctx.world)]);
+    else crafts.apply([s.i, FLOWN, s.x, s.y, s.z, s.a, s.pitch, s.roll, 0, 0, 0, 0, Math.max(1, now - HANDOVER), tid, groundOf(s, this.ctx.world)]);
   }
 
   /**

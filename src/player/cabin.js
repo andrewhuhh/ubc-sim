@@ -194,6 +194,7 @@ export class Cabin {
   heardCraft(rec, ms) {
     if (this.pilot.on === rec[0] && !this.pilot.heard(rec, ms)) {
       if (this.on?.seat === 0) this.leave(false);
+      this.ctx.crafts.apply(rec);
       return;
     }
     if (this.pilot.on !== rec[0]) this.ctx.crafts.apply(rec);

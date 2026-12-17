@@ -186,6 +186,25 @@ for (const i of [0, 1]) {
   if (crafts.poses[i].y < rest - 1e-6) fail('a settling craft sinks ' + (rest - crafts.poses[i].y).toFixed(2) + ' m into the ground drawn here');
   notes.push('settling onto ground ' + (rest - 10).toFixed(1) + ' m above the reported surface: drawn at ' + (crafts.poses[i].y - rest).toFixed(3) + ' m above it');
 }
+// Online, a pilot who lets go mid-air (a seat swap) or after landing sees the craft stay where it was until the
+// region's record, never back at its home for a frame, and is not told it rests while it is still in the air.
+{
+  const i = 1;
+  crafts.reset();
+  crafts.update(ms, P.pos);
+  net.tid = 7;
+  pilot.start(i, null, ms);
+  for (let k = 0; k < 120; k++) { pilot.tick(0.4, 0, 1); ms += DT * 1000; pilot.frame(ms, DT); crafts.update(ms, P.pos); }
+  const at = { ...pilot.drawn };
+  pilot.stop(false);
+  let off = 0;
+  for (let k = 0; k < 30; k++) { ms += DT * 1000; crafts.update(ms, P.pos); off = Math.max(off, Math.hypot(crafts.poses[i].x - at.x, crafts.poses[i].y - at.y, crafts.poses[i].z - at.z)); }
+  notes.push('pilot lets go ' + (at.y - D.restOn(i, world.surface(at.x, at.z).h, false)).toFixed(1) + ' m up, online: drawn up to ' + off.toFixed(3) + ' m from where it was until the region\'s record');
+  if (off > 0.05) fail('a craft its pilot let go of is drawn ' + off.toFixed(1) + ' m from where it was (home?) before the region\'s record');
+  if (cabin.resting(i)) fail('a craft let go of in the air rests for its pilot before the region\'s record');
+  crafts.reset();
+  net.tid = 0;
+}
 for (const n of notes) console.log('  ' + n);
 if (lostSeat) fail('a seated player\'s movement state lost the cabin seat after the charter deck pass in ' + lostSeat + ' frame(s)');
 if (fails.length) {
