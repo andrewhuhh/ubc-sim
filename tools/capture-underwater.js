@@ -9,10 +9,11 @@
 // crossing the surface) or `sheet` (all of them, one row each). Before any shot it runs a scripted crossing after the
 // warm-up (far over, down through the near-plane split, out to the deep shelf, an orbit across the surface around the
 // body, back up, night, reduced motion on and off) and fails on any program compile or buffer or texture upload, or if
-// the fog is not exactly the air's once the lens is back up. Stats: `compiled` and `uploads` (0), `programs` added,
+// the fog is not exactly the air's once the lens is back up. Stats: `compiled` and `uploads` (0), `programs` added (the
+// seabed, kelp and fish, and the post-process's final pass relinked with the lens pass; the game links that once),
 // `draws`/`triangles` added under water, `bytes` of the new geometry, `updateMs` (max of Underwater.update over the
 // crossing), `skipMs` (the same, far above water), `wobble` (mean pixel change between two lens times with motion on) and
-// `still` (the same with reduced motion: 0).
+// `still` (the same with reduced motion: 0), `perCallMs` (Underwater.update averaged over 2000 calls under, split and far over).
 import * as THREE from 'three';
 import { SPOTS, UPLOADS, land } from './capture-dive.js';
 
@@ -170,6 +171,14 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   if (!restored) throw new Error('the fog was not restored after the crossing: ' + JSON.stringify({ near: scene.fog.near, far: scene.fog.far, color: scene.fog.color.getHexString() }));
   let bytes = 0;
   for (const o of under.objects) for (const a of [...Object.values(o.geometry.attributes), o.geometry.index]) bytes += a.array.byteLength;
+  const loop = (y) => {
+    lens(60, y, -0.05);
+    const t0 = performance.now();
+    for (let i = 0; i < 2000; i++) under.update(0, cam);
+    return +((performance.now() - t0) / 2000).toFixed(5);
+  };
+  const perCall = { under: loop(-1.6), split: loop(0.0), over: loop(30) };
+  body.visible = false;
   lens(60, -1.6, -0.05);
   under.update(0, cam);
   const wet = count(() => renderer.render(scene, cam));
@@ -197,7 +206,7 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   const stats = {
     spot: where, compiled, uploads, programs, crossingFrames: n, states,
     draws: wet.draws - plain.draws, triangles: wet.triangles - plain.triangles, bytes,
-    updateMs: +updateMs.toFixed(3), medianMs: +times.sort((a, b) => a - b)[times.length >> 1].toFixed(3), skipMs: +skipMs.toFixed(3), fogRestored: restored,
+    updateMs: +updateMs.toFixed(3), medianMs: +times.sort((a, b) => a - b)[times.length >> 1].toFixed(3), skipMs: +skipMs.toFixed(3), perCallMs: perCall, fogRestored: restored,
     wobble: lensDiff(false), still: lensDiff(true),
   };
 
@@ -209,6 +218,8 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
     g.fillText(text, x + 12, y + 21);
   };
   const out = renderer.domElement;
+  const away = new THREE.PerspectiveCamera();
+  away.position.set(0, 1e4, 0);
   const draw = (after, s, setup) => {
     night(!!s.night);
     setup();
@@ -219,7 +230,7 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
       under.update(0, cam);
     } else {
       fogAir();
-      under.update(0, Object.assign(new THREE.PerspectiveCamera(), { position: new THREE.Vector3(0, 1e4, 0) }));
+      under.update(0, away);
       under.seabed.uniforms.uLift.value = 0.2;
       under.seabed.update(cam);
       for (const m of under.life.meshes) m.visible = false;
