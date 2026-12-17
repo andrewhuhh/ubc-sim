@@ -339,6 +339,10 @@ const OCEAN_NORMAL = [
   '}',
 ].join('\n');
 
+const SHORES = new WeakMap();
+/** The ocean material's depth texture and its box ({ tex, box }), for render/seabed.js. */
+export const shoreOf = (mat) => SHORES.get(mat);
+
 export function oceanMaterial() {
   const shore = shoreTexture();
   const uniforms = {
@@ -361,6 +365,7 @@ export function oceanMaterial() {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSkyTint * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 ) * 0.55 * ( 1.0 - oFoam );\n' + OCEAN_BIO);
   };
   mat.customProgramCacheKey = () => 'ocean';
+  SHORES.set(mat, shore);
   return mat;
 }
 
