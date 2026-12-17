@@ -226,7 +226,7 @@ export class Colliders {
     for (let i = 0; i < n; i++) {
       const s = buf[i];
       const t = s.k === 2 ? this.topAt(s, x, z) : s.y1;
-      if (t <= y + STEP_UP && t > h && this.inside(s, x, z)) h = t;
+      if (t <= y + STEP_UP && t > h && t > s.y0 && this.inside(s, x, z)) h = t;
     }
     return h;
   }
@@ -263,7 +263,10 @@ export class Colliders {
         if (Math.abs(lx) >= s.hx + r || Math.abs(lz) >= s.hz + r) continue;
         const ro = Math.min(ROUND, s.hx, s.hz), hx = s.hx - ro, hz = s.hz - ro, rr = r + ro;
         const cx = Math.max(-hx, Math.min(hx, lx)), cz = Math.max(-hz, Math.min(hz, lz));
-        if (s.k === 2 && pos.y >= this.surf(s, Math.max(-s.hx, Math.min(s.hx, lx)), Math.max(-s.hz, Math.min(s.hz, lz))) - step) continue;
+        if (s.k === 2) {
+          const top = this.surf(s, Math.max(-s.hx, Math.min(s.hx, lx)), Math.max(-s.hz, Math.min(s.hz, lz)));
+          if (top <= s.y0 || pos.y >= top - step) continue;
+        }
         const ex = lx - cx, ez = lz - cz, d2 = ex * ex + ez * ez;
         let ax, az;
         if (d2 > 1e-12) {
