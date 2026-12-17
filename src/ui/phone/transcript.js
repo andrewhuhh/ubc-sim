@@ -2,13 +2,26 @@
 import { COURSES, BY_ID, LEVEL_XP, milestoneXP } from '../../activities/transcript/transcriptdata.js';
 import { fetchTranscript } from '../../net/transcript.js';
 import { store } from '../../core/store.js';
+import { account } from '../../net/account.js';
 import { openNote } from '../notices.js';
 import { icon } from '../kit/icons.js';
 
-/** ubcsim.transcript: { level }; a legacy { year, alum } becomes a silent baseline. */
+/**
+ * ubcsim.transcript: { id, level, by: { [account id]: level } }, the level last shown to each account on this browser
+ * (id and level: the latest, as older clients read it). Levels never fall, so a legacy { level } above the account's
+ * level was another account's and a legacy { year, alum } is old; both become a silent baseline. Any other legacy
+ * { level } is claimed by the first account that loads it.
+ */
 const SEEN = 'transcript';
 /** The first refresh comes soon after boot: a return to play is recorded by the region once the game starts. */
 const FIRST_MS = 2 * 60e3, REFRESH_MS = 10 * 60e3, PROGRESS = 6;
+
+/** Records level as shown to account id, keeping every account's last shown level on this browser. */
+function mark(id, level) {
+  const rec = store.get(SEEN, null), by = { ...rec?.by };
+  by[id] = Math.max(by[id] ?? level, level);
+  store.set(SEEN, { id, level: by[id], by });
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 export function progressMeter(t) {
@@ -23,9 +36,12 @@ function rowHtml(c, have) {
     + (done ? '<b class="ts-done">' + icon('check', 'sm') + milestoneXP(c) + ' XP</b>' : '<div class="ui-meter ts-meter"><i style="width: ' + Math.round((100 * have) / c.need) + '%"></i></div>') + '</li>';
 }
 
-/** The app: { phone, post: (note) => void }. load() fetches now and starts the app's own refresh. */
-export function transcriptApp({ phone, post }) {
-  let el = null, data = null, request = 0, timer = 0;
+/**
+ * The app: { phone, hud: (note, shown) => void }, where hud shows a level note on the game's HUD once it is free and
+ * calls shown(note as shown) once the player had it (ui/notices.js Notices.hud). load() fetches now and starts the app's own refresh.
+ */
+export function transcriptApp({ phone, hud }) {
+  let el = null, data = null, request = 0, timer = 0, pending = null;
   const draw = () => {
     if (!el) return;
     if (!data) {
@@ -39,11 +55,19 @@ export function transcriptApp({ phone, post }) {
       + (done.length ? '<h3 class="ui-h">Completed</h3><ul class="ui-group">' + done.map((c) => rowHtml(c, null)).join('') + '</ul>' : '') + '</div>';
   };
   const note = (t) => {
-    const seen = store.get(SEEN, null);
-    if (seen?.level >= t.level) return;
-    store.set(SEEN, { level: t.level });
-    if (seen?.year != null) return;
-    post(openNote({ icon: 'sparkles', label: (seen ? '' : 'Progress · ') + 'Level ' + t.level, open: ['transcript'] }));
+    const id = account.id, rec = store.get(SEEN, null);
+    if (id == null) return;
+    const silent = rec?.year != null || (rec?.id == null && rec?.level > t.level);
+    const seen = silent ? t.level : rec?.by?.[id] ?? (rec?.id == null ? rec?.level : null);
+    if (seen != null && (silent || rec?.id == null)) mark(id, seen);
+    if (seen >= t.level || pending?.level >= t.level) return;
+    const label = (seen == null ? 'Progress · ' : '') + 'Level ' + t.level;
+    if (pending) return Object.assign(pending, { level: t.level, label });
+    pending = openNote({ icon: 'sparkles', label, open: ['transcript'], level: t.level });
+    hud(pending, (n) => {
+      mark(id, n.level);
+      if (pending?.level <= n.level) pending = null;
+    });
   };
   const load = async () => {
     clearTimeout(timer);

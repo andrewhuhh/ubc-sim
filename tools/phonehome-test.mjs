@@ -184,11 +184,12 @@ try {
     const moved = await page.evaluate(async () => {
       const { transcriptApp } = await import('/src/ui/phone/transcript.js');
       const { store } = await import('/src/core/store.js');
+      const { account } = await import('/src/net/account.js');
       const notes = [], oldFetch = window.fetch;
       let xp = 240;
       window.fetch = async () => Response.json({ xp, level: 1 + Math.floor(xp / 120), revealed: true, done: [], have: {} });
       try {
-        const app = transcriptApp({ phone: { showApp() {} }, post: (n) => notes.push(n.label) });
+        const app = transcriptApp({ phone: { showApp() {} }, hud: (n, shown) => { notes.push(n.label); shown(n); } });
         store.set('transcript', { year: 2, alum: false });
         await app.load();
         const migrated = store.get('transcript', null);
@@ -198,7 +199,7 @@ try {
         xp = 360;
         await app.load();
         await app.load();
-        return { migrated, reopened, notes };
+        return { migrated: migrated.by?.[account.id] === migrated.level && migrated.id === account.id && { level: migrated.level }, reopened, notes };
       } finally { window.fetch = oldFetch; }
     });
     same(moved, { migrated: { level: 3 }, reopened: { level: 3, xp: 244 }, notes: ['Level 4'] }, tag + ' old standing migrates silently; reopening reads new XP; one notice per level');
