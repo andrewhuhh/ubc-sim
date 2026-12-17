@@ -85,6 +85,7 @@ export class Reel {
     const geo = new THREE.PlaneGeometry(0.21, 0.28);
     this.cards = Array.from({ length: HALF * 2 + 1 }, () => {
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.material.userData.plain = true;
       m.userData.piece = new THREE.Mesh();
       m.userData.piece.visible = false;
       m.add(m.userData.piece);
@@ -92,6 +93,7 @@ export class Reel {
       return m;
     });
     this.needle = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 10).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#f4f2ec' }));
+    this.needle.material.userData.plain = true;
     this.needle.position.set(0, 0.21, R + 0.02);
     this.root.add(this.needle);
     scene.add(this.root);

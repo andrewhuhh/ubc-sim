@@ -108,6 +108,7 @@ export class BirdPiles {
     const foam = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     const sheer = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 1 - Math.pow(1 - SEA.a, 1 / SEA.layers), depthWrite: false });
     this.materials = [lit, foam, sheer];
+    for (const m of this.materials) m.userData.instanced = true;
     this.body = pool(birdBody(), lit, PILES * BIRDS, 'birdpile-bodies');
     this.inner = pool(sheet(INNER), lit, PILES * BIRDS * 2, 'birdpile-wings-inner');
     this.outer = pool(sheet(OUTER), lit, PILES * BIRDS * 2, 'birdpile-wings-outer');

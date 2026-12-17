@@ -133,6 +133,7 @@ export class Clouds {
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG.replace('__STEPS__', String(t.steps)),
       depthTest: false, depthWrite: false, toneMapped: false,
     }));
+    for (const m of this.byTier) if (m) m.userData.plain = true;
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.byTier[1]);
     this.quad.frustumCulled = false;
     this.scene = new THREE.Scene();

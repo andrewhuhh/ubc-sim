@@ -226,6 +226,7 @@ export function addRoadSigns({ data, group }) {
 
   const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.55 })), 0.8);
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  mat.userData.plain = true;
   mesh.name = 'road-signs';
   mesh.castShadow = true;
   mesh.customDepthMaterial = new THREE.MeshDepthMaterial();

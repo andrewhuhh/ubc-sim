@@ -10,6 +10,7 @@ const WALL = { w: 16, h: 9, back: 2.6, sink: 1.5, ease: 8 };
 export class Backdrop {
   constructor(scene) {
     this.material = new THREE.MeshBasicMaterial({ color: '#002145', transparent: true, opacity: 0, side: THREE.DoubleSide });
+    this.material.userData.plain = true;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(WALL.w, WALL.h).translate(0, WALL.h / 2 - WALL.sink, 0), this.material);
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
