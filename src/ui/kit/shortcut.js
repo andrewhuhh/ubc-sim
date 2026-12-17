@@ -50,7 +50,7 @@ export function refreshShortcuts(root) {
 
 K.on(() => refreshShortcuts(document));
 
-function available(b) {
+export function available(b) {
   if (b.matches(':disabled') || b.closest('[inert], [hidden], [aria-disabled="true"], [aria-hidden="true"]')) return false;
   if (!b.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   if (!b.matches('button')) return true;

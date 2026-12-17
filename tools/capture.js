@@ -1434,6 +1434,64 @@ const UI = {
     await frames(4);
   },
   /**
+   * The in-play HUD around the Notebook button: the real #hud from index.html with its top-right row, the minimap frame,
+   * the wallet, the party card and the quest tracker (ui/tracker.js), and the real Notebook's button (ui/notebook/notebook.js)
+   * with its live key. arg is a comma list: track (a tracked waypoint over Homecoming's step), long (a long step), party (a
+   * party of three above the tracker), home (the house and decor buttons in the row). Under &touch=1, the touch layout;
+   * &keep=1 keeps the saved key bindings (tools/journal-keys-test.mjs reloads with them).
+   */
+  async journalhud(arg = '') {
+    if (!q.has('keep')) localStorage.clear();
+    const on = new Set((arg || '').split(',').filter(Boolean));
+    const [{ TOUCH }, { refresh, bindings }, { QuestTracker }, { Notebook }, { QuestBook }, html] = await Promise.all([import('../src/core/quality.js'), import('../src/core/bindings.js'), import('../src/ui/tracker.js'), import('../src/ui/notebook/notebook.js'), import('../src/activities/quests/questbook.js'), fetch('index.html').then((r) => r.text())]);
+    const hud = new DOMParser().parseFromString(html, 'text/html').getElementById('hud');
+    hud.hidden = false;
+    if (!TOUCH) for (const el of [...hud.children]) if (!['hud-btns', 'minimap', 'map-key', 'cash', 'party-hud', 'tracker', 'location', 'prompt', 'call-chip', 'voice-me', 'fare-chip'].includes(el.id)) el.remove();
+    document.body.style.background = 'linear-gradient(#8fb6d9, #c9d8e4 55%, #6d7f5a 55%)';
+    document.body.append(hud);
+    hud.querySelector('#cash').innerHTML = '<b>$1,284.50</b>';
+    if (TOUCH) {
+      document.documentElement.classList.add('touch');
+      document.body.classList.add('touch');
+      const { TouchControls } = await import('../src/ui/touch.js'), none = () => false;
+      new TouchControls({ state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true, clubGear: { active: false, ads: false, list: [], weapon: {}, releaseFire() {} }, sound: { start() {} }, look() {}, openMap() {}, phoneOut: none, putAway() {} }).update();
+    }
+    if (on.has('home')) {
+      const [{ Recall }, { Furnish }] = await Promise.all([import('../src/activities/residences/recall.js'), import('../src/activities/residences/furnish.js')]);
+      const units = { inside: false, keyed: true, glowing: false, prepare() {}, unprep() {} }, player = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, heading: 0 };
+      const recall = new Recall({ units, player, rapture: { play() {} }, request: async () => ({ ok: true }), playing: () => true, hud, bar: hud.querySelector('#hud-btns') });
+      Object.defineProperty(recall, 'unit', { get: () => ({ id: 'brock' }) });
+      Object.defineProperty(recall, 'cooling', { get: () => 0 });
+      const furnish = new Furnish({ units, decor: { editing: false, start() {}, stop() {} }, playing: () => true, bar: hud.querySelector('#hud-btns'), after: recall.btn });
+      recall.update(0);
+      units.inside = true;
+      furnish.update();
+    }
+    const tracker = new QuestTracker();
+    if (on.has('party')) {
+      const party = hud.querySelector('#party-hud');
+      party.hidden = false;
+      party.innerHTML = ['Maya', 'Jun', 'Priya'].map((n) => '<span>' + n + '</span>').join('');
+    }
+    if (on.has('track')) tracker.show('track', { name: 'Koerner Library', value: '240 m', dir: 0.6 });
+    if (on.has('track') || on.has('long')) tracker.show('quest', { name: 'Thunderbird Homecoming', step: on.has('long') ? 'Bring the catch to the Thunderbird statue by the Student Union Building before the evening crowd' : 'Catch a fish', detail: on.has('long') ? 'Ask around the Nest about the old homecoming route' : 'Any fish', at: 'Spanish Banks' });
+    bindings.context(() => ({}));
+    const quests = new QuestBook();
+    const nb = new Notebook({ quests, player: { pos: { x: 0, z: 0 } }, bike: {}, sound: null, close() {}, name: () => 'Sam', look: () => null, photo: () => null });
+    nb.update(0, true);
+    refresh(hud);
+    window.journalhud = { nb, tracker };
+    await frames(4);
+    const box = (el) => { const r = el?.getBoundingClientRect(); return el && el.checkVisibility() ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null; };
+    const ids = ['minimap', 'map-key', 'cash', 'party-hud', 'tracker', 'nb-cue', 'location', 'home-btn', 'decor-btn', 'feedback-btn', 'tips-btn', 'parcels-btn', 'inv-btn', 'phone-btn', 't-bag'];
+    const boxes = Object.fromEntries(ids.map((id) => [id, box(document.getElementById(id))]));
+    const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const overlaps = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
+    const keys = Object.fromEntries([...document.querySelectorAll('.hud-btn')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.querySelector('kbd')?.checkVisibility() ? b.querySelector('kbd').textContent : '']));
+    return { boxes, overlaps, keys, cueParent: nb.cue.parentElement.id, viewport: [innerWidth, innerHeight] };
+  },
+  /**
    * The Parcels nudge (ui/parcels/unseen.js) over the real HUD markup from index.html: `on` (default) with a parcel the player hasn't seen, `off` once
    * Parcels has been open. Desktop shows the K button; under &touch=1 the touch layout shows the Inventory button, where Parcels lives.
    */
