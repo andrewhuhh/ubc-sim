@@ -142,6 +142,11 @@ import { Helm } from './player/helm.js';
 import { Sonar } from './activities/fishing/sonar.js';
 import { Restore } from './player/restore.js';
 import { Aircraft } from './world/aircraft.js';
+import { Crafts } from './world/crafts.js';
+import { CraftWorld } from './world/craftworld.js';
+import { Pilot } from './player/pilot.js';
+import { Cabin } from './player/cabin.js';
+import { CABIN } from './world/craftdata.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
@@ -158,7 +163,7 @@ import { FightNudge, zoneSnap } from './activities/ballfight/fightnudge.js';
 import { Notices, joinNote, waveNote, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
-import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN, SHOP_OPEN } from './core/flags.js';
+import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN, SHOP_OPEN, CRAFT_OPEN } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
@@ -189,7 +194,7 @@ import { trackFunnel, funnelLoaded, mark as funnelMark, onboardPath } from './ne
 import { saves, startSaves } from './net/saves.js';
 import { items, onBag } from './economy/inventory.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS } from './activities/absent.js';
+import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS, NO_CABIN } from './activities/absent.js';
 import { Visits } from './activities/residences/visits.js';
 import { Posters } from './activities/posters/posters.js';
 import { postersApp } from './ui/phone/posters.js';
@@ -416,6 +421,8 @@ physics.extra.push(world.pools);
 const wake = new Wake(scene);
 const charters = new Charters({ scene, wake });
 physics.extra.push(charters);
+const crafts = CRAFT_OPEN || devQuery.has('craft') ? new Crafts({ scene }) : null;
+if (crafts) physics.extra.push(crafts);
 const surface = new Surface(data);
 const splash = new Splash(scene);
 useStorefronts(world.storefronts);
@@ -463,7 +470,8 @@ const engaged = {
   indoors: () => !!interiors.inside,
   fishing: () => !!fishing.equipped,
   club: () => !!clubs.busy,
-  seated: () => !!seats.sitting,
+  seated: () => !!seats.sitting || cabin.seated,
+  craft: () => cabin.seated,
   seatNear: () => !!seats.prompt,
   gear: () => !!clubGear.active,
   fight: () => fight.active,
@@ -644,6 +652,20 @@ net.on('sonar', (d, from) => { if (!from) sonar.heard(d); });
 net.on('wall', (at, from) => { if (!from && Array.isArray(at)) teleport(at[0], at[2], true); });
 net.on('hulls', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) helm.heard(r, serverClock.now()); });
 net.on('up', () => helm.reset());
+const cabin = crafts ? new Cabin({ crafts, world: crafts.world = new CraftWorld({ trees: data.trees, physics, poses: crafts.poses, players: () => craftBodies() }), pilot: null, player: P, avatar, net, clock: () => serverClock.now(), toast, tips, hint: () => K.hint('interact'), swapHint: () => K.hint('passenger'), teleport, openGround, nearestOpen }) : NO_CABIN;
+if (crafts) cabin.ctx.pilot = new Pilot({ crafts, world: crafts.world, net, clock: () => serverClock.now() });
+net.on('craft', (d, from) => { if (!from && Array.isArray(d)) cabin.heardCraft(d, serverClock.now()); });
+net.on('crafts', (d, from) => { if (!from && Array.isArray(d)) for (const r of d) cabin.heardCraft(r, serverClock.now()); });
+net.on('crew', (d, from) => { if (!from) cabin.heardCrew(d, serverClock.now()); });
+net.on('cabin', (d, from) => { if (!from) cabin.heardBack(d); });
+net.on('up', () => cabin.reset());
+function craftBodies() {
+  const out = (craftBodies.list ||= []);
+  out.length = 0;
+  for (const p of mp.net.peers.values()) if (p.state && p.state.drive?.[1] !== CABIN) out.push(p.state);
+  if (!cabin.seated) out.push(P.pos);
+  return out;
+}
 const rapture = residencesOn ? new Rapture({ scene, net, self: () => avatar, avatarOf: (id) => mp.players.avatarOf(id) }) : null;
 const realm = residencesOn ? new Realm({ scene, player: P, cam, physics, net, toast, ready: () => state === 'play', keep: () => [avatar.root, lightPool.halos, lightPool.pools, highlight.rim, highlight.shape, ...(rapture?.objects ?? []), ...(hubs.busy ? interiors.riders : [])], teleport: (x, z) => teleport(x, z, true), spot: (at) => { spot = at; saveSpot(); } }) : NO_REALM;
 const hubs = residencesOn ? new Hubs({ interiors, realm, net, renderer, scene, camera, player: P, glass: world.nestGlass, get seats() { return seats; }, toast, tips, teleport: (x, z) => teleport(x, z, true), hour: hourSetting, busy: busyWith('fishing', 'club', 'seated', 'gear', 'fight', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_HUBS;
@@ -725,6 +747,7 @@ busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
+mp.players.cabinOf = (d) => cabin.seatOf(d);
 mp.players.indoors = (x, y, z) => !!interiors.stateAt(x, y, z);
 mp.players.carOf = (id) => drive.driven(id);
 mp.players.deskOf = (s) => hubs.seating?.deskAt(s.x, s.y, s.z) ?? null;
@@ -935,7 +958,8 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !clubGear.active && !fight.active) farming.plantSeed();
   if (K.is(e, 'passenger')) {
-    if (P.driving) drive.swap();
+    if (cabin.seated) cabin.swap();
+    else if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
   }
   if (K.is(e, 'bike') && !engaged.realm() && !engaged.hub()) garage.down();
@@ -1154,6 +1178,10 @@ function step(dt) {
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (interiors.hold(P, avatar, dt)) return;
   if (helm.hold(fwdIn, sideIn, jumpPressed)) return;
+  if (cabin.hold(fwdIn, sideIn, sprint, jumpHeld, crouchHeld)) {
+    jumpPressed = false;
+    return;
+  }
   if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed)) {
     const car = drive.it;
     if (car && !drive.idx) {
@@ -1664,7 +1692,7 @@ phone.addApp({
   up: () => loadedGuide?.guideUp(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, knockcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus || quests.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, clubGear, fight, knockcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus || quests.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => clubGear.viewmodel.root.visible || fishing.fp.visible, craft: () => cabin.view() });
 refreshKeys();
 const leave = new LeaveNudge([
   () => recall?.channeling && { name: 'going home', go: () => recall.cancel(), quiet: true },
@@ -1712,6 +1740,7 @@ function resolveTarget() {
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (engaged.lift()) return { prompt: interiors.prompt };
   if (engaged.helm()) return { prompt: helm.prompt, act: () => helm.act() };
+  if (engaged.craft()) return { prompt: cabin.prompt, act: () => cabin.act() };
   if (fishing.equipped) return helm.rodTarget(fishing.prompt, () => fishing.toggle(false)) || { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
   if (sports.held) return sports.target(hint);
@@ -1735,6 +1764,8 @@ function resolveTarget() {
   if (ball) near.push(ball);
   const wheel = helm.target();
   if (wheel) near.push(wheel);
+  const craftDoor = cabin.target();
+  if (craftDoor) near.push(craftDoor);
   const poster = posters.target(hint);
   if (poster) near.push(poster);
   const sign = fishing.signTarget(hint);
@@ -2055,7 +2086,7 @@ watchLongFrames({
   state: () => (state !== 'play' ? [booting ? 'load' : 'menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
 const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desktop', gpu: gpuTag, tier: () => resolvedTier(graphics), playing: () => state === 'play' && quality.paceMs < 50, mode: () => (P.driving ? 'drive' : P.riding ? 'ride' : held.active ? 'ui' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still'), where: () => interiors.inside?.id, scale: () => quality.scale, crowd: () => world.crowd.count + world.crowd.visitors.count + mp.net.peers.size });
-const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...quests.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
+const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...quests.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...(crafts?.materials ?? []), ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).then(() => shopPhone?.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
@@ -2187,6 +2218,9 @@ function frame(now) {
   if (n && avatar.queued === posed) avatar.queued = avatar.last = null;
   if (avatar.queued) avatar.draw(dt, alpha);
   prof.lap('step');
+  cabin.frame(serverClock.now(), dt, state === 'play', mp.net.peers, P.pos, realm.inside);
+  cabin.sync(mp.net);
+  prof.lap('crafts');
   knockcam.update(dt);
   prof.lap('knockcam');
   held.update(dt);
@@ -2223,6 +2257,7 @@ function frame(now) {
   voice.update(camera, P.pos);
   prof.lap('voice');
   drive.attach();
+  cabin.attach(mp.players);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
   const lit = sky.update(dt, camera, focus, renderer, { hour, day: shot?.day ?? gameNow().dayOfYear + hour / 24, weather: look, shadows: !!QUALITY.shadows, storm: weatherAt(serverClock.now()).event === 'storm' });

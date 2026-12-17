@@ -246,10 +246,12 @@ export class Cabin {
     return out;
   }
 
-  /** Once a frame after crafts.update: poses every craft's moving parts, and lands a heard restore once the game plays. */
-  frame(ms, dt, playing, peers) {
+  /** Once a frame after the steps: flies the pilot's craft on (pilot.frame), poses every craft (crafts.update) and its moving parts, seats this player's body, and lands a heard restore once the game plays. */
+  frame(ms, dt, playing, peers, focus, hidden) {
     if (playing) this.played += dt;
     const { crafts } = this.ctx;
+    this.pilot.frame(ms, dt);
+    crafts.update(ms, focus, hidden);
     for (let i = 0; i < CRAFTS.length; i++) {
       const m = crafts.models[i];
       if (!m.root.visible) continue;
@@ -276,7 +278,7 @@ export class Cabin {
     if (!d || !playing) return;
     this.due = null;
     const { teleport, openGround, nearestOpen } = this.ctx;
-    if (d[0] >= 0 && CRAFTS[d[0]] && SHAPE[CRAFTS[d[0]].kind].seats[d[1]]) return this.claim(d[0], d[1]);
+    if (d[0] >= 0 && CRAFTS[d[0]] && SHAPE[CRAFTS[d[0]].kind].seats[d[1]]) return this.take(d[0], d[1], this.ctx.crafts.recs[d[0]], this.ctx.clock());
     const at = nearestOpen(d[1], d[2], openGround);
     if (at) teleport(at.x, at.z, true);
   }
