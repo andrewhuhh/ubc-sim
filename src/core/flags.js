@@ -35,3 +35,6 @@ export const MARKET_OPEN = true;
 // Worker's HUBS var (wrangler.jsonc); both are on together and roll back together. The Worker gives the welcome's
 // `hubs` to every account while HUBS is on (server/hubzone.js hubsFor).
 export const HUB_REALMS = true;
+
+// Diving under the sea (player/dive.js, render/seabed.js): off keeps the swimmer at the surface and builds no sea floor.
+export const DIVE_OPEN = false;

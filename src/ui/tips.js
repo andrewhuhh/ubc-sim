@@ -27,6 +27,7 @@ export const nudges = {
   nocommons: () => 'With a specialty rod, a perfect cast keeps Common fish off the line.',
   reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
   planting: () => (TOUCH ? 'Take a seed from a drawer, hold the packet, then tap Plant seeds on open ground.' : 'Aim at a drawer to take a seed. Hold a packet from your backpack, then press ' + K.hint('plant') + ' on open ground at UBC Farm.'),
+  dive: () => (TOUCH ? 'Hold the down button to dive and jump to rise.' : 'Hold ' + K.hint('crouch') + ' to dive and ' + K.hint('jump') + ' to rise.') + ' Let go to float back up.',
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
   parcels: () => 'Select a parcel to see what it can hold. Open it, then ' + (TOUCH ? 'tap or swipe' : 'click') + ' the parcel.',
   surf: () => 'Perfect casts fly furthest. The tide drags the sinker, so tap to keep the line tight or it snags. Best on sand.',

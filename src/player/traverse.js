@@ -383,7 +383,7 @@ export class Traverse {
       this.climbStep(dt, fwdIn, sideIn);
     } else if (P.swimming && P.pos.y <= SWIM.y) {
       const w = SWIM.spring;
-      P.vel.y += (-w * w * (P.pos.y - SWIM.y) - 2 * w * P.vel.y) * dt;
+      if (!P.diving) P.vel.y += (-w * w * (P.pos.y - SWIM.y) - 2 * w * P.vel.y) * dt;
     } else if (this.hanging()) {
       this.hang -= dt;
       P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));

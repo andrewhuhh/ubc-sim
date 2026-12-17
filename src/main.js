@@ -118,6 +118,8 @@ import { TouchControls } from './ui/touch.js';
 import { pushPastHosts } from './npc/bystander.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
+import { Dive } from './player/dive.js';
+import { DIVE_OPEN } from './core/flags.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
 import { loaded, reveal, takeResume, guardContext, reloadAt } from './core/loading.js';
@@ -1219,6 +1221,7 @@ function step(dt) {
     else if (face != null) P.heading = lerpAngle(P.heading, face, 1 - Math.exp(-10 * dt));
   }
 
+  dive?.step(dt, crouchHeld, jumpHeld, fwdIn !== 0 || sideIn !== 0);
   trav.aim(cam.yaw, rig.firstPerson ? -cam.pitch : (CAM_PITCH - cam.pitch) * 2);
   if (trav.mantleStep(dt)) jumpPressed = false;
   else trav.move(dt, jumpPressed, jumpHeld, playing, fwdIn, sideIn);
@@ -1409,6 +1412,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, clubGear, fight, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, home: () => !!realm.inside && !hubs.busy, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), deck: () => !!aboard.on && charters.away(aboard.on.i), statFree: () => fight.active || raceHud.racing || raceHud.live || !!clubs.competitive });
+const dive = DIVE_OPEN ? new Dive({ player: P, physics, trav, tips, indoors: () => !!interiors.inside, playing: () => state === 'play' }) : null;
 handbook = new Notebook({ quests: quests.book, player: P, bike, sound, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 tracker.onQuest = (el) => handbook.dock(el);
@@ -1688,7 +1692,7 @@ const bounds = new Bounds({
 });
 const toggleReady = () => meets.toggleReady() || lines.toggleReady();
 const bikeCallable = () => !clubGear.active && !fight.active && ((garage.any && !P.driving) || !P.riding && !P.swimming && !(bikeDist() < 2.8) && !bikeBusy());
-const touch = TOUCH ? new TouchControls({ ready: toggleReady, leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable, chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local') }) : null;
+const touch = TOUCH ? new TouchControls({ ready: toggleReady, leaving: () => leave.visible, lights: flashlight, recall, recallHidden: () => units.inside, furnish, emotes, pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, clubGear, fight, fishing, sound, toast, fun: () => settings.fun, look: (dx, dy, k) => turnCamera(dx, dy, k, settings.touchSens), sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap, driving: engaged.driving, bikeCallable, chatOpen: () => mp.chat.isOpen, closeChat: () => mp.chat.close(), chatty: () => mp.chat.enabled && (mp.net.status === 'online' || mp.net.status === 'local'), sea: () => !!dive?.sea }) : null;
 const kickMeter = new KickMeter({ drive, canvas, touchRoot: touch?.root, live: () => state === 'play', playing: () => state === 'play' && !engaged.held() && !busStops.open && !drone.on });
 parcelNudge.refresh();
 const bikeBusy = busyWith('indoors', 'fishing', 'club', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport', 'realm', 'hub');
@@ -2211,6 +2215,7 @@ function frame(now) {
   });
   const shot = intro.update(dt, now, camera, state === 'intro');
   camera.updateMatrixWorld();
+  world.seabed?.update(camera);
   const focus = shot?.focus ?? P.pos, near = intro.near(P.pos), hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
