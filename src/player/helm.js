@@ -1,4 +1,5 @@
 import { CHARTER as C, HELM, HELMED, COASTING, hullPose, homeHull } from '../world/charterdata.js';
+import { SHIP } from '../world/shipdata.js';
 import { seaAt } from '../activities/fishing/offshore.js';
 
 // A charter's helm (server/hulls.js holds who has it). The holder stands at the flybridge console and steers: forward
@@ -23,9 +24,10 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /**
  * Steps steered hull s ({ x, z, a, v, w }: centre, heading, speed along it and turn rate) dt s with throttle fwd and
- * rudder side (each -1 to 1). She stays on the sea: a step that would take her bow or centre off it stops her there.
+ * rudder side (each -1 to 1). She stays on the sea: a step that would take her bow or centre off it, or her bow into
+ * a ship (`clear`, (x, z) => false where a ship's hull stands), stops her there.
  */
-export function steerHull(s, dt, fwd, side) {
+export function steerHull(s, dt, fwd, side, clear = null) {
   const E = ENGINE, top = HELM.top;
   if (fwd > 0) s.v = s.v < 0 ? Math.min(0, s.v + E.brake * dt) : Math.min(top * fwd, s.v + E.accel * dt);
   else if (fwd < 0) s.v = s.v > 0 ? Math.max(0, s.v - E.brake * dt) : Math.max(-E.astern, s.v - E.accel * dt);
@@ -38,7 +40,7 @@ export function steerHull(s, dt, fwd, side) {
   s.a += s.w * dt;
   const fx = Math.sin(s.a), fz = Math.cos(s.a), nx = s.x + fx * s.v * dt, nz = s.z + fz * s.v * dt;
   const ahead = Math.sign(s.v || 1) * (C.L / 2 + 2);
-  if (seaAt(nx, nz) && seaAt(nx + fx * ahead, nz + fz * ahead)) {
+  if (seaAt(nx, nz) && seaAt(nx + fx * ahead, nz + fz * ahead) && (!clear || clear(nx + fx * ahead, nz + fz * ahead))) {
     s.x = nx;
     s.z = nz;
   } else s.v = 0;
@@ -46,8 +48,9 @@ export function steerHull(s, dt, fwd, side) {
 }
 
 export class Helm {
-  constructor({ charters, aboard, player, avatar, net, clock, toast, tips, hint }) {
-    this.ctx = { charters, aboard, player, avatar, net, clock, toast, tips, hint };
+  constructor({ charters, ships = null, aboard, player, avatar, net, clock, toast, tips, hint }) {
+    this.ctx = { charters, ships, aboard, player, avatar, net, clock, toast, tips, hint };
+    this.clear = (x, z) => !ships || ships.over(x, z, 2) < 0;
     /** The steered hull while this player holds a helm: { i, x, z, a, v, w }, or null. */
     this.s = null;
     this.ask = null;
@@ -67,7 +70,7 @@ export class Helm {
   /** The charter whose console or ladder foot the player stands at, free to claim, or -1. */
   near() {
     const on = this.ctx.aboard.on;
-    if (this.s || !on) return -1;
+    if (this.s || !on || on.mark === SHIP) return -1;
     const up = on.ly >= STATION.ly - 0.6;
     return Math.hypot(on.lx, on.lz - (up ? STATION.lz : LADDER.lz)) <= (up ? STATION.reach : LADDER.reach) ? on.i : -1;
   }
@@ -199,9 +202,9 @@ export class Helm {
     if (this.ask && performance.now() - this.ask.at > ASK) this.ask = null;
     if (!s) return;
     const { aboard, net } = this.ctx;
-    this.off = aboard.on?.i === s.i ? 0 : this.off + 1;
+    this.off = aboard.on?.i === s.i && aboard.on.mark !== SHIP ? 0 : this.off + 1;
     if (this.off > 3 || (net.kind === 'relay' && !net.tid)) return this.off > 3 ? this.release() : this.drop();
-    steerHull(s, Math.min(0.1, Math.max(0, (ms - this.at) / 1000)), this.fwd, this.side);
+    steerHull(s, Math.min(0.1, Math.max(0, (ms - this.at) / 1000)), this.fwd, this.side, this.clear);
     this.at = ms;
     const moving = Math.abs(s.v) > 0.05 || Math.abs(s.w) > 0.005;
     if (net.tid && ms - this.sent >= (moving ? SEND.moving : SEND.rest)) this.send(ms);

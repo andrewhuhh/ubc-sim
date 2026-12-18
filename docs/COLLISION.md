@@ -71,7 +71,8 @@ The other way round, a collider standing proud of the face drawn there holds a c
 | Farm barn, coop, market, compost, hives, tractor, crates, signs | `activities/farm/farm.js` | OBBs, cylinders | Hard | – |
 | Beach rocks and boulders (big ones only) | `world/beach.js`, `world/southshore.js` | Cylinder | Hard | – |
 | Driftwood logs and lean-tos | `world/beach.js`, `world/southshore.js`, `activities/rec/wreckbeach.js` | OBB (seats on some) | Hard | – |
-| Jetty, log booms, pilings, dolphins | `world/southshore.js` | OBBs, cylinders | Hard | – |
+| Jetty, log booms, pilings, dolphins, the Fraser boat launch | `world/southshore.js` | Jetty: crest OBB and a sloped flank each side, solid to the sea floor; booms: OBB from the logs' undersides to their crowns (a diver passes beneath); piles: cylinders from the sea floor; launch: a sloped slab per groove | Hard | – |
+| Boat launch piers | `world/vehicles.js` (`piers`) | Deck OBB to the sea floor, cylinder per post | Hard | – |
 | Stalls, booths, umbrellas, net posts, gates | `activities/rec/`, `activities/shops/`, `activities/kit/` | OBBs, cylinders | Hard | – |
 | Casino and venue tables, bars, counters | `activities/venues/festival.js` | OBBs | Hard | – |
 | Parked and loose vehicles | `world/vehicles.js` | OBBs tied to the vehicle | Vehicle impulse (`Driving.crash`) | – |

@@ -7,7 +7,8 @@ import { ZONES } from './fishzones.js';
 /**
  * A boat fishes while it drifts slower than `drift` m/s. The server takes a boat cast thrown from the sea (within one
  * mask cell), in the nearest coast zone, within `near` m of where the region last placed the player in a vehicle (or on
- * a charter's deck, grown by `deck` m: the region's `deck` for that place, by its hull records, or world/charterdata.js charterAt at that moment), no more than `fresh` ms ago. Any
+ * a charter's deck, grown by `deck` m: the region's `deck` for that place, by its hull records, or world/charterdata.js charterAt at that moment;
+ * or on a ship's deck or ladder, world/shipdata.js shipAt at that moment), no more than `fresh` ms ago. Any
  * cast thrown more than `reach` m from where the region last placed the player is refused.
  */
 export const BOAT_FISH = { drift: 1.2, near: 15, fresh: 10000, reach: 40, deck: 2 };
@@ -100,7 +101,7 @@ export function saltCastFrom(x, z, zone) {
   return mine - all <= SALT_CAST.slack;
 }
 
-/** The boat fishing stands in: the vehicle being driven when it is a boat, else the charter `deck` ({ speed }, charters.js, moving or at anchor) underfoot, or null. */
+/** The boat fishing stands in: the vehicle being driven when it is a boat, else the charter or ship `deck` ({ speed }, charters.js or ships.js, moving or at anchor) underfoot, or null. */
 export const boatOf = (driving, deck) => (driving?.it?.T.spec.boat ? driving : deck || null);
 
 /**

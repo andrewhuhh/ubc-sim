@@ -283,6 +283,29 @@ export class Fishing {
     return rings;
   }
 
+  /**
+   * Whether a lure at (x, z) lies in the water and the height it rests at, into this._rest: on a ship's deck or cargo or
+   * against her hull (ctx.hull, world/ships.js topAt) it is out of the water at that height, never in the sea beneath her.
+   */
+  rest(x, z) {
+    const out = (this._rest ||= { wet: false, y: 0 }), top = this.ctx.hull?.(x, z);
+    if (top != null) {
+      out.wet = false;
+      out.y = top + 0.05;
+      return out;
+    }
+    out.wet = this.isWater(this.zone, x, z);
+    out.y = out.wet ? this.surface(this.zone, x, z) : heightAt(x, z) + 0.05;
+    return out;
+  }
+
+  /** Sets whether the lure is in the water and its height, from where it lies (rest). */
+  settle() {
+    const r = this.rest(this.land.x, this.land.z);
+    this.wet = r.wet;
+    this.land.y = r.y;
+  }
+
   isWater(zone, x, z) {
     if (zone.fresh) return zone.pond.some((r) => pointInRing(r, x, z));
     return heightAt(x, z) < WATER_LEVEL - 0.15;
@@ -584,8 +607,7 @@ export class Fishing {
     this.myLine.color.copy(this.lineOf(rod?.id).color);
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
-    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
-    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.settle();
     this.flight = CAST_LEAD / 1000 + d * 0.018;
     this.arc = 1 + d * 0.22;
     this.whoosh(this.power);
@@ -1314,8 +1336,7 @@ export class Fishing {
     if (!m || dist - m <= LINE_IN) return;
     this.land.x += (dx / dist) * m;
     this.land.z += (dz / dist) * m;
-    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
-    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.settle();
   }
 
   /** The tackle meter: how deep a jig has sunk or how slack a surf line is (both snag at full), a spoon's hot hand, or the snag. */
@@ -1350,8 +1371,7 @@ export class Fishing {
 
   lineOut() {
     this.bait = null;
-    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
-    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.settle();
     this.setState('wait');
     this.sendRod();
   }
@@ -1368,8 +1388,7 @@ export class Fishing {
     }
     this.land.x += (dx / dist) * step;
     this.land.z += (dz / dist) * step;
-    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
-    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.settle();
     this.clickClock -= dt;
     if (this.clickClock <= 0) {
       this.clickClock = 0.06;
@@ -1454,8 +1473,8 @@ export class Fishing {
         rate = 14;
         {
           const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * LINE.bar) * (this.rod?.reach ?? 1);
-          const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, wet = this.isWater(this.zone, ax, az);
-          this.aim.position.set(ax, (wet ? this.surface(this.zone, ax, az) : heightAt(ax, az)) + 0.04, az);
+          const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, at = this.rest(ax, az);
+          this.aim.position.set(ax, at.y + (at.wet ? 0.04 : -0.01), az);
           this.aim.scale.setScalar(camera.position.distanceTo(this.aim.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * AIM_SIZE * (1 + (hot ? Math.sin(this.time * 18) * 0.15 : 0)));
           this.aim.material.color.set(hot ? '#f2a900' : '#ffffff');
           this.aim.visible = true;
