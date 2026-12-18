@@ -2448,6 +2448,7 @@ hubs.prime();
 await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
 world.near.settle(intro.near(P.pos));
 post.render(scene, camera);
+prof.absorb(renderer.info.programs);
 prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
