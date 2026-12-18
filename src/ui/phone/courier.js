@@ -67,7 +67,7 @@ export function courierApp({ courier }) {
       return;
     }
     const owed = d.pending > 0 ? '<p class="cx-owed"><span>Pending pay</span><b>' + money(d.pending) + '</b></p>' : '';
-    if (!j && d.today >= COURIER.max) {
+    if (!j && d.today >= (d.max ?? COURIER.max)) {
       pane.innerHTML = owed + '<p class="ui-empty">No more jobs today</p>';
       return;
     }
