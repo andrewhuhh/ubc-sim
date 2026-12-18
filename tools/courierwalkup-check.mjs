@@ -239,4 +239,16 @@ check(!courier.talk.active && /Late/.test(text(views.at(-1))) && posts.length ==
 await drop({ pay: 500, paid: 500 });
 check(!courier.talk.active && toasts.at(-1) === 'Delivered · $5.00', 'an unquoted drop keeps the toast', toasts);
 
+// A quote the pay limit cut: its pay with the normal amount, the lower late pay, no Gold line that pays the same.
+store.set(DONE, 1);
+await reset([row('w.near.0', 'bluechip', 'fountain', 'near', { ...q(344), on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: 344, wait: 1 })]);
+courier.target('E').act();
+let cutText = text(ui());
+check(/On time \$1\.50/.test(cutText) && /Late \$0\.75/.test(cutText) && /Pay limit · normally \$3\.44/.test(cutText) && !/Gold/.test(cutText), 'a cut quote shows its pay, its lower late pay and the normal amount', cutText);
+await reset([row('w.near.0', 'bluechip', 'fountain', 'near', { ...q(344), on: 0, silver: 0, gold: 0, late: 0, tip: 0, full: 344, wait: 1 })]);
+courier.target('E').act();
+cutText = text(ui());
+check(/On time \$0\.00/.test(cutText) && /Pay limit reached · normally \$3\.44/.test(cutText) && !/Late/.test(cutText), 'a quote the limit funds nothing says so', cutText);
+courier.talk.end('state');
+
 if (failed) process.exit(1);

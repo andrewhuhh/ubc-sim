@@ -182,7 +182,9 @@ export class Courier {
     const cell = (cls, name, pay) => '<li' + (cls ? ' class="' + cls + '"' : '') + '><small>' + name + '</small><b>' + money(pay) + '</b></li>';
     return {
       who, line: note || 'Order for ' + to.name,
-      body: '<p class="ct-route">' + km(row.dist) + ' · Due in ' + clock(row.par) + '</p><ul class="ct-pay">' + cell('ct-gold', 'Gold · ' + clock(q.goldMs), q.gold) + cell('', 'On time', q.on) + cell('', 'Late', q.late) + '</ul>',
+      body: '<p class="ct-route">' + km(row.dist) + ' · Due in ' + clock(row.par) + '</p><ul class="ct-pay">' + (q.gold > q.on ? cell('ct-gold', 'Gold · ' + clock(q.goldMs), q.gold) : '')
+        + cell(q.full != null ? 'ct-cut' : '', 'On time', q.on) + (q.late < q.on || q.full == null ? cell('', 'Late', q.late) : '') + '</ul>'
+        + (q.full != null ? '<p class="ct-route ct-limit">' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + ' · normally ' + money(q.full) + '</p>' : ''),
       buttons: [{ id: 'no', label: 'Decline', key: 'esc' }, { id: 'take', label: 'Take & collect', key: 'interact' }],
     };
   }
@@ -257,7 +259,7 @@ export class Courier {
     const head = d.late ? 'Late' : (MEDAL_HEAD[d.medal] || 'On time') + ' · ' + clock(Math.max(0, ms));
     const body = '<ul class="ct-pay"><li' + (d.medal === 'gold' && !d.late ? ' class="ct-gold"' : '') + '><small>Credited</small><b>' + money(d.paid ?? 0) + '</b></li>'
       + (d.pending > 0 ? '<li class="ct-pending"><small>Pending</small><b>' + money(d.pending) + '</b></li>' : '') + '</ul>'
-      + (next ? '<p class="ct-next"><small>' + (note || 'Next') + '</small>' + esc(STOPS[next.from].name) + ' → ' + esc(STOPS[next.to].name) + ' · ' + km(this.pickupDistance(next.from)) + ' away · ' + money(next.quote.on) + '</p>' : '');
+      + (next ? '<p class="ct-next"><small>' + (note || 'Next') + '</small>' + esc(STOPS[next.from].name) + ' → ' + esc(STOPS[next.to].name) + ' · ' + km(this.pickupDistance(next.from)) + ' away · ' + money(next.quote.on) + (next.quote.full != null ? ' · Pay limit' : '') + '</p>' : '');
     return {
       who: { name: n?.name || STOPS[j.to].name, look: this.folk.faceOf(n) }, line: head, body, s: RECEIPT_S,
       buttons: next ? [{ id: 'done', label: 'Done', key: 'esc' }, { id: 'take', label: 'Take', key: 'interact' }] : [{ id: 'done', label: 'Done', key: 'interact' }],

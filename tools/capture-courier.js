@@ -9,7 +9,7 @@
 // target's name, the line said and compiled (0). &quest=1 adds the quest tracker on Homecoming's Courier step (the real
 // Quests and QuestTracker following this job), with the tracker's text in stats.
 // The walk-up order and receipt (courier.js, couriertalk.js) in Courier's panel, on a quoted stand-in board:
-// offer: the first walk-up (E on the sender at Blue Chip Cafe, the line and View order); repeat: a device that has seen a
+// offer: the first walk-up (E on the sender at Blue Chip Cafe, the line and View order; &cut=1 has the pay limit cut its quote); repeat: a device that has seen a
 // delivery through (the terms at once); requote: Take & collect answered with a lower quote (the new terms, Pay updated);
 // receipt: a Silver drop with part of the pay pending and no open offer left; next: a Gold drop with the nearest open
 // offer to take next. stats add the panel's line and buttons.
@@ -87,6 +87,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     courier.data = { board: rows, job: null, today: 0, cool: {}, next: Date.now() + 600e3 };
     if (arg === 'offer') store.del(DONE);
     else store.set(DONE, 1);
+    if (params.has('cut')) rows[0].quote = { ...rows[0].quote, on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: rows[0].quote.on, wait: 300e3 };
     if (arg === 'requote') {
       window.fetch = ((real) => (url, o) => (new URL(url, location.href).pathname.startsWith('/api/courier') && o?.method === 'POST'
         ? Promise.resolve(new Response(JSON.stringify({ error: 'requote', quote: { ...rows[0].quote, on: rows[0].quote.on - 40, silver: rows[0].quote.silver - 50, gold: rows[0].quote.gold - 60, late: rows[0].quote.late - 20 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
