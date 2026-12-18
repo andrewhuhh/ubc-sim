@@ -81,9 +81,17 @@ export const WAGE = 50;
  * The first `full` jobs of a Vancouver day pay in full, the rest up to `max` pay `after` of it; PAYOUTS.courier meters it.
  */
 export const COURIER = { near: { base: 250, perKm: 300 }, mid: { base: 400, perKm: 400 }, far: { base: 700, perKm: 450 }, tip: 0.3, late: 0.5, full: 15, max: 30, after: 0.5 };
-/** Speed pay on a quoted job (server/courier.js, COURIER_QUOTES): a Gold or Silver medal adds this share of the on-time pay. */
-export const COURIER_SPEED = { gold: 0.5, silver: 0.25 };
+/**
+ * Stable route fares for quoted jobs (server/courier.js, COURIER_QUOTES; the stable-fares test): a tier's on-time fare is
+ * `base` plus `perKm` of the straight-line distance, fixed by the route, never by the meter while it funds it. The first
+ * `full` jobs of a Vancouver day across linked accounts pay it in full, the rest up to `max` pay `after` of it; the
+ * tip ceiling and late share stay COURIER's. PAYOUTS.courierq meters them. With the gate off COURIER's terms apply.
+ */
+export const COURIER_FARES = { near: { base: 1400, perKm: 400 }, mid: { base: 2240, perKm: 533 }, far: { base: 3920, perKm: 600 }, full: 30, max: 40, after: 0.5 };
+/** Speed pay on a quoted job (server/courier.js, COURIER_QUOTES): a Gold or Silver medal adds this share of the on-time fare. */
+export const COURIER_SPEED = { gold: 0.2, silver: 0.1 };
 export const courierPay = (tier, dist) => (COURIER[tier] ? Math.round(COURIER[tier].base + (COURIER[tier].perKm * dist) / 1000) : 0);
+export const courierFare = (tier, dist) => (COURIER_FARES[tier] ? Math.round(COURIER_FARES[tier].base + (COURIER_FARES[tier].perKm * dist) / 1000) : 0);
 
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);

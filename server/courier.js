@@ -2,7 +2,7 @@
 // and the dropoff only where its own region places the player, and pays once per job through grantOnce()
 // (PAYOUTS.courier) by prices.js COURIER, with the day's caps counted across every account on the player's devices.
 import { TIERS, RULES, PAIRS, distOf, parOf, handOf, medalsOf } from '../src/activities/courier/courierdata.js';
-import { COURIER, COURIER_SPEED, courierPay } from '../src/economy/prices.js';
+import { COURIER, COURIER_FARES, COURIER_SPEED, courierPay, courierFare } from '../src/economy/prices.js';
 import { BIKE, BOOST } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { HOME_ROOM, cleanRoom, regionName } from '../src/net/protocol.js';
@@ -72,6 +72,8 @@ const jobView = (r) => ({ id: r.job, tier: r.tier, from: r.from_id, to: r.to_id,
 
 /** Whether jobs are taken on a guaranteed quote (migration 0067). Off keeps the listed-pay rules; a quoted job keeps its quote either way. */
 export const quotesOn = (env) => env.COURIER_QUOTES === '1';
+/** The day's job limits: COURIER_FARES' while quotes are on, COURIER's otherwise. */
+const limitsOf = (env) => (quotesOn(env) ? COURIER_FARES : COURIER);
 
 /**
  * What the meter can fund for the account's next job: the courier bucket's whole cents after refill and the wallet's
@@ -79,18 +81,18 @@ export const quotesOn = (env) => env.COURIER_QUOTES === '1';
  * open job, so what is funded at take stays funded until its drop (the bucket only refills meanwhile).
  */
 async function fundsOf(env, accountId, now) {
-  const [p, owed] = await Promise.all([payable(env, accountId, 'courier', now),
+  const [p, owed] = await Promise.all([payable(env, accountId, 'courierq', now),
     env.DB.prepare("SELECT COALESCE(SUM(pay - COALESCE(paid, 0)), 0) AS c FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND (paid IS NULL OR (quote IS NOT NULL AND paid < pay))").bind(accountId).first('c')]);
   return { funds: Math.max(0, Math.min(p.left - owed, p.room - owed, p.max)), perMin: p.perMin, owed };
 }
 
 /**
  * The guaranteed quote for job `b`: on time, Silver and Gold (speed pay on the on-time pay), late, and the most an
- * on-time tip can add, each the listed amount after the day's share capped at what the meter funds now. `full` is
+ * on-time tip can add, each from the route's fare (COURIER_FARES) after the day's share, capped at what the meter funds now. `full` is
  * the on-time amount before that cap and `wait` the ms until the meter funds it, when it doesn't yet.
  */
 export function quoteOf(b, { funds, perMin }, done) {
-  const on = Math.round(b.pay * (done >= COURIER.full ? COURIER.after : 1));
+  const on = Math.round(courierFare(b.tier, b.dist) * (done >= COURIER_FARES.full ? COURIER_FARES.after : 1));
   const gold = Math.min(funds, Math.round(on * (1 + COURIER_SPEED.gold)));
   const q = { on: Math.min(funds, on), silver: Math.min(funds, Math.round(on * (1 + COURIER_SPEED.silver))), gold, late: Math.min(funds, Math.round(on * COURIER.late)), tip: Math.max(0, Math.min(Math.floor(on * COURIER.tip), funds - gold)), ...medalsOf(b.par) };
   return on > funds ? { ...q, full: on, wait: Math.ceil(((on - funds) / perMin) * 60000) } : q;
@@ -226,19 +228,19 @@ export async function creditQuoted(env, accountId, r, now) {
     if (r.paid === null) await env.DB.prepare('UPDATE deliveries SET paid = 0 WHERE account_id = ? AND job = ? AND paid IS NULL').bind(accountId, r.job).run();
     return before;
   }
-  const { room } = await payable(env, accountId, 'courier', now);
+  const { room } = await payable(env, accountId, 'courierq', now);
   const ask = Math.min(rest, room);
   if (ask <= 0) return r.paid;
   const held = { sql: 'EXISTS (SELECT 1 FROM deliveries WHERE account_id = ? AND job = ? AND paid IS ?)', args: [accountId, r.job, r.paid] };
   const mark = (got) => env.DB.prepare('UPDATE deliveries SET paid = ? WHERE account_id = ? AND job = ? AND paid IS ? AND changes() = 1').bind(before + got, accountId, r.job, r.paid);
-  await grantOnce(env, accountId, 'courier', ask, 'courier:' + r.job + (before ? '@' + before : ''), now, { zero: false, guard: held, also: (got) => [mark(got)] });
+  await grantOnce(env, accountId, 'courierq', ask, 'courier:' + r.job + (before ? '@' + before : ''), now, { zero: false, guard: held, also: (got) => [mark(got)] });
   return env.DB.prepare('SELECT paid FROM deliveries WHERE account_id = ? AND job = ?').bind(accountId, r.job).first('paid');
 }
 
 /**
  * GET /api/courier: { board: [job + lock?, taken?], job: open job | null, today: jobs counted today, cool: { tier: ms }, next: ms, level }.
  * With quotes on, also `last` (the latest quoted drop: pay, paid = credited, pending = not yet credited) and `pending`
- * (all quoted and unpaid Courier pay still owed to the account).
+ * (all quoted and unpaid Courier pay still owed to the account) and `max` (the day's job limit, COURIER_FARES.max).
  */
 export async function getCourier(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -249,7 +251,7 @@ export async function getCourier(request, env, now = Date.now()) {
   const funds = quotesOn(env) ? await fundsOf(env, accountId, now) : null;
   const last = funds && (await env.DB.prepare("SELECT job, pay, paid FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND quote IS NOT NULL ORDER BY done_at DESC LIMIT 1").bind(accountId).first());
   const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(funds && !b.taken ? { quote: quoteOf(b, funds, day.n) } : {}) }));
-  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(last ? { last: { job: last.job, pay: last.pay, paid: last.paid ?? 0, pending: last.pay - (last.paid ?? 0) } } : {}), ...(funds ? { pending: funds.owed } : {}), ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
+  return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(last ? { last: { job: last.job, pay: last.pay, paid: last.paid ?? 0, pending: last.pay - (last.paid ?? 0) } } : {}), ...(funds ? { pending: funds.owed, max: COURIER_FARES.max } : {}), ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
 }
 
 /**
@@ -288,22 +290,23 @@ export async function postCourier(request, env, now = Date.now()) {
       const gate = TIERS[b.tier].level;
       if (gate > level) throw new HttpError(403, 'locked', levelBoard(request) ? { level: gate } : { year: legacyYear(gate) });
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
-      if (day.n >= COURIER.max) throw new HttpError(409, 'cap');
+      const lim = limitsOf(env);
+      if (day.n >= lim.max) throw new HttpError(409, 'cap');
       const quote = quotesOn(env) ? quoteOf(b, await fundsOf(env, accountId, now), day.n) : null;
       if (quote && !covers(quote, body.quote)) throw new HttpError(409, 'requote', { quote });
       const marks = day.ids.map(() => '?').join(', ');
       let res;
       try {
         res = await env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, day, quote) SELECT ?, ?, ?, ?, ?, ?, ?, 'taken', ?, ? WHERE (SELECT COUNT(*) FROM deliveries WHERE day = ? AND state IN ('done', 'late', 'taken', 'picked') AND account_id IN (" + marks + ')) < ?')
-          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now), quote && JSON.stringify(quote), dayOf(now), ...day.ids, quote && day.n < COURIER.full ? COURIER.full : COURIER.max).run();
+          .bind(accountId, b.id, b.tier, b.from, b.to, b.dist, now, dayOf(now), quote && JSON.stringify(quote), dayOf(now), ...day.ids, quote && day.n < lim.full ? lim.full : lim.max).run();
       } catch {
         const open = await openJob(env, accountId, now);
         throw new HttpError(409, open ? 'busy' : 'gone', open ? { job: jobView(open) } : {});
       }
       if (!res.meta.changes) {
-        if (!quote || day.n >= COURIER.full) throw new HttpError(409, 'cap');
+        if (!quote || day.n >= lim.full) throw new HttpError(409, 'cap');
         const now2 = await todayOf(env, accountId, now);
-        if (now2.n >= COURIER.max) throw new HttpError(409, 'cap');
+        if (now2.n >= lim.max) throw new HttpError(409, 'cap');
         throw new HttpError(409, 'requote', { quote: quoteOf(b, await fundsOf(env, accountId, now), now2.n) });
       }
       const taken = { job: b.id, tier: b.tier, from_id: b.from, to_id: b.to, dist: b.dist, state: 'taken', took_at: now, picked_at: null, quote: quote && JSON.stringify(quote) };
