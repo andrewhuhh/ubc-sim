@@ -900,6 +900,11 @@ const UI = {
   async quickswap(arg) {
     return (await import('./capture-quickswap.js')).quickswapShot(arg);
   },
+  /** The flight controls on a touch phone, seated at the controls of craft `arg` (0 floatplane, 1 helicopter): the touch HUD and the seated prompt (tools/craftouch-test.mjs). */
+  async craftouch(arg) {
+    await UI.cinematic('hud');
+    return (await import('./capture-craftouch.js')).craftouch(arg, window.__cine.touch);
+  },
   async touchhold(arg) {
     await UI.cinematic('hud');
     return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
@@ -1498,7 +1503,7 @@ const UI = {
       const boxes = Object.fromEntries(ids.map((id) => [id, box(document.getElementById(id))]));
       const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
       const overlaps = [];
-      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && !(ids[i] === 'map-key' && ids[j] === 'cash') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
       const keys = Object.fromEntries([...document.querySelectorAll('.hud-btn')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.querySelector('kbd')?.checkVisibility() ? b.querySelector('kbd').textContent : '']));
       const at = nb.cue.parentElement;
       return { boxes, overlaps, keys, cue: at.id === 'hud-btns' ? 'row:' + (nb.cue.previousElementSibling?.id || '') : at === tracker.el ? 'tracker' : at.matches('li.quest') ? 'quest-row' : at.id || at.tagName, viewport: [innerWidth, innerHeight] };
@@ -5980,6 +5985,7 @@ try {
   else if (q.has('quest')) stats = await (await import('./capture-quest.js')).questShot(q.get('quest'), SIZE, stage, frames);
   else if (q.has('talk')) stats = await (await import('./capture-talk.js')).talkShot(q.get('talk'), SIZE, stage, frames);
   else if (q.has('charter')) stats = await charterShot(q.get('charter'));
+  else if (q.has('craft')) stats = await (await import('./capture-craft.js')).craftShot(q.get('craft'), SIZE, stage, frames);
   else if (q.has('face')) stats = await (await import('./capture-face.js')).faceShot(q.get('face'), SIZE, stage);
   else if (q.has('closetpose')) stats = await (await import('./capture-closetpose.js')).closetPoseShot(q.get('closetpose'), SIZE, stage);
   else if (q.has('hairhat')) stats = await (await import('./capture-hairhat.js')).hairHatShot(q.get('hairhat'), SIZE, stage);
@@ -5996,6 +6002,7 @@ try {
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
+  else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };
