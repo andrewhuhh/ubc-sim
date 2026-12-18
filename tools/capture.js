@@ -477,7 +477,7 @@ const UI = {
       const [id, sk] = step.split(':'), c = streakChip(id === 'starter' ? null : ROD[id], +sk);
       el.streak.hidden = !c;
       if (c) paintStreak(el, c);
-      shown.push(c ? c.n + '/' + c.max : 'none');
+      shown.push(c ? String(c.n) : 'none');
     }
     if (q.get('hand') != null) {
       const full = ROD.glass.tackle.full, n = +q.get('hand');
