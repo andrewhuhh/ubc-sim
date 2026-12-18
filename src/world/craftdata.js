@@ -207,4 +207,7 @@ export const restOn = (i, h, water) => h + (water ? 0 : SHAPE[CRAFTS[i].kind].re
 
 /** Landed, for the pilot and every passenger alike: slower than `speed` (m/s) with its origin within `up` m of where it rests on the surface sf under it (under the helicopter's hover over ground too steep to land on, craftfly FLY.heli.hover). */
 export const LANDED = { speed: 1.5, up: 0.25 };
+
+/** Boarding from outside with seat holders `row` (0 free): the controls while they are free, else seat `want` if free, else the first free seat; -1 when full. */
+export const boardSeat = (row, want) => (!row[0] ? 0 : want > 0 && !row[want] ? want : row.findIndex((t, k) => k > 0 && !t));
 export const landed = (i, y, speed, sf) => speed < LANDED.speed && y - restOn(i, sf.h, sf.water) < LANDED.up;

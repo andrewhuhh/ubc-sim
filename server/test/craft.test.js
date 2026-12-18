@@ -140,6 +140,29 @@ describe('craft records', () => {
     for (const p of [a, b, far, c]) p.ws.close(1000);
   });
 
+  it('boards an empty craft from either door into the controls, and two boarding at once into the controls and a free seat', async () => {
+    for (const i of [PLANE, HELI]) {
+      const S = SHAPE[CRAFTS[i].kind], side = S.doors.findIndex((d) => !d.seats.includes(0)), near = S.doors[side].seats[0];
+      const room = newRoom(), e = door(i, side);
+      const a = await player(room, e.x, e.z, 'Ana'), b = await player(room, e.x + 0.4, e.z, 'Ben'), far = await player(room, e.x + 60, e.z, 'Far');
+      expect((await seat(far, i, near, 2)).includes(far.tid)).toBe(false);
+      a.send(['e', 'seat', [i, near, 2]]);
+      b.send(['e', 'seat', [i, near, 2]]);
+      await until(() => a.crews(i).some((c) => c.includes(a.tid)) && b.crews(i).some((c) => c.includes(b.tid)));
+      const row = await inRegion(room, (r) => r.crafts.seats[i].slice()), first = row[0] === a.tid ? a : b, second = first === a ? b : a;
+      expect(row[0]).toBe(first.tid);
+      expect(row[near]).toBe(second.tid);
+      expect((await until(() => second.recs(i).find((x) => x[1] === FLOWN)))[13]).toBe(first.tid);
+      const c = await player(room, e.x - 0.3, e.z, 'Cal');
+      const got = await seat(c, i, near, 2);
+      expect(got[0]).toBe(first.tid);
+      expect(got.indexOf(c.tid)).toBeGreaterThan(0);
+      expect(got.filter((t) => t === c.tid)).toHaveLength(1);
+      expect(await seat(first, i, near, 2)).toEqual(got);
+      for (const p of [a, b, far, c]) p.ws.close(1000);
+    }
+  });
+
   it('rate-limits seat claims per connection', async () => {
     const room = newRoom(), d = door(PLANE);
     const a = await player(room, d.x, d.z, 'Spam');

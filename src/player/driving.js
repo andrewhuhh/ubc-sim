@@ -118,7 +118,7 @@ export class Driving {
     this.paxD = pd;
     this.paxSeat = ps;
     this.cand = drv ?? pax;
-    this.candSeat = drv ? 0 : ps;
+    this.candSeat = drv || (pax && !this.taken(pax, 0) && !(pax.own && !pax.mine)) ? 0 : ps;
     this.candD = drv ? dd : pd;
   }
 
@@ -254,7 +254,7 @@ export class Driving {
     }
     if (it.driver === 'self' || (mine && (!it.driver || it.driver === from))) {
       const h = this.holder(it, i);
-      if (h && h !== from && (h !== 'self' || it.driver === 'self' || now - this.sat > RACE || this.ctx.selfId < from)) return this.ctx.send('seat', [slot, i, -1], from);
+      if (h && h !== from && (h !== 'self' || now - this.sat > RACE || this.ctx.selfId < from)) return this.ctx.send('seat', [slot, i, -1], from);
       if (mine) this.bounce();
     }
     this.claims.set(key, { id: from, at: now });

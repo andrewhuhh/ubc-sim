@@ -165,7 +165,7 @@ export const groups = [
         'Tap {cast} in a steady beat to work the spoon. Fill the hot hand before a bite: the fight starts half won, adds one more to your streak and lands at least a Great.',
         'A streak raises your shiny odds, a Legendary\'s most, and steeply from 6 in a row. A jerky beat empties the hand and can snag. Any catch under Great, a lost fish or a missed hook resets your streak.'],
       ['streak', 'Keep a catch streak', 'fishing', 'Streak', 'In a row',
-        'Each catch of Great or better adds one. A longer streak draws rarer fish on every rod but the Dredge Rod, up to 5 in a row.',
+        'Each catch of Great or better adds one. A longer streak draws rarer fish on every rod but the Dredge Rod, and the count has no limit. The boost tops out at 5 in a row.',
         'A weaker catch or a lost fish resets it, and on the Glass Rod a missed hook too. The Glass Rod counts to 8, and from 3 its shiny odds climb.'],
       ['rodswap', 'Swap rods', 'fishing', 'Rods', 'Quickswap',
         TOUCH ? 'With more than one rod, tap Switch beside your rod’s name between casts.' : 'Hold {rod} to see every rod you own. Move the mouse or scroll to pick one, then let go to equip it.',

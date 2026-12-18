@@ -366,7 +366,8 @@ export function cleanSave(blob) {
 // (else dropped and logged as rt_car_seat), any other seat from anyone, and a state naming a cid that isn't out is dropped. Clients may not send 'car',
 // 'cars', 'cargone' or 'carno' to anyone else; the region keeps them.
 // Hidden aircraft (server/crafts.js, world/craftdata.js; refused while CRAFT_OPEN is off and the Worker's CRAFT_OPEN var isn't '1'): a client sends
-// ['e', 'seat', [i, seat, 1]] to take seat `seat` of craft i (seat 0 the controls; an array payload, unlike a shared room's seat key), ['e', 'seat', [i, seat, 0]]
+// ['e', 'seat', [i, seat, 1]] to take seat `seat` of craft i (seat 0 the controls; an array payload, unlike a shared room's seat key), [i, seat, 2] to board
+// (the region seats them by craftdata boardSeat: the controls while free, else `seat`, else the first free), ['e', 'seat', [i, seat, 0]]
 // to leave it and, as the pilot, ['e', 'craft', [i, x, y, z, a, pitch, roll, vx, vy, vz, w, g]] about ten a second in flight and one a second at rest (g the
 // height it rests at over the surface under it). The region answers and reports with [0, ['e', 'craft', record]] and [0, ['e', 'crew', [i, tid per seat (0 free)]]];
 // record is [i, mode, x, y, z, a, pitch, roll, vx, vy, vz, w, t, pilot, g] (craftdata.js; y and g null at home). After a hello: [0, ['e', 'crafts', [record, ...]]]
