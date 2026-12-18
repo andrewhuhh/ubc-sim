@@ -6,20 +6,32 @@
 html.touch, body.touch { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body.touch { position: fixed; inset: 0; --sl: var(--ui-safe-l); --sr: var(--ui-safe-r); --st: var(--ui-safe-t); --sb: var(--ui-safe-b); }
 /*
-  The HUD below the minimap is a stack of separate boxes. ui/touch.js measures each one into --t-<box>-h (its height plus
-  a gap, 0 while hidden) and these offsets add them up: wallet, then the call and fare chips, the party, the corner
-  (speed readout); the quest tracker, lobby card or club card on the left; then the centre lane (#banners: the update
-  banner, the graphics nudge and the tips) with the toast under it. The wallet's offset has a fallback (one chip plus its gap) so the lane clears it before the first measure and in a harness without ui/touch.js.
+  Thumb corners: the map frame (the minimap with the wallet as its bottom edge) top right, the reads (location, the
+  quest tracker or a lobby or club card, the toast, chat) down the top left, the menus and side buttons where the
+  thumbs rest. The HUD is a stack of separate boxes: ui/touch.js measures each one into --t-<box>-h (its height plus a
+  gap, 0 while hidden) and these offsets add them up. Right column: the call and fare chips, the party, the corner
+  (speed readout) under the frame (portrait) or under the menu row beside it (landscape). Left column from --t-l0: the
+  tracker or card, then the toast, then chat. The centre lane (#banners: the update banner, the graphics nudge and the
+  tips) sits under both columns.
 */
 body.touch {
+  --mm-w: var(--ui-minimap-touch-w);
+  --mm-h: var(--ui-minimap-touch-h);
+  --mm-foot: var(--ui-minimap-foot);
+  --mmf-h: calc(var(--mm-h) + var(--mm-foot));
   --t-action-bottom: calc(var(--sb) + var(--ui-s4));
   --t-side: calc(var(--sr) + var(--ui-s7) + var(--ui-s2));
-  --t-left-w: calc(100vw - var(--sl) - var(--t-side) - var(--ui-minimap-touch) - var(--ui-s2));
-  --t-a0: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2));
-  --t-a: calc(var(--t-a0) + var(--t-cash-h, var(--ui-s6)));
+  --t-left-w: calc(100vw - var(--sl) - var(--sr) - var(--mm-w) - var(--ui-s4));
+  --t-toast-w: var(--t-left-w);
+  --t-chat-w: var(--t-left-w);
+  --t-col: var(--sr);
+  --t-a0: calc(var(--st) + var(--mmf-h) + var(--ui-s2));
+  --t-a: var(--t-a0);
   --t-b: calc(var(--t-a) + var(--t-chips-h, 0px) + var(--t-party-h, 0px));
   --t-c: calc(var(--t-b) + var(--t-corner-h, 0px));
-  --t-lane: max(var(--t-c), calc(var(--t-b) + var(--t-card-h, 0px) + var(--t-run-h, 0px)));
+  --t-l0: calc(var(--st) + var(--ui-s6) + var(--ui-s2));
+  --t-l1: calc(var(--t-l0) + var(--t-card-h, 0px) + var(--t-run-h, 0px));
+  --t-lane: max(var(--t-c), var(--t-l1));
 }
 body.touch input, body.touch textarea { -webkit-user-select: text; user-select: text; }
 body.touch button, body.touch select, body.touch input { touch-action: manipulation; }
@@ -124,39 +136,53 @@ body.touch #devpanel { top: calc(var(--st) + var(--ui-s2)); left: max(var(--sl),
 body.touch #devpanel canvas { width: 100%; }
 body.touch #devpanel .dp-btns { flex-wrap: wrap; }
 body.touch #prompt { display: none; }
-body.touch #hud-btns { top: var(--st); right: var(--sr); }
+body.touch #hud-btns { pointer-events: none; }
+body.touch #hud-btns > * { pointer-events: auto; }
 body.touch :is(#tips-btn, #parcels-btn, #inv-btn, #feedback-btn, #home-btn, #decor-btn, .ph-feedback kbd) { display: none; }
 body.touch .hud-btn { width: calc(var(--ui-s6) + var(--ui-s3)); height: calc(var(--ui-s6) + var(--ui-s3)); }
 body.touch #credits { right: var(--sr); bottom: var(--ui-s1); }
 body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: var(--t-left-w); }
 body.touch #location b { font-size: var(--ui-t-ml); }
 body.touch #location span { font-size: var(--ui-t-xs); }
-body.touch #chat { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4)); left: var(--sl); bottom: auto; width: min(340px, var(--t-left-w)); flex-direction: column-reverse; }
-body.touch #chat-log { max-height: calc(var(--ui-minimap-touch) - var(--ui-s3)); }
+body.touch #chat { top: var(--t-l1); left: var(--sl); bottom: auto; width: var(--t-chat-w); flex-direction: column-reverse; }
+body.touch:has(#toast:not([hidden])) #chat { top: calc(var(--t-l1) + var(--t-toast-h, 0px)); }
+body.touch #chat-log { max-height: calc(var(--ui-s7) * 2); }
 body.touch #chat.open #chat-log { max-height: max(calc(var(--ui-s7) * 2), calc(var(--chat-room, 40vh) - var(--ui-s3))); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 body.touch #chat-input { font-size: var(--ui-t-ml); }
 body.touch .chat-seg { flex: 1; }
 body.touch .chat-seg .chat-tab { flex: 1 0 auto; min-height: calc(var(--ui-hit) - var(--ui-s1)); padding: 0 var(--ui-s1); gap: var(--ui-s0); }
 body.touch .chat-seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; }
 body.touch .chat-seg::-webkit-scrollbar { display: none; }
-body.touch #minimap { pointer-events: auto; top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); height: var(--ui-minimap-touch); border-width: 3px; }
-body.touch #cash { top: var(--t-a0); right: var(--t-side); left: auto; width: var(--ui-minimap-touch); }
-body.touch #cash b { font-size: var(--ui-t-md); }
-body.touch #t-chips { top: var(--t-a); right: var(--t-side); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-s1); max-width: calc(100vw - var(--t-side) - var(--sl)); pointer-events: none; }
+/* The map frame: the minimap a wide rectangle, the wallet its slim bottom edge (as on desktop, without the key); a tap on either opens the map. */
+body.touch #minimap { pointer-events: auto; top: var(--st); right: var(--sr); left: auto; width: var(--mm-w); height: var(--mm-h); border-bottom: 0; border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; }
+body.touch #cash { top: calc(var(--st) + var(--mm-h)); right: var(--sr); left: auto; width: var(--mm-w); height: var(--mm-foot); justify-content: center; align-items: center; padding: 0 var(--ui-s2); border: var(--ui-bw-strong) solid var(--ui-navy); border-top: 0; border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); background: var(--ui-surface-hud); box-shadow: 0 0 0 1px var(--ui-gold), var(--ui-shadow), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); clip-path: inset(0 -48px -48px -48px); pointer-events: auto; }
+body.touch #cash b { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; font-size: var(--ui-t-md); }
+body.touch #cash b .ui-icon { width: var(--ui-s3); height: var(--ui-s3); }
+body.touch #cash i { left: auto; right: var(--ui-s2); top: 50%; margin: 0; transform: translateY(-50%); }
+body.touch #t-chips { top: var(--t-a); right: var(--t-col); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-s1); max-width: calc(100vw - var(--t-side) - var(--sl)); pointer-events: none; }
 body.touch #t-chips > * { position: static; transform: none; pointer-events: auto; }
 body.touch #t-chips > [hidden] { display: none; }
-body.touch #party-hud { top: calc(var(--t-a) + var(--t-chips-h, 0px)); right: var(--t-side); left: auto; max-width: calc(var(--ui-s7) * 2 + var(--ui-s2)); }
-body.touch #corner { top: var(--t-b); right: var(--t-side); bottom: auto; flex-direction: column-reverse; }
+body.touch #party-hud { top: calc(var(--t-a) + var(--t-chips-h, 0px)); right: var(--t-col); left: auto; max-width: none; }
+body.touch #corner { top: var(--t-b); right: var(--t-col); bottom: auto; flex-direction: column-reverse; }
 body.touch #banners { top: var(--t-lane); left: var(--t-side); right: var(--t-side); }
 body.touch #update:not([hidden]) ~ #gfx-nudge { display: none; }
 body.touch :is(#update, #gfx-nudge) { max-width: 100%; }
 body.touch #tip-stack:not([data-at]) { top: calc(var(--t-lane) + var(--t-ban-h, 0px)); left: var(--t-side); right: var(--t-side); bottom: auto; align-items: center; }
 body.touch #tip-stack .ui-nudge { max-width: 100%; text-align: center; pointer-events: none; }
-body.touch #toast { top: calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)); max-width: calc(100vw - var(--t-side) * 2); font-size: var(--ui-t-sm); }
-body.touch #toast:has(.note-acts) { top: clamp(var(--t-a), calc(var(--t-lane) + var(--t-ban-h, 0px) + var(--tip-h, 0px)), calc(100dvh - var(--t-action-bottom) - var(--t-ctx-h, 0px) - var(--t-toast-h, 0px))); }
+body.touch #toast { top: var(--t-l1); left: var(--sl); right: auto; max-width: var(--t-toast-w); margin: 0; transform: none; text-align: left; font-size: var(--ui-t-sm); }
+/* A note with answers sits under a compact tracker: the route line (name, arrow, distance) and any clock stay, the quest rows yield until the note goes. */
+body.touch:has(#toast:not([hidden]) .note-acts) #tk-list li:not(.courier) { display: none; }
+body.touch:has(#toast:not([hidden]) .note-acts) #tk-list:not(:has(li.courier)) { display: none; }
+/* Its answers paint at the small button height in a row of their own whose height is the touch target, so each target stays clear of the message and inside the note. */
+body.touch #toast:has(.note-acts) { padding: var(--ui-s2) var(--ui-s3) var(--ui-s1); }
+body.touch #toast .note-acts { display: flex; align-items: center; min-height: var(--ui-hit-touch); margin: var(--ui-s1) 0 0; }
+body.touch #toast .note-act { position: relative; min-height: calc(var(--ui-s6) - var(--ui-s1)); }
+body.touch #toast .note-act::after { content: ''; position: absolute; inset: calc((100% - var(--ui-hit-touch)) / 2) 0; }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
-body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-b); bottom: auto; transform: none; }
-body.touch #tracker[data-courier]:not([hidden]) { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: var(--ui-s2); max-width: min(calc(100vw - var(--sl) - var(--t-side) - var(--ui-s4)), var(--ui-minimap) * 2); }
+body.touch :is(#race-card, #club-hud, #tracker) { left: var(--sl); top: var(--t-l0); bottom: auto; transform: none; }
+body.touch #tracker { max-width: var(--t-left-w); }
+body.touch #tk-value { font-size: var(--ui-t-xl); }
+body.touch #tracker[data-courier]:not([hidden]) { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: var(--ui-s2); max-width: var(--t-left-w); }
 body.touch #tracker[data-courier] #tk-value { font-size: var(--ui-t-lg); white-space: nowrap; }
 body.touch #tracker[data-courier] #tk-list { --tk-row-gap: var(--ui-s0); grid-column: 1 / -1; margin-top: var(--ui-s1); }
 body.touch #tracker[data-courier] #tk-list li.delivery + li.next { display: none; }
@@ -192,7 +218,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 @media (orientation: portrait) {
   body.touch { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
   body.touch:has(#touch:not(.fish, .pb, .fight)):has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz, #toast:not([hidden]) .note-acts) { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s4)); }
-  body.touch:has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz) #tip-stack:not([data-at]) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); left: var(--sl); right: calc(var(--t-side) + var(--ui-minimap-touch) + var(--ui-s2)); }
+  body.touch:has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz) #tip-stack:not([data-at]) { top: var(--t-l0); left: var(--sl); right: calc(var(--sr) + var(--mm-w) + var(--ui-s2)); }
   body.touch #race-card[data-lobby], body.touch #hud:has(#party-hud:not([hidden])) #club-hud:has(.dz) { top: var(--t-a); max-width: var(--t-left-w); }
   body.touch:has(#club-hud:not([hidden]) .dz) #toast:has(.note-acts) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--tip-h, 0px)); left: var(--sl); max-width: var(--t-left-w); transform: none; }
   body.touch:has(#club-hud:not([hidden]) .dz) .t-ctx { flex-direction: row-reverse; right: var(--sr); left: auto; transform: none; }
@@ -204,7 +230,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   .t-ctx { --t-ctx-w: calc(100vw - 2 * (max(var(--sl), var(--sr)) + var(--ui-s7) * 5)); }
 }
 @media (orientation: portrait) and (max-height: 700px) {
-  body.touch .quickswap:not(.ring) { --qs-d: var(--ui-hit-touch); top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-minimap-touch) + var(--ui-s2)); left: var(--ui-edge); right: calc(var(--sr) + var(--ui-hud-btn) + var(--ui-s1)); width: auto; max-width: none; gap: var(--ui-s1); transform: none; animation-name: qs-in-top; }
+  body.touch .quickswap:not(.ring) { --qs-d: var(--ui-hit-touch); top: var(--t-a0); left: var(--ui-edge); right: calc(var(--sr) + var(--ui-hud-btn) + var(--ui-s1)); width: auto; max-width: none; gap: var(--ui-s1); transform: none; animation-name: qs-in-top; }
   body.touch .quickswap:not(.ring) .qs-row { gap: var(--ui-s1); padding: var(--ui-s1); }
 }
 @media (orientation: portrait) and (max-height: 600px) {
@@ -212,19 +238,10 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 @media (orientation: landscape) and (max-height: 500px) {
   body.touch {
-    --t-side: calc(var(--sr) + var(--ui-minimap-touch-short) + var(--ui-s3));
-    --t-a: calc(var(--st) + var(--ui-hud-btn) + var(--ui-s3));
+    --t-side: calc(var(--sr) + var(--mm-w) + var(--ui-s3));
     --t-lane: var(--t-a);
   }
-  .t-top { flex-direction: row; top: var(--st); right: calc(var(--sr) + var(--ui-hud-btn) * 3 + var(--ui-s2) * 3); }
-  body.touch #location { max-width: 34vw; }
-  body.touch #chat-log { max-height: 22vh; }
-  body.touch #minimap { top: var(--t-a); right: var(--sr); width: var(--ui-minimap-touch-short); height: var(--ui-minimap-touch-short); }
-  body.touch #cash { top: calc(var(--t-a) + var(--ui-minimap-touch-short) + var(--ui-s2)); right: var(--sr); width: var(--ui-minimap-touch-short); }
-  body.touch :is(#race-card, #club-hud, #tracker) { top: calc(var(--st) + var(--ui-s7) + var(--ui-s4) + 22vh + var(--ui-s3)); }
-  body.touch #tracker[data-courier]:not([hidden]) { left: calc(var(--sl) + 28vw + var(--ui-s2)); top: calc(var(--t-a) + var(--ui-s7)); max-width: calc(var(--ui-minimap) + var(--ui-s7)); }
-  body.touch #chat { width: 28vw; }
-  body.touch #t-chips { max-width: calc(33vw - var(--t-side) - var(--ui-s2)); }
+  body.touch #t-chips { max-width: calc(33vw - var(--ui-s2)); }
   body.touch :is(#race-card, #club-hud) { width: min(calc(var(--ui-s7) * 5), 30vw); }
   body.touch #club-hud:has(.dz) { top: var(--t-a); left: calc(50% - var(--ui-s7) * 4); width: calc(var(--ui-s7) * 4); }
   body.touch:has(#club-hud:not([hidden]) .dz) .t-ctx { left: calc(50% + var(--ui-s4)); transform: none; }
@@ -232,8 +249,6 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch:has(#club-hud:not([hidden]) .dz) #toast:has(.note-acts) { margin: 0; width: auto; padding-inline: var(--ui-s2); }
   body.touch:has(#race-card[data-lobby]:not([hidden])) .t-pill { padding-inline: var(--ui-s2); }
   body.touch :is(#banners, #tip-stack:not([data-at])) { left: 33vw; right: 33vw; }
-  body.touch #toast { left: 33vw; right: 33vw; max-width: none; width: fit-content; margin-inline: auto; transform: none; }
-  .t-crouch { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: var(--ui-s0); }
   .t-pill.t-rod:not([data-leave]) { right: calc(var(--sr) + var(--ui-minimap-touch-short)); bottom: calc(var(--sb) + var(--ui-s7) + var(--ui-s6)); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
   body.touch .quickswap:not(.ring) { --qs-d: var(--ui-hit-touch); top: var(--t-a); left: calc(var(--sl) + var(--ui-s7) * 3); right: var(--t-side); width: auto; max-width: none; transform: none; animation-name: qs-in-top; }
@@ -243,6 +258,85 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
   body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-ctx:has(.t-pill:only-child) { left: calc(50% - var(--ui-s6)); --t-ctx-w: calc(var(--ui-s7) * 3); }
 }
+
+/*
+  Thumb corners, per orientation. Portrait: the menu column (Inventory, Notebook, Phone) above the mic in the left
+  thumb's reach, the side column (View, Bike, Chat, Ping) above the right thumb, wrapping into a second column on short
+  screens rather than climbing into the reads. Landscape: the menu row left of the map frame, the side buttons and the
+  mic on a ring round Jump (the pad's corner: jump centre 42 by 46 px in from the safe corner), Crouch inside it.
+*/
+body.touch .t-top { pointer-events: none; }
+body.touch .t-top > .t-btn { pointer-events: auto; }
+body.touch .t-emote { bottom: calc(var(--ui-s7) * 2 + var(--ui-s2)); }
+@media (orientation: portrait) {
+  body.touch #hud-btns { top: auto; right: auto; left: var(--sl); bottom: calc(var(--sb) + 232px); flex-direction: column; }
+  body.touch #hud-btns > #phone-btn { order: 9; }
+  body.touch #party-hud { right: var(--sr); }
+  body.touch .t-top { top: auto; right: var(--sr); bottom: calc(var(--sb) + 184px); flex-direction: column; flex-wrap: wrap-reverse; align-content: flex-start; gap: var(--ui-s2); max-height: calc(100vh - var(--sb) - 184px - var(--st) - var(--mmf-h) - var(--ui-s2) * 2 - var(--t-party-h, 0px)); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  body.touch #hud-btns { bottom: calc(var(--sb) + 212px); }
+}
+@media (orientation: landscape) {
+  body.touch { --mm-w: var(--ui-minimap-touch-wide); --mm-h: var(--ui-minimap-touch-low); --mm-foot: calc(var(--ui-minimap-foot) - var(--ui-s0)); --t-left-w: 240px; --t-toast-w: 260px; --t-chat-w: 240px; --t-col: calc(var(--sr) + var(--mm-w) + var(--ui-s3)); --t-a: calc(var(--st) + var(--ui-hud-btn) + var(--ui-s2)); --arc-r: 150px; --a0: 0deg; --a1: 21.5deg; --a2: 43deg; --a3: 64.5deg; --a4: 86deg; }
+  body.touch #hud-btns { top: var(--st); right: var(--t-col); flex-direction: row; }
+  body.touch .t-top { top: auto; left: auto; right: calc(var(--sr) + 42px); bottom: calc(var(--sb) + 46px); width: 0; height: 0; display: block; }
+  body.touch .t-top > .t-btn { position: absolute; translate: 50% 50%; right: calc(cos(var(--a)) * var(--arc-r)); bottom: calc(sin(var(--a)) * var(--arc-r)); }
+  body.touch .t-top > :is([data-act='bike'], [data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']) { --a: var(--a0); }
+  body.touch .t-top > [data-act='chat'] { --a: var(--a1); }
+  body.touch .t-top > [data-act='ping'] { --a: var(--a2); }
+  body.touch .t-top > [data-act='view'] { --a: var(--a3); }
+  body.touch .t-crouch { right: 80px; bottom: 84px; }
+  body.touch .t-voice { left: auto; right: calc(var(--sr) + 42px + cos(var(--a4)) * var(--arc-r)); bottom: calc(var(--sb) + 46px + sin(var(--a4)) * var(--arc-r)); translate: 50% 50%; }
+}
+@media (orientation: landscape) and (min-height: 400px) {
+  body.touch { --arc-r: 160px; }
+}
+/* Reads over a bright facade: the world prompt's own backing (--ui-nudge-glow) behind the location, the tracker and the unbacked chat lines, no panel. */
+body.touch :is(#location, #tk-name, .tk-row, #tk-list li) { position: relative; isolation: isolate; }
+body.touch #tk-list li { text-shadow: var(--ui-hud-line-shadow); }
+body.touch :is(#location, #tk-name, .tk-row, #tk-list li)::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s2)) calc(-1 * var(--ui-s4)); background: var(--ui-nudge-glow); content: ''; pointer-events: none; }
+body.touch #chat-log li.system { position: relative; isolation: isolate; }
+body.touch #chat-log li.system::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s1)) calc(-1 * var(--ui-s2)); background: var(--ui-nudge-glow); content: ''; pointer-events: none; }
+/*
+  Movement fade (ui/touch.js): while the stick is held (.t-moving) the buttons a stray thumb could hit, View, Bike, Chat,
+  Ping, the mic, Emote and in portrait the menu column, fade out and take no touches, so a second finger turns the
+  camera instead. A button already held (.down) stays live until it is released or cancelled. After the stick lets go
+  they fade back in (.t-restoring, still taking no touches) and answer only fresh presses once they show. The stick,
+  Jump, Crouch, the contextual action, notices and the landscape menu row never fade.
+*/
+body.touch :is(.t-top > .t-btn, .t-emote, .t-voice, #hud-btns > button) { transition: opacity var(--ui-dur-3) var(--ui-ease-out); }
+body.touch:is(.t-moving, .t-restoring) :is(.t-top > .t-btn, .t-emote, .t-voice):not(.down) { pointer-events: none; }
+body.touch.t-moving :is(.t-top > .t-btn, .t-emote, .t-voice):not(.down) { opacity: 0; transition-duration: var(--ui-dur-2); }
+@media (orientation: portrait) {
+  body.touch:is(.t-moving, .t-restoring) #hud-btns > button { pointer-events: none; }
+  body.touch.t-moving #hud-btns > button { opacity: 0; transition-duration: var(--ui-dur-2); }
+}
+/*
+  Narrow portrait: the note takes the band under the map, left of the party, and the chat log yields while it is up.
+  Short and narrow: the note starts right of the menu column and its answers share the row; the action sits between the
+  mic and the side columns.
+*/
+@media (orientation: portrait) and (max-width: 380px) {
+  body.touch:has(#toast:not([hidden]) .note-acts) #toast { top: max(var(--t-l1), var(--t-a0)); right: auto; max-width: calc(100vw - var(--sl) - var(--sr) - var(--ui-s7) * 2 - var(--ui-s2)); }
+  body.touch:has(#toast:not([hidden]) .note-acts) #chat:not(.open) #chat-log { display: none; }
+}
+@media (orientation: portrait) and (max-width: 380px) and (max-height: 640px) {
+  body.touch:has(#toast:not([hidden]) .note-acts) #toast { left: calc(var(--sl) + var(--ui-hit-touch) + var(--ui-s2)); max-width: calc(100vw - var(--sl) - var(--sr) - var(--ui-s7) * 2 - var(--ui-hit-touch) - var(--ui-s2) * 2); padding-inline: var(--ui-s2); }
+  body.touch #toast .note-acts { width: 100%; }
+  body.touch #toast .note-act { flex: 1 1 0; min-width: 0; padding-inline: var(--ui-s1); }
+  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + var(--ui-s7) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-hud-btn) * 2 + var(--ui-s2) * 2); transform: none; max-width: none; }
+}
+/*
+  Short landscape: a lower map frame lets the ring stop below it, so it carries Bike, Chat, Ping and the mic and View
+  moves inside it, left of Jump; the reads stop short of the menu row; the chat log yields to an open note; the action
+  sits between the stick's rest and the ring.
+*/
+@media (orientation: landscape) and (max-height: 340px) {
+  body.touch { --mm-w: var(--ui-minimap-touch-short-w); --mm-h: var(--ui-minimap-touch-short-h); --t-left-w: calc(100vw - var(--sl) - var(--sr) - var(--mm-w) - var(--ui-s3) * 2 - var(--ui-hud-btn) * 3 - var(--ui-s2) * 2); --t-toast-w: var(--t-left-w); --t-chat-w: var(--t-left-w); --a0: 0deg; --a1: 23deg; --a2: 46deg; --a4: 69deg; }
+  body.touch .t-top > [data-act='view'] { right: 88px; bottom: 0px; }
+  body.touch:has(#toast:not([hidden]) .note-acts) #chat:not(.open) #chat-log { display: none; }
+  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + 138px + var(--ui-s2)); right: calc(var(--sr) + 42px + var(--arc-r) + 22px + var(--ui-s2)); transform: none; max-width: none; }
 }
 
 /* Map and dialogs */
