@@ -1442,7 +1442,7 @@ const UI = {
    * The in-play HUD around the Notebook button: the real #hud from index.html with its top-right row, the minimap frame,
    * the wallet, the party card and the quest tracker (ui/tracker.js), and the real Notebook's button (ui/notebook/notebook.js)
    * with its live key. arg is a comma list: track (a tracked waypoint over Homecoming's step), way (the waypoint alone),
-   * quest (the step alone), courier (a Courier job), race (a race in the slot), long (a long step), party (a
+   * quest (the step alone), courier (a Courier job; with medal, a quoted job's Gold countdown), race (a race in the slot), long (a long step), party (a
    * party of three above the tracker), home (the house and decor buttons in the row). Under &touch=1, the touch layout;
    * &keep=1 keeps the saved key bindings (tools/journal-keys-test.mjs reloads with them).
    */
@@ -1481,7 +1481,7 @@ const UI = {
     }
     const views = {
       way: () => tracker.show('track', { name: 'Koerner Library', value: '240 m', dir: 0.6 }),
-      courier: () => tracker.show('courier', { name: 'Blue Chip Cafe', text: 'Deliver by', value: '4:12' }),
+      courier: () => tracker.show('courier', { name: 'Blue Chip Cafe', text: 'Deliver by', value: '4:12', ...(on.has('medal') ? { medal: { text: 'Gold in', value: '1:05' } } : {}) }),
       race: () => tracker.show('race', { name: 'Wreck Beach run', value: '0:42.1', dir: 0.2, rows: [{ text: 'Gate 3 of 8', cls: 'next' }] }),
       quest: (long) => tracker.show('quest', { name: 'Thunderbird Homecoming', step: long ? 'Bring the catch to the Thunderbird statue by the Student Union Building before the evening crowd' : 'Catch a fish', detail: long ? 'Ask around the Nest about the old homecoming route' : 'Any fish', at: 'Spanish Banks' }),
     };
@@ -2060,12 +2060,17 @@ const UI = {
   },
   /**
    * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a Level 3 board, the far tier locked),
-   * active (a picked-up job with its clock running) or late (the same past its par).
+   * active (a picked-up job with its clock running) or late (the same past its par). A `.quote` suffix serves the board
+   * and job with COURIER_QUOTES quotes, $3.10 of pay pending, and a take answered `requote` with lower pay
+   * (jobs.quote.requote shows the row after that tap); .cut has the pay limit cut two Nearby quotes (one to $0) and
+   * .cap puts the day at COURIER.max.
    */
   async courier(arg = 'jobs') {
     localStorage.clear();
+    const [view, ...flags] = arg.split('.'), quoted = flags.includes('quote');
+    arg = view;
     const now = Date.UTC(2026, 11, 7, 20, 0, 0), w = Math.floor(now / 900e3);
-    const [{ PAIRS, TIERS, distOf, parOf }, { courierPay }, { Phone }, { Courier }, { courierApp }, { TOUCH }] = await Promise.all([import('../src/activities/courier/courierdata.js'), import('../src/economy/prices.js'), import('../src/ui/phone/phone.js'),
+    const [{ PAIRS, TIERS, distOf, parOf, medalsOf }, { courierPay, COURIER, COURIER_SPEED }, { Phone }, { Courier }, { courierApp }, { TOUCH }] = await Promise.all([import('../src/activities/courier/courierdata.js'), import('../src/economy/prices.js'), import('../src/ui/phone/phone.js'),
       import('../src/activities/courier/courier.js'), import('../src/ui/phone/courier.js'), import('../src/core/quality.js')]);
     if (TOUCH) {
       document.documentElement.classList.add('touch');
@@ -2073,13 +2078,24 @@ const UI = {
     }
     const board = Object.keys(TIERS).flatMap((tier) => PAIRS[tier].filter((_, i) => i % 7 === 3).slice(0, TIERS[tier].slots).map(([from, to], i) => {
       const dist = distOf(from, to);
-      return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay: courierPay(tier, dist), par: parOf(tier, dist), ...(tier === 'far' ? { lock: 5 } : {}) };
+      const pay = courierPay(tier, dist), par = parOf(tier, dist);
+      const quote = quoted && { on: pay, silver: Math.round(pay * (1 + COURIER_SPEED.silver)), gold: Math.round(pay * (1 + COURIER_SPEED.gold)), late: Math.round(pay * COURIER.late), tip: Math.floor(pay * COURIER.tip), ...medalsOf(par) };
+      return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay, par, ...(tier === 'far' ? { lock: 5 } : {}), ...(quote ? { quote } : {}) };
     }));
+    if (flags.includes('cut')) {
+      const near = board.filter((b) => b.tier === 'near');
+      near[1].quote = { ...near[1].quote, on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: near[1].pay, wait: 307000 };
+      near[2].quote = { ...near[2].quote, on: 0, silver: 0, gold: 0, late: 0, tip: 0, full: near[2].pay, wait: 487000 };
+    }
     const pick = board[0], job = arg === 'jobs' ? null : { ...pick, state: 'picked', took: now - 120e3, picked: now - (arg === 'late' ? pick.par + 40e3 : 45e3) };
     const real = window.fetch;
     window.fetch = async (url, o) => {
       if (!new URL(url, location.href).pathname.startsWith('/api/courier')) return real(url, o);
-      return new Response(JSON.stringify({ board, job, today: 3, cool: {}, next: (w + 1) * 900e3, level: 3 }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+      if (o?.method === 'POST' && quoted) {
+        const b = board.find((x) => x.id === JSON.parse(o.body).id), quote = { ...b.quote, on: b.quote.on - 40, silver: b.quote.on - 40, gold: b.quote.on - 40, late: b.quote.late - 20, tip: 0, full: b.quote.full ?? b.quote.on, wait: 48000 };
+        return new Response(JSON.stringify({ error: 'requote', quote }), { status: 409, headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+      }
+      return new Response(JSON.stringify({ board, job, today: flags.includes('cap') ? COURIER.max : 3, cool: {}, next: (w + 1) * 900e3, level: 3, ...(quoted ? { pending: 310 } : {}) }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
     };
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
@@ -2096,6 +2112,10 @@ const UI = {
     window.__courier = { phone, courier, held };
     phone.openApp('courier');
     await new Promise((done) => setTimeout(done, 300));
+    if (flags.includes('requote')) {
+      root.querySelector('[data-take]').click();
+      await new Promise((done) => setTimeout(done, 300));
+    }
     await frames(6);
   },
   /**

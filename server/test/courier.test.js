@@ -716,3 +716,51 @@ describe('courier quotes (COURIER_QUOTES)', () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM deliveries WHERE account_id = ? AND state = 'taken'").bind(c.id).first('n'))).toBe(1);
   });
 });
+
+describe('courier quotes through the Worker on accounts linked by a real shared device', () => {
+  const quotes = { COURIER_QUOTES: '1' };
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const signUp = async (device, over) => {
+    const c = client('https://ubcsim.test', over);
+    c.id = (await c.call('POST', '/api/session', { headers: { 'X-Device': device } })).data.account.id;
+    await established(c.id);
+    return c;
+  };
+  const shown = async (c) => {
+    const d = (await c.call('GET', '/api/courier?v=2')).data;
+    return d.board.find((b) => b.tier === 'near' && !b.taken && !b.lock);
+  };
+  const take = (c, b, more = {}) => c.call('POST', '/api/courier?v=2', { body: { action: 'take', id: b.id, ...(b.quote ? { quote: b.quote } : {}), ...more } });
+
+  it('links the sign-ups by device, gives the last full-pay slot to one take, the other its half quote, and answers a retry with the original terms', async () => {
+    const device = 'int-' + crypto.randomUUID().replace(/-/g, '');
+    const a = await signUp(device, quotes), alt = await signUp(device, quotes);
+    expect((await env.DB.prepare('SELECT COUNT(DISTINCT device) AS n FROM sessions WHERE account_id IN (?, ?)').bind(a.id, alt.id).first('n'))).toBe(1);
+    await env.DB.batch(Array.from({ length: COURIER.full - 1 }, (_, i) => env.DB.prepare("INSERT INTO deliveries (account_id, job, tier, from_id, to_id, dist, took_at, state, pay, paid, day) VALUES (?, ?, 'near', 'a', 'b', 300, ?, 'done', 0, 0, ?)").bind(a.id, 'int.' + i, Date.now() - 60000, today())));
+    const [ra, rb] = await Promise.all([shown(a), shown(alt)]);
+    expect(ra.quote.on).toBe(ra.pay);
+    expect(rb.quote.on).toBe(rb.pay);
+    const [x, y] = await Promise.all([take(a, ra), take(alt, rb)]);
+    expect([x, y].filter((r) => r.status === 200).length).toBe(1);
+    const [winner, row, won] = x.status === 200 ? [a, ra, x] : [alt, rb, y];
+    const [loser, lrow, lost] = x.status === 200 ? [alt, rb, y] : [a, ra, x];
+    expect(won.data.job.quote.on).toBe(row.pay);
+    expect(lost.status).toBe(409);
+    expect(lost.data).toMatchObject({ error: 'requote', quote: { on: Math.round(lrow.pay * COURIER.after) } });
+    expect((await take(loser, { ...lrow, quote: lost.data.quote })).data.job.quote.on).toBe(Math.round(lrow.pay * COURIER.after));
+    const again = await take(winner, { ...row, quote: { on: 1 } });
+    expect(again.status).toBe(200);
+    expect(again.data.job).toEqual(won.data.job);
+    expect((await winner.call('GET', '/api/courier?v=2')).data.today).toBe(COURIER.full + 1);
+  });
+
+  it('keeps flag-off takes on listed pay through the Worker, linked or not', async () => {
+    const device = 'off-' + crypto.randomUUID().replace(/-/g, '');
+    const a = await signUp(device), alt = await signUp(device);
+    const [ra, rb] = await Promise.all([shown(a), shown(alt)]);
+    expect(ra.quote).toBeUndefined();
+    const [x, y] = await Promise.all([take(a, ra), take(alt, rb)]);
+    expect([x, y].every((r) => r.status === 200 && !r.data.job.quote)).toBe(true);
+    expect((await take(a, ra)).data.error).toBe('busy');
+  });
+});
