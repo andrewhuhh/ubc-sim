@@ -72,8 +72,13 @@ const jobView = (r) => ({ id: r.job, tier: r.tier, from: r.from_id, to: r.to_id,
 
 /** Whether jobs are taken on a guaranteed quote (migration 0067). Off keeps the listed-pay rules; a quoted job keeps its quote either way. */
 export const quotesOn = (env) => env.COURIER_QUOTES === '1';
-/** The day's job limits: COURIER_FARES' while quotes are on, COURIER's otherwise. */
-const limitsOf = (env) => (quotesOn(env) ? COURIER_FARES : COURIER);
+/** Whether offer `b` is taken on a quote: while quotes are on, the tiers COURIER_FARES prices (Nearby); others keep listed pay. */
+export const quotedTier = (env, b) => quotesOn(env) && !!COURIER_FARES[b.tier];
+/**
+ * The day's job limits for offer `b`: COURIER_FARES' for a quoted tier, COURIER's for the rest. Both count the same
+ * jobs (every tier, across linked accounts), so a quoted tier can run past COURIER.max but a listed one never does.
+ */
+const limitsOf = (env, b) => (quotedTier(env, b) ? COURIER_FARES : COURIER);
 
 /**
  * What the meter can fund for the account's next job: the courier bucket's whole cents after refill and the wallet's
@@ -250,7 +255,7 @@ export async function getCourier(request, env, now = Date.now()) {
   const modern = levelBoard(request);
   const funds = quotesOn(env) ? await fundsOf(env, accountId, now) : null;
   const last = funds && (await env.DB.prepare("SELECT job, pay, paid FROM deliveries WHERE account_id = ? AND state IN ('done', 'late') AND quote IS NOT NULL ORDER BY done_at DESC LIMIT 1").bind(accountId).first());
-  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(funds && !b.taken ? { quote: quoteOf(b, funds, day.n) } : {}) }));
+  const rows = board.map((b) => ({ ...b, ...(TIERS[b.tier].level > level ? { lock: modern ? TIERS[b.tier].level : legacyYear(TIERS[b.tier].level) } : {}), ...(funds && !b.taken && COURIER_FARES[b.tier] ? { quote: quoteOf(b, funds, day.n) } : {}) }));
   return json({ board: rows, job: job ? jobView(job) : null, today: day.n, cool: day.cool, next: (w + 1) * RULES.window, ...(last ? { last: { job: last.job, pay: last.pay, paid: last.paid ?? 0, pending: last.pay - (last.paid ?? 0) } } : {}), ...(funds ? { pending: funds.owed, max: COURIER_FARES.max } : {}), ...(modern ? { level } : { year: legacyYear(level) }) }, 200, { 'Cache-Control': 'no-store' });
 }
 
@@ -290,9 +295,9 @@ export async function postCourier(request, env, now = Date.now()) {
       const gate = TIERS[b.tier].level;
       if (gate > level) throw new HttpError(403, 'locked', levelBoard(request) ? { level: gate } : { year: legacyYear(gate) });
       if (day.cool[b.tier]) throw new HttpError(409, 'cooldown', { until: day.cool[b.tier] });
-      const lim = limitsOf(env);
+      const lim = limitsOf(env, b);
       if (day.n >= lim.max) throw new HttpError(409, 'cap');
-      const quote = quotesOn(env) ? quoteOf(b, await fundsOf(env, accountId, now), day.n) : null;
+      const quote = quotedTier(env, b) ? quoteOf(b, await fundsOf(env, accountId, now), day.n) : null;
       if (quote && !covers(quote, body.quote)) throw new HttpError(409, 'requote', { quote });
       const marks = day.ids.map(() => '?').join(', ');
       let res;

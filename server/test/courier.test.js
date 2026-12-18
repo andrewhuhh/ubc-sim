@@ -768,26 +768,63 @@ describe('courier quotes through the Worker on accounts linked by a real shared 
   });
 });
 
-describe('courier stable fares (COURIER_QUOTES, COURIER_FARES)', () => {
+
+describe('courier stable fares (COURIER_QUOTES, COURIER_FARES: Nearby only)', () => {
   const q = { quotes: true };
-  it('quotes every route its stable fare, with speed pay and the whole tip inside one quoted payout, fully funded by a fresh meter', () => {
+  const at = (now) => ({ ...q, now });
+  /** A player at Level 5 (48 credits): every tier unlocked. */
+  const leveled = async () => {
+    const c = await player(), put = env.DB.prepare('INSERT INTO credits (account_id, course, at) VALUES (?, ?, 1)'), rows = [];
+    let left = 48;
+    for (const course of COURSES) {
+      const cr = course.cr ?? 3;
+      if (cr > left) continue;
+      rows.push(put.bind(c.id, course.id));
+      left -= cr;
+    }
+    await env.DB.batch(rows);
+    return c;
+  };
+  const tierOfBoard = (c, tier) => boardOf(c.id, windowOf(T0)).find((x) => x.tier === tier);
+
+  it('quotes every Nearby route its stable fare, with speed pay and the whole tip inside one payout, fully funded by a fresh meter', () => {
     const fresh = { funds: Math.min(PAYOUTS.courierq.burst, PAYOUTS.courierq.max), perMin: PAYOUTS.courierq.perMin };
-    for (const tier of Object.keys(TIERS)) for (const [from, to] of PAIRS[tier]) {
-      const dist = distOf(from, to), b = { tier, from, to, dist, par: parOf(tier, dist) };
+    for (const [from, to] of PAIRS.near) {
+      const dist = distOf(from, to), b = { tier: 'near', from, to, dist, par: parOf('near', dist) };
       const quote = quoteOf(b, fresh, 0);
       expect(quote.full, from + '→' + to).toBeUndefined();
-      expect(quote.on).toBe(courierFare(tier, dist));
+      expect(quote.on).toBe(courierFare('near', dist));
       expect(quote.gold).toBe(Math.round(quote.on * (1 + COURIER_SPEED.gold)));
       expect(quote.silver).toBe(Math.round(quote.on * (1 + COURIER_SPEED.silver)));
       expect(quote.gold + quote.tip).toBeLessThanOrEqual(PAYOUTS.courierq.max);
       expect(quote.tip).toBe(Math.floor(quote.on * COURIER.tip));
-      expect(quoteOf(b, fresh, COURIER_FARES.full).on).toBe(Math.round(courierFare(tier, dist) * COURIER_FARES.after));
+      expect(quoteOf(b, fresh, COURIER_FARES.full).on).toBe(Math.round(courierFare('near', dist) * COURIER_FARES.after));
     }
+    expect(COURIER_FARES.mid).toBeUndefined();
+    expect(COURIER_FARES.far).toBeUndefined();
   });
 
-  it('pays a quoted drop from its own meter and leaves the listed-pay meter alone', async () => {
+  it('keeps Across campus and Far on listed pay, the listed meter and their old limits while quotes are on', async () => {
+    const c = await leveled();
+    const rows = (await call(c, getCourier, at(T0))).data.board;
+    expect(rows.filter((b) => b.tier === 'near' && !b.taken).every((b) => b.quote)).toBe(true);
+    expect(rows.some((b) => b.tier !== 'near' && b.quote)).toBe(false);
+    const b = tierOfBoard(c, 'mid');
+    const r = await call(c, postCourier, { ...q, body: { action: 'take', id: b.id }, now: T0 });
+    expect(r.data.job.quote).toBeUndefined();
+    await call(c, postCourier, { ...q, body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) });
+    const t = Math.round(b.par * 0.9);
+    const d = (await call(c, postCourier, { ...q, body: { action: 'drop' }, now: T0 + t, fix: atStop(b.to, T0 + t) })).data;
+    expect(d.pay - d.tip).toBe(courierPay('mid', b.dist));
+    expect('pending' in d).toBe(false);
+    const meter = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(c.id).first('data')).econ.meter.pay;
+    expect(meter.courier.left).toBe(PAYOUTS.courier.burst - d.paid);
+    expect(meter.courierq).toBeUndefined();
+  });
+
+  it('pays a quoted Nearby drop from its own meter and leaves the listed-pay meter alone', async () => {
     const c = await player(), b = near(c);
-    const seen = (await call(c, getCourier, { ...q, now: T0 })).data.board.find((x) => x.id === b.id).quote;
+    const seen = (await call(c, getCourier, at(T0))).data.board.find((x) => x.id === b.id).quote;
     expect(seen.on).toBe(fare(b));
     await call(c, postCourier, { ...q, body: { action: 'take', id: b.id, quote: seen }, now: T0 });
     await call(c, postCourier, { ...q, body: { action: 'pick' }, now: T0, fix: atStop(b.from, T0) });
@@ -799,12 +836,13 @@ describe('courier stable fares (COURIER_QUOTES, COURIER_FARES)', () => {
     expect(meter.courier).toBeUndefined();
   });
 
-  it('allows COURIER_FARES.max linked jobs a day with quotes on, half past COURIER_FARES.full, and keeps COURIER.max with them off', async () => {
-    const c = await player();
+  it('counts one day across tiers: Nearby runs to COURIER_FARES.max, the listed tiers still stop at COURIER.max, and off keeps COURIER.max', async () => {
+    const c = await leveled();
     await fill(c.id, COURIER.max, 'day.');
-    const [b] = nears(c);
+    const [b] = nears(c), m = tierOfBoard(c, 'mid');
     expect((await call(c, postCourier, { body: { action: 'take', id: b.id }, now: T0 })).data.error).toBe('cap');
-    const on = (await call(c, getCourier, { ...q, now: T0 })).data;
+    expect((await call(c, postCourier, { ...q, body: { action: 'take', id: m.id }, now: T0 })).data.error).toBe('cap');
+    const on = (await call(c, getCourier, at(T0))).data;
     expect(on.max).toBe(COURIER_FARES.max);
     const seen = on.board.find((x) => x.id === b.id).quote;
     expect(seen.on).toBe(Math.round(fare(b) * COURIER_FARES.after));
@@ -813,7 +851,22 @@ describe('courier stable fares (COURIER_QUOTES, COURIER_FARES)', () => {
     const d = await player();
     await fill(d.id, COURIER_FARES.max, 'full.');
     const [e] = nears(d);
-    const shown = (await call(d, getCourier, { ...q, now: T0 })).data.board.find((x) => x.id === e.id).quote;
+    const shown = (await call(d, getCourier, at(T0))).data.board.find((x) => x.id === e.id).quote;
     expect((await call(d, postCourier, { ...q, body: { action: 'take', id: e.id, quote: shown }, now: T0 })).data.error).toBe('cap');
+  });
+
+  it('lets only one of a linked Nearby and Across campus take fill the last listed slot, with the Nearby one requoted at half', async () => {
+    const a = await leveled(), alt = await leveled();
+    await env.DB.prepare("UPDATE sessions SET device = 'dev-mixed' WHERE account_id IN (?, ?)").bind(a.id, alt.id).run();
+    await fill(a.id, COURIER.max - 1, 'mx.');
+    const b = near(a), m = tierOfBoard(alt, 'mid');
+    const seen = (await call(a, getCourier, at(T0))).data.board.find((x) => x.id === b.id).quote;
+    expect(seen.on).toBe(fare(b));
+    const [x, y] = await Promise.all([call(a, postCourier, { ...q, body: { action: 'take', id: b.id, quote: seen }, now: T0 }), call(alt, postCourier, { ...q, body: { action: 'take', id: m.id }, now: T0 })]);
+    const ok = [x, y].filter((r) => r.data.job).length;
+    expect(ok).toBe(1);
+    if (y.data.job) expect(x.data).toMatchObject({ error: 'requote', quote: { on: Math.round(fare(b) * COURIER_FARES.after) } });
+    else expect(y.data.error).toBe('cap');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM deliveries WHERE account_id IN (?, ?) AND day = '2026-12-07' AND state IN ('done', 'late', 'taken', 'picked')").bind(a.id, alt.id).first('n')).toBe(COURIER.max);
   });
 });
