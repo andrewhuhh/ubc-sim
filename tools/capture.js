@@ -6026,6 +6026,7 @@ try {
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
+  else if (q.has('under')) stats = await (await import('./capture-underwater.js')).underShot(q.get('under'), SIZE, stage, frames);
   else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
   else if (q.has('diveplay')) stats = await (await import('./capture-diveplay.js')).divePlayShot(q.get('diveplay'), SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);

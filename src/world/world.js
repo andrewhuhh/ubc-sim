@@ -48,8 +48,6 @@ import { initClearance } from './clear.js';
 import { polyPath } from '../ui/map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './terrain.js';
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
-import { addSeabed } from '../render/seabed.js';
-import { DIVE_OPEN } from '../core/flags.js';
 import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
 import { bootStep } from '../core/bootperf.js';
@@ -333,7 +331,6 @@ export async function buildWorld(data, renderer) {
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
   group.add(ocean);
-  const seabed = DIVE_OPEN ? addSeabed(group, ocean) : null;
   await bootStep('terrain', group);
 
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
@@ -486,7 +483,6 @@ export async function buildWorld(data, renderer) {
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
     venues: sports.venues,
-    seabed,
     update(dt, time, hour, focus, weather, look = weather, near = focus) {
       startFrame(focus);
       updateWind(dt, look);

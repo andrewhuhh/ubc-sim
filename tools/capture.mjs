@@ -20,7 +20,7 @@ export const EXAMPLES = ['ui=inventory', 'model=piece:tidewater.hoodie.solid.kel
 export const FORBIDDEN = [/\/src\/main\.js$/, /\/src\/world\/world\.js$/, /\/data\/(campus|lots)\.json$/, /terrain\.bin$/, /\/data\/world\//, /\/src\/world\/(tileload|chunks)\.js$/];
 /** The generic shell (shell=, orchard= or shrm= before) imports world/trees.js, which imports the chunk loader for its baked trees; it never calls it, and the tiles stay forbidden. */
 const SHELL_OK = /\/src\/world\/chunks\.js$/;
-/** dive= and diveplay= (tools/capture-dive.js, capture-diveplay.js) read the terrain heightfield for the real sea floor; campus data, the split file and the tiles stay forbidden. diveplay= also reads main.js as text (its player step block) and imports world/trees.js through Traverse, never calling the chunk loader. */
+/** dive=, diveplay= and under= (tools/capture-dive.js, capture-diveplay.js, capture-underwater.js) read the terrain heightfield for the real sea floor; campus data, the split file and the tiles stay forbidden. diveplay= also reads main.js as text (its player step block) and imports world/trees.js through Traverse, never calling the chunk loader. */
 const DIVE_OK = /\/data\/terrain\.bin$/;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
 
@@ -47,7 +47,7 @@ fs.mkdirSync(OUT, { recursive: true });
 let failed = 0;
 try {
   for (const target of targets) {
-    const t0 = Date.now(), slug = target.replace(/^(ui|model|fp|interior|unit|home|sky|dive|diveplay)=/, '$1-').replace(/[^\w.-]+/g, '-'), name = (slug.length > 180 ? slug.slice(0, 160) + '-' + [...slug].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36) : slug) + '.png';
+    const t0 = Date.now(), slug = target.replace(/^(ui|model|fp|interior|unit|home|sky|dive|diveplay|under)=/, '$1-').replace(/[^\w.-]+/g, '-'), name = (slug.length > 180 ? slug.slice(0, 160) + '-' + [...slug].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36) : slug) + '.png';
     const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, ...(TOUCH ? { hasTouch: true, isMobile: true } : {}), ...(UA ? { userAgent: UA } : {}) }), page = await ctx.newPage();
     const loaded = [], errors = [];
     page.on('request', (r) => loaded.push(new URL(r.url()).pathname));
@@ -62,10 +62,10 @@ try {
       const shell = /^(shell|orchard)=|^shrm=\w+@before(?:&|$)/.test(target);
       const talk = /^talk=/.test(target);
       const diveplay = /^diveplay=/.test(target);
-      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !((shell || diveplay) && SHELL_OK.test(u)) && !((talk || diveplay) && u === '/src/main.js') && !(/^dive(play)?=/.test(target) && DIVE_OK.test(u)));
+      const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !((shell || diveplay) && SHELL_OK.test(u)) && !((talk || diveplay) && u === '/src/main.js') && !(/^(dive|diveplay|under)=/.test(target) && DIVE_OK.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|craft|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|craft|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay|under)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       if (result.stats?.trace) {
         fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');
