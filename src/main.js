@@ -2252,7 +2252,6 @@ function frame(now) {
   });
   const shot = intro.update(dt, now, camera, state === 'intro');
   camera.updateMatrixWorld();
-  world.seabed?.update(camera);
   const focus = shot?.focus ?? P.pos, near = intro.near(P.pos), hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
