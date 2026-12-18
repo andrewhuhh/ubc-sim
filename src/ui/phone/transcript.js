@@ -37,10 +37,11 @@ function rowHtml(c, have) {
 }
 
 /**
- * The app: { phone, hud: (note, shown) => void }, where hud shows a level note on the game's HUD once it is free and
- * calls shown(note as shown) once the player had it (ui/notices.js Notices.hud). load() fetches now and starts the app's own refresh.
+ * The app: { phone, hud: (note, shown) => void, loaded?: (progress) => void }, where hud shows a level note on the game's
+ * HUD once it is free and calls shown(note as shown) once the player had it (ui/notices.js Notices.hud), and loaded hears
+ * each progress answer (the weekly check-in re-asks once the shown level is 1). load() fetches now and starts the app's own refresh.
  */
-export function transcriptApp({ phone, hud }) {
+export function transcriptApp({ phone, hud, loaded }) {
   let el = null, data = null, request = 0, timer = 0, pending = null;
   const draw = () => {
     if (!el) return;
@@ -76,6 +77,7 @@ export function transcriptApp({ phone, hud }) {
     const t = await fetchTranscript();
     if (seq !== request || !Number.isSafeInteger(t?.xp) || !Number.isSafeInteger(t.level)) return;
     data = t;
+    loaded?.(t);
     phone.showApp('transcript', !!t.revealed);
     if (t.revealed) note(t);
     draw();

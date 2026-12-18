@@ -70,6 +70,7 @@ export const PAYOUTS = {
   fight: { max: 2500, burst: 7500, perMin: 52, server: true },
   courier: { max: 3000, burst: 4000, perMin: 50, server: true },
   courierq: { max: 4500, burst: 30000, perMin: 1400, server: true },
+  checkin: { max: 2000, burst: 4500, perMin: 5, server: true },
 };
 
 /**
