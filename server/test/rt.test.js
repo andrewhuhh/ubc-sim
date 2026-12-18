@@ -597,6 +597,42 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   });
 
+  it('relays a swimmer diving under the sea at its depth, down and back up, without flagging it', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 10, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    const seen = () => a.bin.flatMap((buf) => {
+      const dv = new DataView(buf), out = [];
+      for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) {
+        const s = readState(dv, o + 2);
+        if (MODES[s[5]] === 'swim') out.push([s[1], s[2]]);
+      }
+      return out;
+    });
+    const swim = MODES.indexOf('swim'), at = (x, y) => {
+      const st = [1234, x, y, 0, 0.5, swim, 2.5, 0], buf = new ArrayBuffer(1 + stateBytes(st)), dv = new DataView(buf);
+      dv.setUint8(0, 1);
+      writeState(dv, 1, st);
+      b.ws.send(buf);
+    };
+    const DIVE = { line: -2.2, sink: 2.2, rise: 2.6 }, line = DIVE.line, path = [];
+    for (let i = 0; i <= 8; i++) path.push([10 + i * 0.4, line - (DIVE.sink * i) / 4]);
+    for (let i = 1; i <= 8; i++) path.push([13.2 + i * 0.4, line - 2 * DIVE.sink + (DIVE.rise * i) / 4]);
+    for (const [x, y] of path) {
+      at(x, y);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const [lastX, lastY] = path.at(-1);
+    await until(() => seen().some(([x]) => x === Math.fround(lastX)));
+    const got = seen(), deepest = Math.min(...got.map(([, y]) => y));
+    expect(deepest).toBeCloseTo(Math.fround(line - 2 * DIVE.sink), 4);
+    expect(got.at(-1)[1]).toBeCloseTo(Math.fround(lastY), 4);
+    const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
+    expect(r.results).toEqual([]);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
   it('relays a fun-mode sprint in the fastest outfit without flagging it', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');

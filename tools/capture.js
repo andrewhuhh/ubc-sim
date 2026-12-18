@@ -1503,7 +1503,7 @@ const UI = {
       const boxes = Object.fromEntries(ids.map((id) => [id, box(document.getElementById(id))]));
       const hit = (a, b) => a && b && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
       const overlaps = [];
-      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(ids[i] === 'minimap' && ids[j] === 'map-key') && !(ids[i] === 'map-key' && ids[j] === 'cash') && hit(boxes[ids[i]], boxes[ids[j]])) overlaps.push(ids[i] + '/' + ids[j]);
       const keys = Object.fromEntries([...document.querySelectorAll('.hud-btn')].filter((b) => b.checkVisibility()).map((b) => [b.id, b.querySelector('kbd')?.checkVisibility() ? b.querySelector('kbd').textContent : '']));
       const at = nb.cue.parentElement;
       return { boxes, overlaps, keys, cue: at.id === 'hud-btns' ? 'row:' + (nb.cue.previousElementSibling?.id || '') : at === tracker.el ? 'tracker' : at.matches('li.quest') ? 'quest-row' : at.id || at.tagName, viewport: [innerWidth, innerHeight] };
@@ -6004,6 +6004,7 @@ try {
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
   else if (q.has('under')) stats = await (await import('./capture-underwater.js')).underShot(q.get('under'), SIZE, stage, frames);
   else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
+  else if (q.has('diveplay')) stats = await (await import('./capture-diveplay.js')).divePlayShot(q.get('diveplay'), SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);
   else throw new Error('pass ?ui=<' + Object.keys(UI).join('|') + '>, ?model=<' + Object.keys(MODEL).join('|') + '>:<id> ?fp=<' + Object.keys(FP).join('|') + '> ?interior=<' + Object.keys(PLACES).join('|') + '>[@view] or ?unit=<id>[@view] or ?sky=<shot>[@view] or ?fight=puff or ?fish=events|line|birds or ?boat=<driver|passenger|remote>[@shake][!tp]');
   window.capture = { ok: true, stats };

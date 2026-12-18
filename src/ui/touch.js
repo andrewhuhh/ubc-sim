@@ -446,6 +446,12 @@ export class TouchControls {
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
     this.root.classList.toggle('car', !!this.ctx.driving?.());
+    const sea = free && !!this.ctx.sea?.();
+    if (this.root.classList.contains('sea') !== sea) {
+      this.root.classList.toggle('sea', sea);
+      this.btns.crouch.setAttribute('aria-label', sea ? 'Dive (hold)' : 'Crouch, or slide while sprinting (hold)');
+      this.btns.jump.setAttribute('aria-label', sea ? 'Rise (hold)' : rod ? 'Cast or reel' : 'Jump or climb');
+    }
     this.show('bike', !armed && !!this.ctx.bikeCallable?.());
     const lamps = this.ctx.lights;
     this.show('lights', !armed && !!lamps?.mine);

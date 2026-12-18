@@ -35,6 +35,8 @@ button, select, input { font: inherit; }
 #held-legend { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: none; transform: translateX(-50%); }
 body.held-open:not(.intro):not(.touch) #held-legend { display: flex; }
 body:has(.pc-focus:not([hidden])) #held-legend, body:has(#parcels.busy .pc-next) #held-legend { display: none; }
+#dive-legend { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: flex; transform: translateX(-50%); }
+#dive-legend[hidden], body.held-open #dive-legend, body.touch #dive-legend { display: none; }
 #hud-btns { top: calc(var(--ui-edge) + var(--ui-safe-t)); right: calc(var(--ui-edge) + var(--ui-safe-r)); display: flex; gap: var(--ui-s2); pointer-events: auto; }
 .hud-btn { position: relative; display: grid; place-items: center; width: var(--ui-hud-btn); height: var(--ui-hud-btn); min-height: 0; padding: 0; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ui-text-strong); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); cursor: pointer; transition: background var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-2) var(--ui-ease-out); }
 .hud-btn:hover { background: var(--ui-raised); }
@@ -147,6 +149,19 @@ html.touch .note-act { min-height: var(--ui-hit-touch); }
 #cash b { display: inline-flex; align-items: center; gap: var(--ui-s1); padding: var(--ui-inset-xs) var(--ui-inset-sm); border: var(--ui-border); border-radius: var(--ui-r-sm); background: var(--ui-surface-hud); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); color: var(--ui-gold-hi); font: var(--ui-w-heavy) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; text-shadow: none; }
 #cash i { position: absolute; left: 50%; top: 100%; margin-top: var(--ui-s1); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); font-style: normal; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
 #cash i.up { color: var(--ui-up-hi); }
+/* Desktop: a rectangle (map 228 x 120 inside its edge) whose slim bottom frame is #cash, the live map key on its left and the balance on its right; touch keeps the circle and the wallet chip (touch.css). */
+body:not(.touch) { --mm-bottom: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap-h) + var(--ui-minimap-foot)); }
+body:not(.touch) #minimap { width: var(--ui-minimap-w); height: var(--ui-minimap-h); border-bottom: 0; border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; }
+body:not(.touch) #map-key { left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--ui-bw-strong) + var(--ui-s2)); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap-h) + (var(--ui-minimap-foot) - var(--ui-bw-strong)) / 2); z-index: 1; transform: translateY(-50%); }
+body:not(.touch) #map-key[data-h="?"] { display: none; }
+body:not(.touch) #cash { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap-h)); width: var(--ui-minimap-w); height: var(--ui-minimap-foot); justify-content: flex-end; align-items: center; padding: 0 var(--ui-s2); border: var(--ui-bw-strong) solid var(--ui-navy); border-top: 0; border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); background: var(--ui-surface-hud); box-shadow: 0 0 0 1px var(--ui-gold), var(--ui-shadow), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); clip-path: inset(0 -48px -48px -48px); }
+body:not(.touch) #cash b { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; font-size: var(--ui-t-ml); }
+body:not(.touch) #cash b .ui-icon { width: var(--ui-s3); height: var(--ui-s3); }
+body:not(.touch) #cash i { left: auto; right: var(--ui-s2); transform: none; }
+body:not(.touch) #cash i.pop { animation-name: cash-delta-end; }
+@keyframes cash-delta-end { 0% { opacity: 0; transform: translateY(-4px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(6px); } }
+body:not(.touch) #party-hud { top: calc(var(--mm-bottom) + var(--ui-s5)); }
+body:not(.touch) #tracker { top: calc(var(--mm-bottom) + var(--ui-s5) + var(--party-h, 0px)); }
 #party-hud { left: calc(var(--ui-edge) + var(--ui-safe-l)); top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); display: flex; flex-direction: column; gap: var(--ui-s0); max-width: var(--ui-minimap); padding: var(--ui-s1) var(--ui-s2); pointer-events: auto; cursor: pointer; font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-tight) var(--ui-font-display); }
 #party-hud[hidden] { display: none; }
 .pt-row { display: flex; align-items: center; gap: var(--ui-s1); margin: 0; min-width: 0; white-space: nowrap; }
@@ -1391,7 +1406,7 @@ body:not(.touch) #tk-list li.quest { position: relative; }
 .nb-tabs button { position: relative; }
 .nb-tabs .hud-dot { top: var(--ui-s1); right: var(--ui-s1); }
 @media (max-height: 500px) {
-  body:not(.touch) #tracker { top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-minimap) + var(--ui-s7)); left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--party-w, 0px)); }
+  body:not(.touch) #tracker { top: calc(var(--mm-bottom) + var(--ui-s5)); left: calc(var(--ui-edge) + var(--ui-safe-l) + var(--party-w, 0px)); }
 }
 @keyframes nb-nudge { 30% { transform: rotate(-10deg); } 60% { transform: rotate(8deg); } }
 @media (max-width: 900px), (max-height: 560px) {
