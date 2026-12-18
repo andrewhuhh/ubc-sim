@@ -53,7 +53,8 @@ export class CourierTalk {
 
   /**
    * Opens the panel on `view`: { who: { name, look }, line, body (HTML rows), buttons: [{ id, label, key: 'interact' |
-   * 'esc' }], s (closes itself after this many seconds) }. `pick(id)` hears each button; `end(reason)` once it closes.
+   * 'esc' }], s (closes itself after this many seconds), free (play's touch controls stay: a panel the player didn't
+   * open, like the receipt) }. `pick(id)` hears each button; `end(reason)` once it closes.
    */
   open(view, pick, end = () => {}) {
     if (this.active || document.hidden) return false;
@@ -91,7 +92,7 @@ export class CourierTalk {
     popEsc(this.onEsc);
     this.wait(false);
     if (this.el) this.el.hidden = true;
-    document.body.classList.remove('ctalk-on');
+    document.body.classList.remove('ctalk-on', 'ctalk-free');
     if (this.locked && !KEEP.has(reason)) this.ctx.lock?.();
     const cb = this.onEnd;
     this.onEnd = this.pick = null;
@@ -141,6 +142,7 @@ export class CourierTalk {
     }
     el.hidden = false;
     document.body.classList.add('ctalk-on');
+    document.body.classList.toggle('ctalk-free', !!this.view.free);
     const v = this.view, panel = el.querySelector('.talk-panel');
     const who = v.who.name + '|' + JSON.stringify(v.who.look || null);
     if (panel.dataset.who !== who) {

@@ -179,12 +179,9 @@ export class Courier {
     const { row, n, step, note } = this.offering, to = STOPS[row.to], q = row.quote;
     const who = { name: STOPS[row.from].name, look: this.folk.faceOf(n) };
     if (step === 'hello') return { who, line: 'Can you take this to ' + to.name + '?', buttons: [{ id: 'no', label: 'Decline', key: 'esc' }, { id: 'view', label: 'View order', key: 'interact' }] };
-    const cell = (cls, name, pay) => '<li' + (cls ? ' class="' + cls + '"' : '') + '><small>' + name + '</small><b>' + money(pay) + '</b></li>';
     return {
       who, line: note || 'Order for ' + to.name,
-      body: '<p class="ct-route">' + km(row.dist) + ' · Due in ' + clock(row.par) + '</p><ul class="ct-pay">' + (q.gold > q.on ? cell('ct-gold', 'Gold · ' + clock(q.goldMs), q.gold) : '')
-        + cell(q.full != null ? 'ct-cut' : '', 'On time', q.on) + (q.late < q.on || q.full == null ? cell('', 'Late', q.late) : '') + '</ul>'
-        + (q.full != null ? '<p class="ct-route ct-limit">' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + ' · normally ' + money(q.full) + '</p>' : ''),
+      body: '<p class="ct-route">' + km(row.dist) + ' · Due in ' + clock(row.par) + '</p>' + termsHtml(q),
       buttons: [{ id: 'no', label: 'Decline', key: 'esc' }, { id: 'take', label: 'Take & collect', key: 'interact' }],
     };
   }
@@ -259,9 +256,9 @@ export class Courier {
     const head = d.late ? 'Late' : (MEDAL_HEAD[d.medal] || 'On time') + ' · ' + clock(Math.max(0, ms));
     const body = '<ul class="ct-pay"><li' + (d.medal === 'gold' && !d.late ? ' class="ct-gold"' : '') + '><small>Credited</small><b>' + money(d.paid ?? 0) + '</b></li>'
       + (d.pending > 0 ? '<li class="ct-pending"><small>Pending</small><b>' + money(d.pending) + '</b></li>' : '') + '</ul>'
-      + (next ? '<p class="ct-next"><small>' + (note || 'Next') + '</small>' + esc(STOPS[next.from].name) + ' → ' + esc(STOPS[next.to].name) + ' · ' + km(this.pickupDistance(next.from)) + ' away · ' + money(next.quote.on) + (next.quote.full != null ? ' · Pay limit' : '') + '</p>' : '');
+      + (next ? '<div class="ct-next"><small>' + (note || 'Next') + '</small>' + esc(STOPS[next.from].name) + ' → ' + esc(STOPS[next.to].name) + ' · ' + km(this.pickupDistance(next.from)) + ' away' + termsHtml(next.quote) + '</div>' : '');
     return {
-      who: { name: n?.name || STOPS[j.to].name, look: this.folk.faceOf(n) }, line: head, body, s: RECEIPT_S,
+      who: { name: n?.name || STOPS[j.to].name, look: this.folk.faceOf(n) }, line: head, body, s: RECEIPT_S, free: true,
       buttons: next ? [{ id: 'done', label: 'Done', key: 'esc' }, { id: 'take', label: 'Take', key: 'interact' }] : [{ id: 'done', label: 'Done', key: 'interact' }],
     };
   }
@@ -390,7 +387,7 @@ export class Courier {
       this.job = r.data.job;
       this.picked(j, n);
     } else {
-      const ms = serverNow() - j.picked;
+      const ms = Number.isFinite(r.data.leg) ? r.data.leg : serverNow() - j.picked;
       this.job = null;
       this.clear(STOPS[j.to]);
       this.last = 'pending' in r.data ? r.data : null;
@@ -409,6 +406,17 @@ export class Courier {
 }
 
 const MEDAL_NAMES = { gold: 'Gold · ', silver: 'Silver · ' };
+
+/**
+ * A quote's terms as pay cells: Gold with its cutoff when it pays more than on time, on time (marked when the pay limit
+ * cut it), late when it pays less (or always on an uncut quote), and the pay limit's normal amount under them.
+ */
+export function termsHtml(q) {
+  const cell = (cls, name, pay) => '<li' + (cls ? ' class="' + cls + '"' : '') + '><small>' + name + '</small><b>' + money(pay) + '</b></li>';
+  return '<ul class="ct-pay">' + (q.gold > q.on ? cell('ct-gold', 'Gold · ' + clock(q.goldMs), q.gold) : '')
+    + cell(q.full != null ? 'ct-cut' : '', 'On time', q.on) + (q.late < q.on || q.full == null ? cell('', 'Late', q.late) : '') + '</ul>'
+    + (q.full != null ? '<p class="ct-route ct-limit">' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + ' · normally ' + money(q.full) + '</p>' : '');
+}
 
 /**
  * The drop toast: what was credited, and the owed pay beside it when the meter or gear changed it, or pending. A quoted

@@ -204,11 +204,12 @@ const drop = async (d, next = []) => {
   await tick();
 };
 const next = row('w.near.1', 'noodle', 'fountain', 'near', q(320));
-await drop({ pay: 520, paid: 100, pending: 420, tip: 0, medal: 'silver', late: false, leg: 24e3 }, [next]);
+await drop({ pay: 520, paid: 100, pending: 420, tip: 0, medal: 'silver', late: false, leg: 61e3 }, [next]);
 let r = text(ui());
-check(/^Silver · 0:2\d/.test(r) && /Credited \$1\.00/.test(r) && /Pending \$4\.20/.test(r) && !/Credited \$5\.20/.test(r), 'the receipt shows the medal with credited and pending apart', r);
+check(/^Silver · 1:01/.test(r) && /Credited \$1\.00/.test(r) && /Pending \$4\.20/.test(r) && !/Credited \$5\.20/.test(r), 'the receipt shows the medal at the server\u2019s leg time (not the time since pickup) with credited and pending apart', r);
 check(toasts.length === 0 && courier.deliveredCalls > 0 && store.get(DONE, 0) === 1, 'it replaces the drop toast; the quest still hears the drop and the device flag is set', toasts);
-check(/Next Grand Noodle Emporium → Martha Piper Fountain · \d+ m away · \$3\.20/.test(r) && /Done:esc,Take:interact/.test(r), 'with the nearest open offer to Take, or Done', r);
+check(/Next Grand Noodle Emporium → Martha Piper Fountain · \d+ m away Gold · \d:\d\d \$4\.80 On time \$3\.20 Late \$1\.60/.test(r) && /Done:esc,Take:interact/.test(r), 'with the nearest open offer\u2019s full terms (Gold, on time, late) to Take, or Done', r);
+check(ui()?.free === true, 'the receipt leaves play\u2019s touch controls in place');
 courier.talk.onEsc();
 check(!courier.talk.active && posts.length === 1, 'Done (Esc) closes it and takes nothing', posts.length);
 
@@ -238,6 +239,21 @@ check(!courier.talk.active && /Late/.test(text(views.at(-1))) && posts.length ==
 
 await drop({ pay: 500, paid: 500 });
 check(!courier.talk.active && toasts.at(-1) === 'Delivered · $5.00', 'an unquoted drop keeps the toast', toasts);
+
+// A requote on the receipt's next job to a quote the pay limit cut: its pay, lower late pay and normal amount, before a fresh press.
+await drop({ pay: 520, paid: 520, pending: 0, tip: 0, medal: 'gold', late: false, leg: 20e3 }, [next]);
+answer = () => reply(409, { error: 'requote', quote: { ...q(320), on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: 320, wait: 1 } });
+await fresh();
+key('KeyE');
+await tick();
+const cutNext = text(ui());
+check(/Pay updated/.test(cutNext) && /On time \$1\.50/.test(cutNext) && /Late \$0\.75/.test(cutNext) && /Pay limit · normally \$3\.20/.test(cutNext) && !/Gold · \d/.test(cutNext.split('Pay updated')[1]) && !courier.job, 'a cut requote on the next job shows its pay, lower late pay and normal amount, and takes nothing', cutNext);
+courier.talk.end('state');
+store.set(DONE, 1);
+await reset([row('w.near.0', 'bluechip', 'fountain', 'near', q(344))]);
+courier.target('E').act();
+check(!ui()?.free, 'a walk-up the player opened keeps the touch controls hidden, as Homecoming does');
+courier.talk.end('state');
 
 // A quote the pay limit cut: its pay with the normal amount, the lower late pay, no Gold line that pays the same.
 store.set(DONE, 1);
