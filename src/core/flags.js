@@ -29,6 +29,13 @@ export const shopOpen = (env) => (env?.SHOP_OPEN === '1' || env?.SHOP_OPEN === '
 // Worker's MARKET_OPEN var is '1' (tests and wrangler dev); the minute cron still returns and pays what is due.
 export const MARKET_OPEN = true;
 
+// The weekly check-in (server/checkin.js, net/checkin.js, ui/phone/checkin.js): a Vancouver Sunday-to-Saturday track whose
+// visits pay economy/prices.js CHECKIN. Off hides the phone widget and the server refuses /api/checkin; `?checkin` on
+// localhost shows the widget while off. The Worker's CHECKIN_OPEN var overrides it on the server: '1' opens, '0' closes.
+export const CHECKIN_OPEN = false;
+/** Whether the server runs the weekly check-in: the Worker's CHECKIN_OPEN var when it is '1' or '0', else the flag. */
+export const checkinOpen = (env) => (env?.CHECKIN_OPEN === '1' || env?.CHECKIN_OPEN === '0' ? env.CHECKIN_OPEN === '1' : CHECKIN_OPEN);
+
 // Hub realms (activities/hubs/, interiors/hubdata.js): big public interiors (the Nest first) entered through their doors
 // into a realm of their own, a zone of the room's Region. Off, and whenever the region's welcome lacks `hubs`, they
 // open in place as every other interior does. `?hubs` on localhost turns them on while off. The server's switch is the
