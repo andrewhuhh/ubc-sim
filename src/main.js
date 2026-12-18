@@ -2228,7 +2228,7 @@ function frame(now) {
   if (n && avatar.queued === posed) avatar.queued = avatar.last = null;
   if (avatar.queued) avatar.draw(dt, alpha);
   prof.lap('step');
-  cabin.frame(serverClock.now(), dt, state === 'play', mp.net.peers, P.pos, realm.inside);
+  cabin.frame(serverClock.now(), dt, state === 'play', mp.net.peers, P.pos, realm.inside, alpha);
   cabin.sync(mp.net);
   prof.lap('crafts');
   knockcam.update(dt);

@@ -263,13 +263,13 @@ export class Cabin {
     return out;
   }
 
-  /** Once a frame after the steps: flies the pilot's craft on (pilot.frame), poses every craft (crafts.update) and its moving parts, seats this player's body, and lands a heard restore once the game plays. */
-  frame(ms, dt, playing, peers, focus, hidden) {
+  /** Once a frame after the steps, with the fixed step's alpha: flies the pilot's craft on (pilot.frame, drawn between its ticks), poses every craft (crafts.update) and its moving parts, seats this player's body, and lands a heard restore once the game plays. */
+  frame(ms, dt, playing, peers, focus, hidden, alpha = 1) {
     if (playing) this.played += dt;
     const { crafts, player: P } = this.ctx;
     const stand = this.on || P.driving || P.swimming || P.riding ? null : crafts.at(P.pos.x, P.pos.y, P.pos.z);
     if (stand) this.held = { i: stand.i, a: crafts.poses[stand.i].a };
-    this.pilot.frame(ms, dt);
+    this.pilot.frame(ms, dt, alpha);
     crafts.update(ms, focus, hidden);
     if (stand) this.carry(stand);
     for (let i = 0; i < CRAFTS.length; i++) {

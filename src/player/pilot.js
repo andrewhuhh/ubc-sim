@@ -1,4 +1,4 @@
-import { CRAFTS, FLOAT, FLOWN, PARKED, homePose, landed } from '../world/craftdata.js';
+import { CRAFTS, FLOAT, FLOWN, PARKED, homePose, landed, turnTo } from '../world/craftdata.js';
 import { newCraft, tickCraft, groundOf } from '../world/craftfly.js';
 import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js';
 
@@ -30,6 +30,8 @@ export class Pilot {
     this.shown = { c0: 0, c1: 0, c2: 0 };
     this.view = { x: 0, y: 0, z: 0, a: 0, left: 0 };
     this.drawn = { i: 0, x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 };
+    /** The flight state's pose before the last tick: the drawn pose blends from it by the fixed step's alpha. */
+    this.prev = { x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 };
     this.sent = 0;
   }
 
@@ -46,6 +48,7 @@ export class Pilot {
     this.input.c0 = this.input.c1 = this.input.c2 = 0;
     Object.assign(this.view, { x: 0, y: 0, z: 0, a: 0, left: 0 });
     this.sent = 0;
+    this.keep();
     this.place();
     crafts.local = this.drawn;
   }
@@ -89,7 +92,19 @@ export class Pilot {
     I.c0 = fwd;
     I.c1 = side;
     I.c2 = up;
+    this.keep();
     tickCraft(s, I, this.ctx.world);
+  }
+
+  /** Keeps the flight state's pose as the one the drawn pose blends from. */
+  keep() {
+    const s = this.s, q = this.prev;
+    q.x = s.x;
+    q.y = s.y;
+    q.z = s.z;
+    q.a = s.a;
+    q.pitch = s.pitch;
+    q.roll = s.roll;
   }
 
   /** A record from the region for the flown craft. Returns false when it ends the flight here. */
@@ -100,12 +115,19 @@ export class Pilot {
       this.stop(false);
       return false;
     }
+    const q = this.prev, x = s.x, y = s.y, z = s.z, a = s.a, pitch = s.pitch, roll = s.roll;
     reconcile(s, rec, ms, this.view);
+    q.x += s.x - x;
+    q.y += s.y - y;
+    q.z += s.z - z;
+    q.a += turnTo(a, s.a);
+    q.pitch += s.pitch - pitch;
+    q.roll += s.roll - roll;
     return true;
   }
 
-  /** Once a frame before crafts.update: eases the drawn controls and any correction, and reports the craft. */
-  frame(ms, dt) {
+  /** Once a frame before crafts.update, with the fixed step's alpha: eases the drawn controls and any correction, poses the craft between its last two ticks, and reports the craft. */
+  frame(ms, dt, alpha = 1) {
     const s = this.s;
     if (!s) return;
     const k = 1 - Math.exp(-FOLLOW * dt), I = this.input, D = this.shown;
@@ -113,20 +135,20 @@ export class Pilot {
     D.c1 += (I.c1 - D.c1) * k;
     D.c2 += (CRAFTS[s.i].kind === FLOAT ? s.throttle * 2 - 1 - D.c2 : I.c2 - D.c2) * k;
     easeView(this.view, dt);
-    this.place();
+    this.place(alpha);
     if (this.ctx.net.tid && ms - this.sent >= reportEvery(s)) this.report(ms);
   }
 
-  /** The drawn pose: the flight state with the correction still easing in. */
-  place() {
-    const s = this.s, v = this.view, d = this.drawn;
+  /** The drawn pose: the flight state alpha of the way from its last tick's start (as main.js draws cars), with the correction still easing in. */
+  place(alpha = 1) {
+    const s = this.s, q = this.prev, v = this.view, d = this.drawn, k = Math.min(1, Math.max(0, alpha));
     d.i = s.i;
-    d.x = s.x + v.x;
-    d.y = s.y + v.y;
-    d.z = s.z + v.z;
-    d.a = s.a + v.a;
-    d.pitch = s.pitch;
-    d.roll = s.roll;
+    d.x = q.x + (s.x - q.x) * k + v.x;
+    d.y = q.y + (s.y - q.y) * k + v.y;
+    d.z = q.z + (s.z - q.z) * k + v.z;
+    d.a = q.a + turnTo(q.a, s.a) * k + v.a;
+    d.pitch = q.pitch + (s.pitch - q.pitch) * k;
+    d.roll = q.roll + (s.roll - q.roll) * k;
   }
 
   report(ms) {

@@ -50,6 +50,8 @@ const TUMBLE_MAX = 0.35;
 const SWAY = 0.02;
 const LEAN = 0.025;
 const JOLT = 4;
+/** A seated craft's chase camera: at or below `slow` m/s it turns with the craft, and swings behind it while the craft yaws faster than `yaw` rad/s (above `slow` it swings behind at any heading change, as a vehicle's does). */
+const CRAFT_CAM = { slow: 3, yaw: 0.05 };
 /**
  * Flips, tumbles and ragdolls in first person: a trick roll, a body tipped past `start` rad or spinning faster than
  * `spin` rad/s pins the eye to the root at eye height and hides the whole body (colour pass only, so the shadow stays)
@@ -350,10 +352,12 @@ export class CameraRig {
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
     const D = P.driving, C = D ? null : this.ctx.craft?.() || null, facing = D ? D.facing ?? D.it.a : C ? C.a : null;
+    const yawed = this.heading !== null && facing !== null ? turn(0, facing - this.heading, 1) : 0;
     if ((D || C) && v.fp && this.heading !== null && facing !== null) cam.yaw = turn(cam.yaw, cam.yaw + facing - this.heading, 1);
+    else if (C && C.speed <= CRAFT_CAM.slow) cam.yaw += yawed;
     this.heading = facing;
-    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1) || (C && C.speed > 3)) {
-      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, (D ? facing : P.heading) + Math.PI, 1 - Math.exp(-2.2 * dt));
+    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1) || (C && (C.speed > CRAFT_CAM.slow || Math.abs(yawed) > CRAFT_CAM.yaw * dt))) {
+      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, (D || C ? facing : P.heading) + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
