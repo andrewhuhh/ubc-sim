@@ -146,7 +146,7 @@ export class Courier {
   /** The board's open quoted offers (unlocked, untaken, tier not resting, under the day's cap), nearest pickup first; none unless quotes are on. */
   openRows(now = serverNow()) {
     const d = this.data;
-    if (!d?.board || d.today >= COURIER.max) return [];
+    if (!d?.board || d.today >= (d.max ?? COURIER.max)) return [];
     return d.board.filter((b) => b.quote && !b.lock && !b.taken && !(d.cool?.[b.tier] > now))
       .map((b) => [this.pickupDistance(b.from), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
   }
