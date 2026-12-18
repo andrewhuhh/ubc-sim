@@ -36,6 +36,9 @@ const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-
 /** The game's reduced motion: the system setting or `.ui-reduce-motion` on <html> (render/introcam.js, ui/kit/strip.js). */
 export const stillMotion = () => !!reduced?.matches || (typeof document !== 'undefined' && document.documentElement.classList.contains('ui-reduce-motion'));
 
+/** The lens states uUw.w carries: wholly over the water, wholly under it, or the near plane across the waterline. */
+const OVER = 0, UNDER_ALL = 1, SPLIT = 2;
+
 const DECL = [
   'uniform vec4 uUw, uUwCol;',
   'uniform vec3 uUwCam, uUwFwd, uUwRx, uUwRy, uUwAbs, uUwTint;',
@@ -77,14 +80,17 @@ const BODY = [
   '  }',
 ].join('\n');
 
-const ANCHOR_LENS = '  vec2 uv = scopeUv( vUv );\n', ANCHOR_BODY = '  vec3 c = sc.rgb, g = gb.rgb;\n';
+const ANCHOR_LENS = '  vec2 uv = scopeUv( vUv );\n', ANCHOR_BODY = '  if ( uAO > 0.0 ) {\n';
 
-/** Splices the underwater pass into the paint post-process's final shader (before its first compile) and returns its uniforms. */
+/**
+ * Splices the underwater pass into the paint post-process's final shader (before its first compile) and returns its
+ * uniforms. The water goes on after the speed blur, which samples the scene afresh, so a fast lens keeps its water.
+ */
 function lensPost(post, shore) {
   const m = post.final, src = m.fragmentShader;
   if (!src.includes(ANCHOR_LENS) || !src.includes(ANCHOR_BODY)) throw new Error('underwater: the paint post-process changed; update the anchors');
   const U = {
-    uUw: { value: new THREE.Vector4() }, uUwCol: { value: new THREE.Vector4() },
+    uUw: { value: new THREE.Vector4(0, 0, 0, OVER) }, uUwCol: { value: new THREE.Vector4() },
     uUwAbs: { value: new THREE.Vector3(...UNDER.absorb) }, uUwTint: { value: new THREE.Vector3(...UNDER.tint) },
     uUwCam: { value: new THREE.Vector3() }, uUwFwd: { value: new THREE.Vector3() }, uUwRx: { value: new THREE.Vector3() }, uUwRy: { value: new THREE.Vector3() },
     uUwFog: { value: new THREE.Vector2(UNDER.fog.near, UNDER.fog.far) },
@@ -92,7 +98,7 @@ function lensPost(post, shore) {
     uUwWTime: WATER.uWTime, uUwRipple: WATER.uRippleTex, uUwShore: { value: shore.tex }, uUwShoreBox: { value: shore.box },
   };
   const at = src.indexOf('void main(){');
-  m.fragmentShader = src.slice(0, at) + DECL + '\n' + src.slice(at).replace(ANCHOR_LENS, ANCHOR_LENS + LENS + '\n').replace(ANCHOR_BODY, ANCHOR_BODY + BODY + '\n');
+  m.fragmentShader = src.slice(0, at) + DECL + '\n' + src.slice(at).replace(ANCHOR_LENS, ANCHOR_LENS + LENS + '\n').replace(ANCHOR_BODY, BODY + '\n' + ANCHOR_BODY);
   Object.assign(m.uniforms, U);
   m.needsUpdate = true;
   return U;
@@ -106,7 +112,6 @@ function seaShore(scene) {
   return shore;
 }
 
-const OVER = 0, UNDER_ALL = 1, SPLIT = 2;
 /** The meniscus is drawn this far past the lens edge (a share of the near plane's half height), so it slides off screen instead of blinking off. */
 const MARGIN = 1.15;
 
