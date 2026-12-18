@@ -103,7 +103,7 @@ export const prof = {
     }
     this.mark = t;
   },
-  /** Takes list's programs as built outside play (the warm-up after a context restore), so no frame reports them. */
+  /** Takes list's programs as built outside play (the boot's last warm and draw before unlock, the warm-up after a context restore), so no frame reports them. */
   absorb(list) {
     for (const p of list) this.seen.add(p);
   },

@@ -42,4 +42,4 @@ export const DIVE_OPEN = false;
 
 // Hidden aircraft (world/craftdata.js): the floatplane off the southwest coast and the helicopter in Ecological
 // Reserve #74. Off builds neither craft and the region refuses their events. `?craft` on localhost shows them while off.
-export const CRAFT_OPEN = false;
+export const CRAFT_OPEN = true;
