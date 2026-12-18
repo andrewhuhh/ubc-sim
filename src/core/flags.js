@@ -43,3 +43,8 @@ export const DIVE_OPEN = false;
 // Hidden aircraft (world/craftdata.js): the floatplane off the southwest coast and the helicopter in Ecological
 // Reserve #74. Off builds neither craft and the region refuses their events. `?craft` on localhost shows them while off.
 export const CRAFT_OPEN = true;
+
+// The lazy warm-up (core/perf.js lazyWarm): where the driver links in the background and off the iOS boot profile, only
+// the shaders near the spawn and the title shot are built before Play, the rest right after it. Off builds them all
+// behind the loading screen, as iOS does. `?warm=all` or `?warm=lazy` overrides it for one load.
+export const LAZY_WARM = true;
