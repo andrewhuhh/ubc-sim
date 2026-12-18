@@ -216,7 +216,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 
 @media (orientation: portrait) {
-  body.touch #chat.open { top: max(var(--t-l1), var(--t-a0)); width: min(340px, calc(100vw - var(--sl) - var(--t-side) - var(--ui-s2))); }
+  body.touch #chat.open { top: max(var(--t-l1), var(--t-a0)); width: min(340px, calc(100vw - var(--sl) - var(--t-side) - var(--ui-s7) * 2 - var(--ui-s2) * 2)); }
   body.touch:has(#toast:not([hidden])) #chat.open { top: max(calc(var(--t-l1) + var(--t-toast-h, 0px)), var(--t-a0)); }
   body.touch { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
   body.touch:has(#touch:not(.fish, .pb, .fight)):has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz, #toast:not([hidden]) .note-acts) { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s4)); }
