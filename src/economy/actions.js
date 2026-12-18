@@ -53,7 +53,7 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * own acts instead (see apply). A source marked `server` is paid only by server code through grant()
  * (server/econ.js), never from POST /api/econ: `courier` is a delivery's pay (server/courier.js, paid once per job by
  * grantOnce): $40 at once, then $30 an hour, under COURIER's daily job caps; `courierq` pays quoted jobs (COURIER_QUOTES,
- * COURIER_FARES): $300 at once, then $14 a minute, at most $30 a drop (a Nearby Gold fare with its whole tip); `fight` is a ball fight round's placing
+ * COURIER_FARES): $300 at once, then $14 a minute, at most $45 a drop (above the longest Far route's Gold fare with its whole tip); `fight` is a ball fight round's placing
  * (server/fightpay.js), its meter a token bucket, not a daily cap ($75 burst refilling 52¢ a minute, up to $748.80 over 24 h).
  */
 export const PAYOUTS = {
@@ -68,7 +68,7 @@ export const PAYOUTS = {
   choir: { max: 4000, burst: 8000, perMin: 3000 },
   fight: { max: 2500, burst: 7500, perMin: 52, server: true },
   courier: { max: 3000, burst: 4000, perMin: 50, server: true },
-  courierq: { max: 3000, burst: 30000, perMin: 1400, server: true },
+  courierq: { max: 4500, burst: 30000, perMin: 1400, server: true },
 };
 
 /**

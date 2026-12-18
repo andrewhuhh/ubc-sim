@@ -3,7 +3,7 @@ import { PAINT } from './paint.js';
 import { WATER, shoreOf } from './water.js';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 
-// The sea floor and the water around a swimmer under the ocean (built by world/world.js only with core/flags.js DIVE_OPEN). One
+// The sea floor and the water around a swimmer under the ocean (built by render/underwater.js only with core/flags.js DIVE_OPEN). One
 // prebuilt mesh, one program, one draw: a grid of SEABED.cells cells SEABED.step m apart that snaps to the camera on that
 // step, its outer ring pushed out to SEABED.far, a flat ceiling at the waterline (Snell's window from below) and a skirt
 // closing the box. The vertex shader reads the floor from the ocean's own depth texture (render/water.js shoreTexture,
@@ -11,7 +11,11 @@ import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 // the floor stays put as the grid follows the swimmer. The terrain mesh leaves out triangles deeper than 0.6 m
 // (world/terrain.js DRY); the floor draws from SEABED.join down, so the two overlap instead of leaving a hole.
 // Within `lift` m under the waterline the ceiling lifts to stay past the camera's near plane, so the view never clips through
-// it; render/underwater.js sets lift to 0 instead, since it splits the view at the waterline across the near plane.
+// it; render/underwater.js sets lift to 0 instead, since it splits the view at the waterline across the near plane, and
+// shares its lens (`uLens`, the waterline across the near plane in screen space, and the ray basis) so the ceiling only
+// draws on the lens's wet side, shaded from the pixel's own ray (a ceiling a few cm over the lens is too thin a sliver of
+// its 640 m quad to interpolate): a lens just under the surface still shows the sky above its meniscus. Without it (`uLensOn` 0) the
+// ceiling draws whenever the camera is under the waterline.
 export const SEABED = { cells: 48, step: 2, far: 320, join: 0.4, sink: 0.03, show: 0.3, clear: 18, lift: 0.2 };
 
 const N = SEABED.cells + 1;
@@ -72,7 +76,11 @@ const FRAG = `
 uniform sampler2D uShoreTex, uRippleTex;
 uniform vec4 uShoreBox;
 uniform vec3 uSkyTint, uDeep, uShallow, uSand;
-uniform float uWater, uWTime, uJoin, uClear;
+uniform float uWater, uWTime, uJoin, uClear, uNight;
+uniform vec4 uLens;
+uniform vec3 uLensFwd, uLensRx, uLensRy;
+uniform vec2 uLensPx;
+uniform float uLensOn;
 varying vec3 vW;
 varying float vKind;
 #include <logdepthbuf_pars_fragment>
@@ -88,7 +96,7 @@ void main() {
   float dist = length( view );
   vec3 dir = view / dist;
   float under = step( cameraPosition.y, uWater );
-  float day = clamp( dot( uSkyTint, vec3( 0.3, 0.55, 0.15 ) ) * 1.5, 0.04, 1.0 );
+  float day = clamp( dot( uSkyTint, vec3( 0.3, 0.55, 0.15 ) ) * 1.5, uNight, 1.0 );
   float camDepth = max( 0.0, uWater - cameraPosition.y );
   vec3 haze = mix( uDeep, uShallow, smoothstep( -0.4, 0.6, dir.y ) ) * day * exp( -camDepth * 0.05 );
   vec3 col;
@@ -103,13 +111,21 @@ void main() {
     col = sand * day * ( 0.35 + 0.65 * lightDown ) + vec3( 0.9, 1.0, 0.85 ) * caustic * day * 0.55;
     col = mix( col, haze, 1.0 - exp( -( dist + 0.5 * d ) / uClear ) );
   } else if ( vKind < 1.5 ) {
-    if ( under < 0.5 ) discard;
+    vec3 rd = dir;
+    float rl = dist;
+    if ( uLensOn > 0.5 ) {
+      vec2 n = gl_FragCoord.xy * uLensPx * 2.0 - 1.0;
+      if ( uLens.w < 0.5 || uLens.x + uLens.y * n.x + uLens.z * n.y > 0.0 ) discard;
+      rd = normalize( uLensFwd + n.x * uLensRx + n.y * uLensRy );
+      rl = camDepth / max( rd.y, 1e-3 );
+      haze = mix( uDeep, uShallow, smoothstep( -0.4, 0.6, rd.y ) ) * day * exp( -camDepth * 0.05 );
+    } else if ( under < 0.5 ) discard;
     vec2 s = rip( vW.xz * 0.05 + uWTime * vec2( 0.011, 0.006 ) ) + rip( vW.xz * 0.12 - uWTime * vec2( 0.004, 0.013 ) );
-    float up = clamp( dir.y + 0.08 * s.x, 0.0, 1.0 );
+    float up = clamp( rd.y + 0.08 * s.x, 0.0, 1.0 );
     float window = smoothstep( 0.62, 0.7, up );
     vec3 sky = mix( uSkyTint * 1.25, vec3( 1.0, 0.98, 0.9 ) * day * 1.6, pow( up, 18.0 ) * 0.6 );
     col = mix( uDeep * day * 0.85, sky, window );
-    col = mix( col, haze, 1.0 - exp( -dist / ( uClear * 2.0 ) ) );
+    col = mix( col, haze, 1.0 - exp( -rl / ( uClear * 2.0 ) ) );
   } else col = haze;
   gl_FragColor = vec4( col, 1.0 );
   #include <tonemapping_fragment>
@@ -126,6 +142,13 @@ export class Seabed {
       uWater: { value: WATER_LEVEL },
       uSink: { value: SEABED.sink },
       uLift: { value: SEABED.lift },
+      uLens: { value: new THREE.Vector4() },
+      uLensFwd: { value: new THREE.Vector3() },
+      uLensRx: { value: new THREE.Vector3() },
+      uLensRy: { value: new THREE.Vector3() },
+      uLensPx: { value: new THREE.Vector2(1, 1) },
+      uLensOn: { value: 0 },
+      uNight: { value: 0.04 },
       uJoin: { value: SEABED.join },
       uClear: { value: SEABED.clear },
       uDeep: { value: new THREE.Color('#0f4a5c') },

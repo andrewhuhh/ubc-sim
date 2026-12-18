@@ -330,22 +330,25 @@ const windowOpen = () => new Promise((done) => {
   };
   poll();
 });
-export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS, serial = IOS_BOOT, count = false }) {
+export async function precompile(renderer, scene, camera, { shadows, target, materials = [], pairs = [], sliceMs = BOOT_SLICE_MS, serial = IOS_BOOT, count = false, near = null, rest = null }) {
   const stand = STAND(), objects = [...pairs], lights = [];
   for (const m of materials) objects.push(...standIns(m, stand));
+  const own = new Set(objects);
   scene.traverse((o) => {
     if (o.isDirectionalLight) lights.push(o);
-    else if (DRAWN(o)) objects.push(o);
+    else if (DRAWN(o) && (!near || near(o))) objects.push(o);
   });
+  if (rest) objects.sort((a, b) => rest.order(a) - rest.order(b));
   const all = new Set();
   for (let i = 0; i < objects.length;) {
+    if (rest) WARM.task = true;
     const end = performance.now() + sliceMs, enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
     const cast = lights.map((l) => l.castShadow);
     renderer.setRenderTarget(target);
     renderer.shadowMap.enabled = shadows;
     for (const l of lights) l.castShadow = shadows;
     do {
-      const slice = objects.slice(i, (i += serial ? SERIAL_OBJECTS : 64)), swapped = [];
+      const slice = objects.slice(i, (i += serial ? SERIAL_OBJECTS : 64)).filter((o) => !rest || own.has(o) || inScene(o, scene)), swapped = [];
       for (const o of slice) {
         if (o.isMesh && !o.geometry.attributes.position) {
           swapped.push([o, o.geometry]);
@@ -369,8 +372,9 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
     lights.forEach((l, k) => { l.castShadow = cast[k]; });
     renderer.shadowMap.enabled = enabled;
     renderer.setRenderTarget(was);
+    if (rest) rest.built((WARM.task = false));
     if (count) setPart(0.95 * i / objects.length);
-    if (serial) crumbNote((count ? 'c' : 'e') + i + '/' + objects.length + ' w' + linking.size);
+    if (serial && !rest) crumbNote((count ? 'c' : 'e') + i + '/' + objects.length + ' w' + linking.size);
     if (serial) await windowOpen();
     if (i < objects.length) await nextTask();
   }
@@ -390,6 +394,8 @@ export async function precompile(renderer, scene, camera, { shadows, target, mat
  * task setting and restoring the whole warm-up state itself.
  */
 const SLICE_BYTES = IOS_BOOT ? 4 << 20 : 8 << 20, SLICE_OBJECTS = IOS_BOOT ? 50 : 400, WARM_LAYER = 31;
+/** warmRest's draws in play: a task of at most REST_SLICE_MS, slices of at most REST_OBJECTS objects or REST_BYTES of geometry, so no frame waits on a big upload. */
+const REST_SLICE_MS = 4, REST_OBJECTS = 40, REST_BYTES = 1 << 20;
 /** The iOS boot profile's warm-up draws per task: a short burst, then gl.finish(), so uploads never queue far ahead of the GPU. */
 const IOS_SLICE_MS = 12;
 let DREW = new WeakSet();
@@ -462,7 +468,7 @@ function gpuOnly(o) {
   for (const a of list) a.onUpload(dropArray);
   o.raycast = noRaycast;
 }
-async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [], count = false }) {
+async function drawAll(renderer, scene, camera, { shadows, sceneTarget, materials = [], pairs = [], count = false, near = null, rest = null }) {
   const stand = STAND(), slices = [], bit = 1 << WARM_LAYER, extra = new THREE.Group();
   const drawable = (m) => {
     const u = renderer.properties.get(m).uniforms;
@@ -479,7 +485,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
       let b = 0;
       for (const a of Object.values(o.geometry?.attributes ?? {})) b += a.array?.byteLength ?? 0;
       b += o.geometry?.index?.array.byteLength ?? 0;
-      if (!cur || cur.objects.length >= SLICE_OBJECTS || (bytes + b > SLICE_BYTES && cur.objects.length)) {
+      if (!cur || cur.objects.length >= (rest ? REST_OBJECTS : SLICE_OBJECTS) || (bytes + b > (rest ? REST_BYTES : SLICE_BYTES) && cur.objects.length)) {
         slices.push((cur = { kind, objects: [] }));
         bytes = 0;
       }
@@ -489,7 +495,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   };
   const plain = [];
   scene.traverse((o) => {
-    if (!DRAWN(o) || !o.layers.test(camera.layers) || DREW.has(o)) return;
+    if (!DRAWN(o) || !o.layers.test(camera.layers) || DREW.has(o) || (near && !near(o))) return;
     if (o.parent !== extra) DREW.add(o);
     plain.push(o);
   });
@@ -499,7 +505,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (!g.boundingBox) g.computeBoundingBox();
   }
-  if (FREE_CANVASES) {
+  if (FREE_CANVASES && !rest) {
     const maps = new Set(), take = (m) => {
       for (const v of Object.values(m)) if (v?.isTexture) maps.add(v);
       for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) maps.add(u.value);
@@ -509,6 +515,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     for (const pair of pairs) take(pair[1]);
     releaseCanvases(renderer, maps);
   }
+  if (rest) plain.sort((a, b) => rest.order(a) - rest.order(b));
   fill(plain, 'plain');
   for (const pair of pairs) if (drawable(pair[1])) slices.push({ kind: 'pair', objects: [pair[0]], material: pair[1] });
   const setClip = (v, on) => {
@@ -544,7 +551,8 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
   const began = performance.now();
   for (let k = 0; k < slices.length;) {
     if (count && IOS_BOOT) crumbNote('d' + k + '/' + slices.length + ' t' + renderer.info.memory.textures + ' g' + renderer.info.memory.geometries + ' ' + Math.round((performance.now() - began) / 1000) + 's');
-    const end = performance.now() + (IOS_BOOT ? IOS_SLICE_MS : BOOT_SLICE_MS), state = [], lights = [], empty = [];
+    if (rest) WARM.task = true;
+    const end = performance.now() + (rest ? REST_SLICE_MS : IOS_BOOT ? IOS_SLICE_MS : BOOT_SLICE_MS), state = [], lights = [], empty = [];
     scene.traverse((o) => {
       state.push([o, o.visible, o.frustumCulled, o.layers.mask]);
       if (o.isDirectionalLight) lights.push([o, o.castShadow]);
@@ -563,7 +571,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     renderer.shadowMap.enabled = shadows;
     setClip(new THREE.Vector4(0, 0, 1, 1), true);
     renderer.setRenderTarget(sceneTarget);
-    do draw(slices[k]);
+    do draw(rest ? { ...slices[k], objects: slices[k].objects.filter((o) => o.parent === extra || inScene(o, scene)) } : slices[k]);
     while (++k < slices.length && performance.now() < end);
     setClip(scissor, test);
     renderer.setRenderTarget(prev);
@@ -577,6 +585,7 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget, material
     }
     for (const [o, g] of empty) o.geometry = g;
     if (IOS_BOOT) renderer.getContext().finish();
+    if (rest) rest.built((WARM.task = false));
     if (count) setPart(k / slices.length);
     if (k < slices.length) await nextTask();
   }
@@ -605,12 +614,14 @@ function pin(renderer) {
  * everything so buffers and textures are uploaded. All of it happens behind the loading screen, with or without
  * KHR_parallel_shader_compile: a browser that compiles in the background can still stall every frame while its
  * compile queue drains (Safari), so play doesn't compile. The other shadow state's variants (about 260 programs at
- * low) are left for when the Shadows setting changes.
+ * low) are left for when the Shadows setting changes. With `near` (an object filter, lazyWarm), only the scene objects
+ * it passes are compiled and drawn and `materials` are left out: warmRest builds the rest after unlock.
  */
-export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null }) {
+export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs = [], screen = null, sceneTarget = null, near = null }) {
   const pairList = typeof pairs === 'function' ? pairs() : pairs;
+  if (near) materials = [];
   const jobs = [
-    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList, count: true }),
+    precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, pairs: pairList, count: true, near }),
   ];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
@@ -626,7 +637,7 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], pairs
   }
   return Promise.all(jobs).then(() => {
     bootMark('link');
-    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList, count: true });
+    return drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, pairs: pairList, count: true, near });
   });
 }
 
@@ -649,4 +660,76 @@ export function rewarmOnRestore(canvas, warm) {
  * The warm-up for what joined the scene after warmUp's draw and before Play (paint tiles that landed late, the shore
  * dressing): draws, and so compiles, only the objects warmUp hasn't drawn. Await it before unlocking play.
  */
-export const warmLate = (renderer, scene, camera, { shadows, sceneTarget = null }) => drawAll(renderer, scene, camera, { shadows, sceneTarget });
+export const warmLate = (renderer, scene, camera, { shadows, sceneTarget = null, near = null }) => drawAll(renderer, scene, camera, { shadows, sceneTarget, near });
+
+/**
+ * Whether this load warms lazily: only what is near the title shot and the spawn before unlock (warmUp's `near`), the
+ * rest after it (warmRest). Only where the driver links in the background (KHR_parallel_shader_compile) and never on
+ * the iOS boot profile, whose browser stalls frames while its compile queue drains; LAZY_WARM in core/flags.js is the
+ * switch and `?warm=all` or `?warm=lazy` override it for one load (`lazy` even without the extension, for tests).
+ */
+export function lazyWarm(renderer, on) {
+  const q = new URLSearchParams(location.search).get('warm');
+  if (q === 'all' || FREE_CANVASES) return false;
+  if (q === 'lazy') return true;
+  return on && !IOS_BOOT && renderer.extensions.has('KHR_parallel_shader_compile');
+}
+
+/** How far from the spawn and the title shot the lazy warm builds before unlock, in metres: past every preset's near detail ranges. */
+export const WARM_NEAR = 250;
+
+/** An object filter for warmUp's `near`: objects whose bounds come within `r` m of any of `points` (Vector3s, read when called). */
+export function nearTo(points, r) {
+  const sphere = new THREE.Sphere();
+  return (o) => {
+    const s = boundsOf(o, sphere);
+    return !s || points.some((p) => s.center.distanceTo(p) - s.radius <= r);
+  };
+}
+
+/** Distance from `point` to o's bounds (0 inside, Infinity when it has none), warmRest's order. */
+export function distanceFrom(point) {
+  const sphere = new THREE.Sphere();
+  return (o) => {
+    const s = Array.isArray(o) ? null : boundsOf(o, sphere);
+    return s ? Math.max(0, s.center.distanceTo(point) - s.radius) : Array.isArray(o) ? 0 : Infinity;
+  };
+}
+
+function boundsOf(o, sphere) {
+  if (o.isInstancedMesh) {
+    if (!o.boundingSphere) o.computeBoundingSphere();
+    sphere.copy(o.boundingSphere);
+  } else {
+    const g = o.geometry;
+    if (!g?.attributes?.position?.count) return null;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    sphere.copy(g.boundingSphere);
+  }
+  o.updateWorldMatrix(true, false);
+  return sphere.applyMatrix4(o.matrixWorld);
+}
+
+const inScene = (o, scene) => {
+  for (let p = o; p; p = p.parent) if (p === scene) return true;
+  return false;
+};
+
+/** Whether warmRest has started, a task of it is running and it has finished; tools/boot-test.mjs reads it as window.ubcWarm, so links inside a task aren't counted as compiled in play. */
+export const WARM = { started: false, task: false, done: false };
+if (typeof window !== 'undefined') window.ubcWarm = WARM;
+
+/**
+ * The lazy warm's second half, after unlock: everything warmUp's `near` left out (the rest of the scene, nearest
+ * `from` first, and the stand-ins of `materials`), compiled a few objects at a time with at most LINK_WINDOW programs
+ * linking in the background, then drawn once each in small slices so their buffers and textures upload a little at a
+ * time. Each task ends with `built()`, so the frame loop's shader report (core/diag.js prof.absorb) takes what it built
+ * as planned rather than compiled in play. Objects that left the scene meanwhile are skipped.
+ */
+export async function warmRest(renderer, scene, camera, { shadows, materials = [], sceneTarget = null, from, built = () => {} }) {
+  WARM.started = true;
+  const rest = { order: distanceFrom(from), built };
+  await precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials, sliceMs: REST_SLICE_MS, serial: true, rest });
+  await drawAll(renderer, scene, camera, { shadows, sceneTarget, materials, rest });
+  WARM.done = true;
+}

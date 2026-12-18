@@ -46,7 +46,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, precompile, warmUp, warmLate, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
+import { Quality, precompile, warmUp, warmLate, warmRest, lazyWarm, nearTo, WARM_NEAR, benchmark, benchTier, rewarmOnRestore } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { RingLight } from './render/ringlight.js';
 import { Backdrop } from './render/backdrop.js';
@@ -167,7 +167,7 @@ import { FightNudge, zoneSnap } from './activities/ballfight/fightnudge.js';
 import { Notices, joinNote, waveNote, friendNote, partyNote, messageNote, callNote, flipNote, whoNote, openNote, visitNote, visitAskNote } from './ui/notices.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district } from './core/district.js';
-import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN, SHOP_OPEN, CRAFT_OPEN } from './core/flags.js';
+import { BALLFIGHT_OPEN, RESIDENCES_OPEN, POSTERS_OPEN, SHOP_OPEN, CRAFT_OPEN, LAZY_WARM } from './core/flags.js';
 import { Lobbies } from './activities/residences/lobby.js';
 import { Units, homeSpawn } from './activities/residences/units.js';
 import { Realm } from './activities/residences/realm.js';
@@ -2098,9 +2098,10 @@ const playSample = playSampler({ renderer, gpuTime, dev: TOUCH ? 'touch' : 'desk
 const warmMaterials = [...highlight.materials, ...(rapture?.materials ?? []), ...interiors.materials, ...shopStaff.materials, ...hubFolk.materials, ...quests.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...valet.materials, ...hubs.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...fungi.materials, ...seascape.materials, ...charters.materials, ...(crafts?.materials ?? []), ...aircraft.materials, ...posters.materials, ...marks.materials, ...units.materials, ...sky.clouds.materials, ...fight.materials, ...mp.players.materials, ...carry.materials, ...courier.materials, displayMaterial(), backdrop.material].filter(Boolean);
 const lookWarm = warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).then(() => shopPhone?.warm()).catch(() => {});
 const warmArgs = () => ({ shadows: !!QUALITY.shadows, materials: warmMaterials, pairs: () => mp.players.fadePairs(avatar), screen: lookScreen(post), sceneTarget: post.scene });
+const lazy = lazyWarm(renderer, LAZY_WARM), warmNear = lazy ? nearTo([P.pos, camera.position], WARM_NEAR) : null;
 const restoring = rewarmOnRestore(canvas, () => warmUp(renderer, scene, camera, warmArgs()).then(() => prof.absorb(renderer.info.programs)));
 const warming = Promise.all([
-  warmUp(renderer, scene, camera, warmArgs()).then(() => sky.clouds.prime(renderer)),
+  warmUp(renderer, scene, camera, { ...warmArgs(), near: warmNear }).then(() => sky.clouds.prime(renderer)),
   lookWarm,
   import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
   decorPhone?.warm().catch(() => {}),
@@ -2452,7 +2453,7 @@ skyEvents.prepareSound();
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
 await settle(Promise.all([dressed, bootFinish({ renderer, scene, camera, world, quality, heightAt, teleport, start: () => start(true) })]).then(endPrefetch).then(closeOffThread));
 hubs.prime();
-await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene });
+await warmLate(renderer, scene, camera, { shadows: !!QUALITY.shadows, sceneTarget: post.scene, near: warmNear });
 world.near.settle(intro.near(P.pos));
 post.render(scene, camera);
 prof.absorb(renderer.info.programs);
@@ -2460,6 +2461,7 @@ prof.ownerOf = programOwner(renderer, scene);
 phone.setStatus('', true);
 loaded();
 booting = false;
+if (lazy) warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, sceneTarget: post.scene, from: P.pos, built: () => prof.absorb(renderer.info.programs) }).catch((e) => console.warn('[warm] the rest of the warm-up failed: ' + e.message));
 funnelLoaded({
   where: () => (state === 'intro' ? (phone.screen === 'onboard' ? 'onboard' + (phone.step | 0) : 'title') : state !== 'play' ? 'menu' : held.active === 'phone' ? 'phone' : held.active ? 'menu' : focused() ? 'busy' : 'play'),
   probe: () => ({ x: P.pos.x, z: P.pos.z, chat: mp.chat.saidAt > -Infinity, peers: mp.net.peers.size, near: !!hud.nearId && mp.net.peers.has(hud.nearId), tier: resolvedTier(graphics), busy: (id) => engaged[id]() }),
