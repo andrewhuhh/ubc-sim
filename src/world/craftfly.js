@@ -34,11 +34,11 @@ const G = 9.81, TAU = Math.PI * 2;
  * held against the motion, `side` the sideways drag, `carry` the share of a yaw the velocity turns with and `slip`
  * the sideways speed's time constant (s), both at full share from `coord` m/s forward, `lift` the vertical
  * acceleration, `yawAcc` rad/s², `cushion` the ground effect's height in rotor radii, `hover` the height kept over
- * ground it may not set down on.
+ * ground it may not set down on, `wet` over water (clear of the log booms' tops).
  */
 export const FLY = {
   plane: { thrust: 6.5, hull: 0.36, hump: 3.9, plane: 14, step: 2.4, water: 1.15, throttle: 0.6, rudder: 1, scrape: 6, pitchRate: 0.4, rollRate: 1.4, trim: 0.25, drop: 0.35, hold: 0.15, flare: 4.5, flarePitch: 0.08, flareRate: 1, flareSink: 2.4, vAcc: 7, side: 3, turn: 2.5 },
-  heli: { accel: 5, brake: 3.5, stop: 11, side: 2, carry: 0.6, slip: 0.35, coord: 12, lift: 8, yawAcc: 3, attRate: 1.5, cushion: 1.5, hover: 0.4 },
+  heli: { accel: 5, brake: 3.5, stop: 11, side: 2, carry: 0.6, slip: 0.35, coord: 12, lift: 8, yawAcc: 3, attRate: 1.5, cushion: 1.5, hover: 0.4, wet: 0.6 },
   /** A collision's bounce (restitution) and the seconds of RECOVER that follow, when the craft levels itself. */
   bounce: 0.25, recover: 0.8,
   /** Meeting anything faster than this (m/s) closes the floatplane's throttle. */
@@ -116,7 +116,8 @@ const NO_FEET = [];
 /**
  * Where craft i at (x, z) heading a rests on its feet (SHAPE.feet, the helicopter's skids) over the surface env gives,
  * into out: the plane through the feet that a rigid craft settles onto (the lowest origin with no foot under the
- * surface), as { y (the origin's height), pitch, roll, slope (its rise over run), top (the highest foot's ground), ok
+ * surface), as { y (the origin's height), pitch, roll, slope (its rise over run), top (the highest foot's ground), wet
+ * (that highest is water), ok
  * (it may set down: no water under it, the plane no steeper than FLIGHT.slope, both doors' steps on ground near the
  * skids, the belly and the tail clear), sx, sz (a ledge under a foot or door step: the way off it, toward the side its centre is
  * on; 0 without), lift (over a ledge, the origin's height over the highest of them: a craft holds its hover over it
@@ -128,17 +129,21 @@ export function support(i, x, z, a, env, out = {}) {
   if (out.i === i && out.x === x && out.z === z && out.a === a && out.env === env) return out;
   const S = SHAPE[CRAFTS[i].kind], F = S.feet || NO_FEET, n = F.length, c = Math.cos(a), sn = Math.sin(a);
   const H = (out.h ||= []);
-  let water = false, top = -Infinity;
+  let water = false, wet = false, top = -Infinity;
   for (let k = 0; k < n; k++) {
     const sf = env.surface(x + F[k][0] * c + F[k][1] * sn, z - F[k][0] * sn + F[k][1] * c);
     H[k] = sf.h;
     if (sf.water) water = true;
-    if (sf.h > top) top = sf.h;
+    if (sf.h > top) {
+      top = sf.h;
+      wet = sf.water;
+    }
   }
   const mid = env.surface(x, z), hc = mid.h;
   if (mid.water) water = true;
   if (!n) {
     top = hc;
+    wet = mid.water;
     H.length = 0;
   }
   let best = Infinity, p = 0, q = 0;
@@ -189,8 +194,11 @@ export function support(i, x, z, a, env, out = {}) {
   }
   const pitch = -Math.atan(q);
   const lift = drop > SUPPORT.ledge ? restOn(i, peak, false) : -Infinity;
-  return Object.assign(out, { i, x, z, a, env, y: restOn(i, best, false), pitch, roll: Math.atan(p * Math.cos(pitch)), p, q, slope, top, ok, sx, sz, lift, feet: F });
+  return Object.assign(out, { i, x, z, a, env, y: restOn(i, best, false), pitch, roll: Math.atan(p * Math.cos(pitch)), p, q, slope, top, wet, ok, sx, sz, lift, feet: F });
 }
+
+/** The height the helicopter holds over support sup where it may not set down: FLY.heli.wet over water, else hover. */
+const hover = (sup) => (sup.wet ? FLY.heli.wet : FLY.heli.hover);
 
 /** The height craft origin rests at on support sup (support()) at attitude pitch, roll: its lowest foot on the surface. */
 export function restAt(sup, pitch, roll) {
@@ -400,7 +408,7 @@ function surface(s, env, px, py, pz) {
 /**
  * The helicopter over the surface after it moved from (px, py, pz): its lowest skid point at its attitude meets the
  * ground (support, restAt). Landed, it rests there and leans with the ground. Over ground it may not set down on
- * (water, too steep, a door over a drop, the tail rotor in the ground) it holds FLY.heli.hover above it, sliding off a
+ * (water, too steep, a door over a drop, the tail rotor in the ground) it holds its hover above it (FLY.heli.wet over water), sliding off a
  * ledge; anywhere else it sets down gently or bounces. Rising, the ground only pushes it up (lifting off a slope it
  * pivots on its uphill skid as it levels).
  */
@@ -416,7 +424,7 @@ function skids(s, env, px, py, pz) {
     }
     s.onGround = false;
   }
-  const over = sup.lift + FLY.heli.hover, hold = s.y > over - 2 ? Math.max(rest + FLY.heli.hover, over) : rest + FLY.heli.hover;
+  const over = sup.lift + FLY.heli.hover, hold = s.y > over - 2 ? Math.max(rest + hover(sup), over) : rest + hover(sup);
   if (!sup.ok && s.y < hold && s.y > rest - 2) {
     s.y = hold;
     s.vy = Math.max(s.vy, 0);
@@ -530,7 +538,7 @@ function right(s, env) {
   if (s.kind === HELI) {
     const sup = support(s.i, s.x, s.z, s.a, env, (s.sup ||= {}));
     if (s.y <= restAt(sup, 0, 0) + 0.5) {
-      s.y = sup.ok ? sup.y : restAt(sup, 0, 0) + FLY.heli.hover;
+      s.y = sup.ok ? sup.y : restAt(sup, 0, 0) + hover(sup);
       s.onGround = sup.ok;
       if (sup.ok) [s.pitch, s.roll] = [sup.pitch, sup.roll];
     }

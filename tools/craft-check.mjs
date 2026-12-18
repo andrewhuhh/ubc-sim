@@ -258,6 +258,7 @@ const treeObstacles = homeTrees.filter((t) => Math.hypot(t.x - HP.x, t.z - HP.z)
   wt.onGround = false;
   run(wt, 60 * 20, () => ({ c2: -1 }), wet, 'water');
   if (wt.onGround || wt.y < T.WATER_LEVEL) fail('helicopter: set down on water');
+  if (Math.abs(wt.y - T.WATER_LEVEL - F.FLY.heli.wet) > 0.01) fail('helicopter: holds its skids ' + (wt.y - T.WATER_LEVEL).toFixed(2) + ' m over water, not FLY.heli.wet');
 }
 
 // ---- Handling ----
