@@ -106,6 +106,7 @@ Where the time goes, in ms per step:
 Findings:
 
 - On a real GPU, **shader warm-up is 56% of time to interactive** (9.6 of 17.3 s) and the world build is 17% (3.0 s). Streaming shortens the build; it does nothing for warm-up, which is driven by the program count (404 on high). Fewer material variants is a separate, larger boot win.
+- Lazy warm-up (2026-12-17, `LAZY_WARM` in `core/flags.js`, `core/perf.js` `lazyWarm`): where the driver links in the background (KHR_parallel_shader_compile) and off the iOS boot profile, `warmUp` and `warmLate` build only objects within `WARM_NEAR` (250 m) of the spawn and the title shot, and `warmRest` builds the rest after Play in 4 ms tasks, nearest first. In the software-rendered CI boot (low, `?warm=lazy`) Play came at 45 s instead of 56 s (forced draw 20 s instead of 35 s). `?warm=all` turns it off for one load; `tools/boot-test.mjs --warm lazy` checks it.
 - The world build is one synchronous 3–4.5 s main-thread block. The heaviest builders are landmarks, roads/areas, terrain and trees, which together are 63% of it.
 - Data download is not the bottleneck: 2.9 MB raw, 1.4 MB gzipped (campus.json 734 KB, lots.json 96 KB, terrain.bin 613 KB, already compressed).
 

@@ -72,7 +72,7 @@ const jobView = (r) => ({ id: r.job, tier: r.tier, from: r.from_id, to: r.to_id,
 
 /** Whether jobs are taken on a guaranteed quote (migration 0067). Off keeps the listed-pay rules; a quoted job keeps its quote either way. */
 export const quotesOn = (env) => env.COURIER_QUOTES === '1';
-/** Whether offer `b` is taken on a quote: while quotes are on, the tiers COURIER_FARES prices (Nearby); others keep listed pay. */
+/** Whether offer `b` is taken on a quote: while quotes are on, the tiers COURIER_FARES prices; others keep listed pay. */
 export const quotedTier = (env, b) => quotesOn(env) && !!COURIER_FARES[b.tier];
 /**
  * The day's job limits for offer `b`: COURIER_FARES' for a quoted tier, COURIER's for the rest. Both count the same
