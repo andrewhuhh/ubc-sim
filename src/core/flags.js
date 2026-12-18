@@ -1,5 +1,12 @@
 // Feature switches. Pure, so tools and the Worker can import them.
-export const MASTERY_OPEN = false;
+
+// Rod mastery (activities/fishing/mastery.js, ui/inventory/mastery.js): the Predator Rig's skill paths, rod XP from its
+// landings and bound account points from level. Off hides Mastery and the account points, and the server neither credits
+// rod XP nor freezes a build at cast. The Worker's MASTERY_OPEN var overrides the flag on the server: '1' opens, '0'
+// closes (masteryOpen).
+export const MASTERY_OPEN = true;
+/** Whether the server runs rod mastery: the Worker's MASTERY_OPEN var when it is '1' or '0', else the flag. */
+export const masteryOpen = (env) => (env?.MASTERY_OPEN === '1' || env?.MASTERY_OPEN === '0' ? env.MASTERY_OPEN === '1' : MASTERY_OPEN);
 
 // Residences (activities/residences/): the lobby noticeboards, mailboxes and unit interiors. Off hides them; the
 // economy's acts run either way. `?residences` on localhost shows them while off.
