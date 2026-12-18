@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, CABIN, LANDED, landed, restOn, toWorld } from '../world/craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, CABIN, LANDED, landed, restOn, toWorld, boardSeat } from '../world/craftdata.js';
 import { setControls, SPIN } from '../world/craftmodels.js';
 import { craftSit, blankSit, seatRoot, seatEye, POSTURES } from './craftpose.js';
 
-// Seats in the hidden aircraft (world/craftdata.js SHAPE, server/crafts.js holds who sits where). E at a door takes its
-// first free seat, the controls first; E in a seat gets out at that door, only once the craft rests on the water or
-// the ground; the passenger key moves to the next free seat. Seated, the player rides rigidly in the seat as the craft
+// Seats in the hidden aircraft (world/craftdata.js SHAPE, server/crafts.js holds who sits where). E at either door
+// boards: the controls while they are free, else the door's first free seat (the region picks, craftdata boardSeat).
+// E in a seat gets out at that door, only once the craft rests on the water or the ground; the passenger key moves to the next free seat. Seated, the player rides rigidly in the seat as the craft
 // is drawn here, with their movement state drive = [craft, CABIN, seat, c0, c1, c2] (the pilot's live controls, or a
 // passenger's posture), and every other client draws them in the same seat of the craft as it draws it (net.steer).
 // Seat 0 hands the keys to player/pilot.js. Coming back after a reload ('cabin' from the region) puts the player back
@@ -71,7 +71,7 @@ export class Cabin {
     return landed(i, p.y, crafts.speed[i], sf);
   }
 
-  /** The door of craft i whose step the player stands by, with the first free seat it reaches: { i, door, seat }, or null. */
+  /** The door of craft i whose step the player stands by, with the seat boarding there takes (boardSeat): { i, door, seat }, or null. */
   near() {
     if (this.on) return null;
     const { crafts, player: P } = this.ctx;
@@ -81,8 +81,8 @@ export class Cabin {
       for (const d of S.doors) {
         const [x, y, z] = toWorld(p, d.lx, d.ly, d.lz, this._w);
         if (Math.hypot(P.pos.x - x, P.pos.z - z) > DOOR.reach || Math.abs(P.pos.y - y) > DOOR.up) continue;
-        const seat = d.seats.find((k) => !this.crew[i][k]);
-        if (seat !== undefined) return { i, door: d, seat, x, z };
+        const seat = boardSeat(this.crew[i], d.seats.find((k) => !this.crew[i][k]) ?? -1);
+        if (seat >= 0) return { i, door: d, seat, x, z };
       }
     }
     return null;
@@ -92,7 +92,7 @@ export class Cabin {
   target() {
     const n = this.near();
     if (!n) return null;
-    return { key: 'craft', x: n.x, z: n.z, r: 0.6, prompt: this.ctx.hint() + (n.seat === 0 ? ' Fly the ' : ' Board the ') + CRAFTS[n.i].name.toLowerCase(), act: () => this.claim(n.i, n.seat) };
+    return { key: 'craft', x: n.x, z: n.z, r: 0.6, prompt: this.ctx.hint() + (n.seat === 0 ? ' Fly the ' : ' Board the ') + CRAFTS[n.i].name.toLowerCase(), act: () => this.claim(n.i, n.seat, true) };
   }
 
   get prompt() {
@@ -112,8 +112,8 @@ export class Cabin {
     return -1;
   }
 
-  /** Asks the region for seat `seat` of craft i; offline, takes it. */
-  claim(i, seat) {
+  /** Asks the region for seat `seat` of craft i (board: boarding from outside, the region picks the seat); offline, takes it. */
+  claim(i, seat, board = false) {
     const { net, clock } = this.ctx;
     if (this.ask && performance.now() - this.ask.at < ASK) return;
     if (!net.tid) {
@@ -121,8 +121,8 @@ export class Cabin {
       if (this.on) this.crew[this.on.i][this.on.seat] = 0;
       return this.take(i, seat, null, clock());
     }
-    this.ask = { i, seat, at: performance.now() };
-    net.send('seat', [i, seat, 1]);
+    this.ask = { i, seat, board, at: performance.now() };
+    net.send('seat', [i, seat, board ? 2 : 1]);
   }
 
   /** E while seated: gets out once the craft rests. */
@@ -146,6 +146,7 @@ export class Cabin {
     const { player: P, tips } = this.ctx, was = this.on;
     if (was && was.seat === 0 && (was.i !== i || seat !== 0)) this.pilot.stop();
     this.on = { i, seat };
+    this.ctx.crafts.own = i;
     this.posture = seat === 0 ? 0 : (seat * 7 + i) % POSTURES.length;
     P.seat = { craft: i, seat };
     P.vel.set(0, 0, 0);
@@ -164,6 +165,7 @@ export class Cabin {
     if (tell && net.tid) net.send('seat', [on.i, on.seat, 0]);
     if (!net.tid) this.crew[on.i][on.seat] = 0;
     this.on = null;
+    crafts.own = -1;
     P.seat = null;
     P.deck = null;
     const S = SHAPE[CRAFTS[on.i].kind], d = S.doors.find((o) => o.seats.includes(on.seat)) || S.doors[0], p = crafts.poses[on.i];
@@ -173,21 +175,23 @@ export class Cabin {
     P.grounded = false;
   }
 
-  /** The region's 'crew' for a craft: [i, tid of seat 0, ...]. */
+  /**
+   * The region's 'crew' for a craft: [i, tid of seat 0, ...]. The seat it gives this player is the one they sit in (a
+   * board the region seated elsewhere, a change of seat); an ask stays open until answered or ASK ms old, as another
+   * seat's news can arrive before its answer.
+   */
   heardCrew(d, ms) {
     if (!Array.isArray(d) || !Number.isInteger(d[0]) || !this.crew[d[0]]) return;
     const i = d[0], c = this.crew[i], tid = this.ctx.net.tid;
     for (let k = 0; k < c.length; k++) c[k] = Number(d[k + 1]) || 0;
-    if (this.ask?.i === i) {
-      const a = this.ask;
-      if (tid && c[a.seat] === tid) {
-        this.ask = null;
-        return this.take(i, a.seat, null, ms);
-      }
-      if (c[a.seat]) this.ctx.toast?.('That seat is taken');
-      this.ask = null;
+    const mine = tid ? c.indexOf(tid) : -1, a = this.ask?.i === i && performance.now() - this.ask.at < ASK ? this.ask : null;
+    if (a) {
+      const got = a.board ? mine >= 0 : mine === a.seat, lost = !got && (a.board ? c.every(Boolean) : c[a.seat] > 0);
+      if (got || lost) this.ask = null;
+      if (lost) this.ctx.toast?.(a.board ? 'No free seat' : 'That seat is taken');
     }
-    if (this.on?.i === i && tid && c[this.on.seat] !== tid) this.leave(false);
+    if (mine >= 0 && (this.on ? this.on.i === i && this.on.seat !== mine : !!a)) return this.take(i, mine, null, ms);
+    if (this.on?.i === i && tid && mine < 0) this.leave(false);
   }
 
   /** A craft record from the region (net 'craft' event). */

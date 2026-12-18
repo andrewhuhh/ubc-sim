@@ -244,6 +244,89 @@ for (const i of [0, 1]) {
     crafts.reset();
   }
 }
+// Boarding an empty craft from either door takes the controls; online the region's seat is the one taken, even when
+// another seat's news arrives first; a full door side boards a free seat across the cabin.
+{
+  crafts.reset();
+  for (const c of cabin.crew) c.fill(0);
+  crafts.update(ms, P.pos);
+  for (const i of [0, 1]) {
+    const S = D.SHAPE[D.CRAFTS[i].kind], name = D.CRAFTS[i].id;
+    crafts.update(ms, crafts.poses[i]);
+    for (const d of S.doors) {
+      P.pos.set(...D.toWorld(crafts.poses[i], d.lx, d.ly, d.lz));
+      const t = cabin.target();
+      if (!t || !/Fly/.test(t.prompt)) fail(name + ': the door to seats ' + d.seats + ' of the empty craft offers "' + t?.prompt + '", not the controls');
+      t?.act();
+      if (cabin.on?.seat !== 0) fail(name + ': boarding the empty craft at the door to seats ' + d.seats + ' took seat ' + cabin.on?.seat);
+      cabin.leave(true);
+    }
+    net.tid = 7;
+    cabin.crew[i].fill(0);
+    const d = S.doors.find((o) => !o.seats.includes(0));
+    P.pos.set(...D.toWorld(crafts.poses[i], d.lx, d.ly, d.lz));
+    sent.length = 0;
+    cabin.ask = null;
+    cabin.target().act();
+    if (JSON.stringify(sent.at(-1)) !== JSON.stringify(['seat', [i, 0, 2]])) fail(name + ': boarding sends ' + JSON.stringify(sent.at(-1)) + ', not a board claim for the controls');
+    cabin.heardCrew([i, 9, 0, 0, 0, 0, 0].slice(0, S.seats.length + 1), ms);
+    if (cabin.on) fail(name + ': another player taking the controls seated this one');
+    cabin.heardCrew([i, 9, ...S.seats.slice(1).map((s, k) => (k + 1 === d.seats[0] ? 7 : 0))], ms);
+    if (cabin.on?.seat !== d.seats[0]) fail(name + ': the region seated this boarder in seat ' + d.seats[0] + ' after another took the controls first, but they sit in ' + cabin.on?.seat);
+    cabin.heardCrew([i, 9, ...S.seats.slice(1).map(() => 0)], ms);
+    if (cabin.on) fail(name + ': a crew without this player left them seated');
+    cabin.crew[i] = S.seats.map((s, k) => (k === 0 || d.seats.includes(k) ? 9 : 0));
+    const across = cabin.target();
+    if (!across || !/Board/.test(across.prompt)) fail(name + ': with the near side full, the door offers "' + across?.prompt + '"');
+    cabin.crew[i].fill(0);
+    cabin.ask = null;
+    net.tid = 0;
+  }
+}
+// The chase camera, in every seat of both craft and every third-person view: the camera's arm reaches out of the cabin
+// (it was stopped by the craft's own hull and sat in the back seats) and never ends inside a hull.
+{
+  const { CameraRig } = await import('../src/player/camera.js');
+  physics.extra.push(crafts);
+  crafts.reset();
+  crafts.update(ms, P.pos);
+  const views = [{ name: 'Close', dist: 4.2, side: 0.55 }, { name: 'Wide', dist: 8.5, side: 0.2 }, { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 }, { name: 'First person', fp: true }];
+  const camera = new THREE.PerspectiveCamera(77, 16 / 9, 0.1, 5000), cam = { view: 0, yaw: 0, pitch: 0.2, lastMouse: 0, shoulder: 1, ads: 0, fpView: false };
+  const body = { root: avatar.root, head: new THREE.Object3D(), w: { ground: 1, climb: 0, swim: 0, wallrun: 0 }, land: 0, tag: {}, setVisible() {}, hide() {}, show() {} };
+  const rig = new CameraRig({
+    camera, cam, views, player: P, bike: { speed: 0 }, avatar: body, vehicles: { cockpit() {}, view() {} }, physics, interiors: { inside: false }, clubGear: {}, knockcam: {},
+    settings: { shake: false, fov: 77, speedFx: 0 }, baseFov: 77, state: () => 'play', selfie: () => null, drone: () => null, focus: () => null, held: () => null,
+    flip: () => 0, rolling: () => false, tumble: () => null, speed: () => 0, surge: () => 0, speedFov: () => 0, fpArms: () => false, craft: () => cabin.view(),
+  });
+  const rows = [];
+  for (const i of [0, 1]) {
+    const S = D.SHAPE[D.CRAFTS[i].kind], name = D.CRAFTS[i].id;
+    crafts.update(ms, crafts.poses[i]);
+    for (let k = 0; k < S.seats.length; k++) {
+      cabin.take(i, k, null, ms);
+      for (const v of [0, 1, 2]) {
+        cam.view = v;
+        for (const yaw of [0, 1.2, Math.PI, -2]) {
+          cam.yaw = crafts.poses[i].a + Math.PI + yaw;
+          for (let f = 0; f < 90; f++) {
+            cabin.hold(0, 0, false, false, false);
+            ms += DT * 1000;
+            cabin.frame(ms, DT, true, net.peers, P.pos, false);
+            rig.update(DT);
+          }
+          const c = camera.position, view = cabin.view(), target = new THREE.Vector3(view.x, view.y + view.camH, view.z), arm = c.distanceTo(target);
+          const l = D.toCraft(crafts.poses[i], c.x, c.y, c.z), inside = S.hull.some((b) => l[0] > b[0] && l[0] < b[3] && l[1] > b[1] && l[1] < b[4] && l[2] > b[2] && l[2] < b[5]);
+          const want = v === 0 ? view.camDist : Math.max(views[v].dist, view.camDist * 1.6);
+          rows.push(arm / want);
+          if (arm < 0.85 * want || inside) fail(name + ' seat ' + k + ', ' + views[v].name + ' view, yaw ' + yaw.toFixed(1) + ': the chase camera is ' + arm.toFixed(2) + ' of ' + want.toFixed(1) + ' m from its target' + (inside ? ', inside the hull' : ''));
+        }
+      }
+      cabin.leave(false);
+    }
+  }
+  notes.push('chase camera: ' + rows.length + ' seat, view and angle cases, its arm at ' + Math.min(...rows).toFixed(2) + '–' + Math.max(...rows).toFixed(2) + ' of its length');
+  physics.extra.splice(physics.extra.indexOf(crafts), 1);
+}
 for (const n of notes) console.log('  ' + n);
 if (lostSeat) fail('a seated player\'s movement state lost the cabin seat after the charter deck pass in ' + lostSeat + ' frame(s)');
 if (fails.length) {

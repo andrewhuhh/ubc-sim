@@ -166,6 +166,55 @@ check('a remote driver who got off this frame is left where their own stream put
   assert.deepEqual(av.position.toArray(), [1, 2, 3]);
 });
 
+check('E at any seat of an empty vehicle takes the driver\'s seat (not of another player\'s own car); U still rides along; an occupied driver\'s seat leaves the passenger seat', () => {
+  const C = client('a'), { drive, P } = C, kinds = TYPES.filter((T) => T.seats.length > 1);
+  const items = kinds.map((T, k) => ({ T, slot: 900 + k, x: 0, y: 0, z: 0, a: 0.4, driver: null, pax: [], paint: 0 }));
+  assert.ok(['sedan', 'bus', 'motorcycle', 'rowboat', 'motorboat'].every((k) => kinds.some((T) => T.kind === k)), 'every kind with passengers is covered');
+  for (const it of items) {
+    C.vehicles.near = (x, z, fn) => fn(it);
+    it.T.seats.forEach((seat, i) => {
+      drive.local(it, seat.board[0], seat.board[1], P.pos);
+      P.pos.y = it.y;
+      it.driver = null;
+      drive.scan();
+      assert.equal(drive.cand, it, it.T.kind + ' seat ' + i + ': no vehicle in reach');
+      assert.equal(drive.candSeat, 0, it.T.kind + ': E at seat ' + i + "'s door of an empty vehicle takes seat " + drive.candSeat);
+      if (i) assert.ok(drive.paxCand === it && drive.paxSeat > 0 && /Ride along/.test(drive.prompt), it.T.kind + ': U no longer rides along from seat ' + i + "'s door");
+      if (i) {
+        Object.assign(it, { own: true, mine: false });
+        drive.scan();
+        assert.ok(drive.candSeat > 0, it.T.kind + ": someone else's own car offers its driver's seat from seat " + i + "'s door");
+        Object.assign(it, { own: false, mine: false });
+      }
+      it.driver = 'b';
+      drive.scan();
+      if (i) assert.ok(drive.cand === it && drive.candSeat > 0, it.T.kind + ': with a driver, seat ' + i + "'s door offers seat " + drive.candSeat);
+      it.driver = null;
+    });
+  }
+});
+
+check('two players boarding an empty car at once: one drives, the other is moved to a free seat; a late claim on a held driver\'s seat rides along', () => {
+  for (const late of [false, true]) {
+    const A = client('a'), B = client('b'), net = [];
+    for (const [C, other] of [[A, 'b'], [B, 'a']]) {
+      C.drive.ctx.send = (t, d, to) => to === other && net.push([C === A ? B : A, t, d, C.id]);
+      C.peers.set(other, { state: { x: 0, y: 0, z: 0 } });
+      C.drive.syncRemote(C.peers);
+    }
+    const flush = () => { for (let k = 0; k < 6 && net.length; k++) for (const [C, t, d, from] of net.splice(0)) if (t === 'seat') C.drive.claim(d, from); };
+    B.drive.enter(B.vehicles.items[CAR], 0);
+    if (late) {
+      flush();
+      B.drive.sat -= 1000;
+    }
+    A.drive.enter(A.vehicles.items[CAR], 0);
+    flush();
+    assert.deepEqual([A.drive.idx, B.drive.idx].sort(), [0, 1], (late ? 'late: ' : '') + 'seats ' + A.drive.idx + ' and ' + B.drive.idx);
+    if (late) assert.equal(B.drive.idx, 0, 'the driver seated first was moved by a late claim');
+  }
+});
+
 const posed = (seat) => {
   const av = new Avatar();
   for (let i = 0; i < 240; i++) av.animate(1 / 60, seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean });

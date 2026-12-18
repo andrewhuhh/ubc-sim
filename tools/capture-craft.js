@@ -1,8 +1,10 @@
 // The hidden aircraft's models, cockpits, cabins and seated bodies (world/craftmodels.js, player/craftpose.js):
-// craft=<float|heli>@<ext|rear|fp|fpfull|cabin|cut>. Builds both craft on the real materials after a warm-up with the
+// craft=<float|heli>@<ext|rear|fp|fpfull|cabin|cut|chase<seat>[w|d]>. Builds both craft on the real materials after a warm-up with the
 // materials they share with the game (the charters' paint, the wake's glass) and reports triangles, draw calls,
 // programs compiled after the warm-up, the bake's cost, the pilot's hand and foot reach errors, and how close each
-// seated body comes to the headliner and the cabin walls. Nothing loads the world.
+// seated body comes to the headliner and the cabin walls. chase<seat> is the third-person view of a player in that seat
+// as the game's CameraRig places it (Close; w Wide, d Drone) through Cabin.view, the craft's real hull test
+// (Crafts.prototype.blocked) standing in for the world's physics. Nothing loads the world.
 import * as THREE from 'three';
 
 const VIEWS = ['ext', 'rear', 'fp', 'fpfull', 'cabin', 'cut'];
@@ -18,7 +20,8 @@ const NEUTRAL = { c0: 0, c1: 0, c2: 0, throttle: 0.3 }, FULL = { c0: 1, c1: 1, c
 
 export async function craftShot(arg, SIZE, stage, frames) {
   const [which, view = 'ext'] = (arg || 'float@ext').split('@');
-  if (!['float', 'heli'].includes(which) || !VIEWS.includes(view)) throw new Error('craft=<float|heli>@<' + VIEWS.join('|') + '>');
+  const chase = /^chase(\d)([wd]?)$/.exec(view);
+  if (!['float', 'heli'].includes(which) || !(VIEWS.includes(view) || chase)) throw new Error('craft=<float|heli>@<' + VIEWS.join('|') + '|chase<seat>[w|d]>');
   const [D, CM, CP, { Avatar }, { DEFAULT_LOOK }, { paintMaterial }] = await Promise.all([
     import('../src/world/craftdata.js'), import('../src/world/craftmodels.js'), import('../src/player/craftpose.js'),
     import('../src/player/avatar.js'), import('../src/player/look.js'), import('../src/render/paint.js'),
@@ -129,6 +132,7 @@ export async function craftShot(arg, SIZE, stage, frames) {
 
   // The view.
   const at = (x, y, z) => new THREE.Vector3(x, y, z);
+  let chaseStats = null;
   if (view === 'ext') {
     cam.fov = 40;
     cam.position.copy(kind === D.FLOAT ? at(11, 6, 13) : at(9, 5.5, 10));
@@ -148,6 +152,31 @@ export async function craftShot(arg, SIZE, stage, frames) {
     const i = kind === D.FLOAT ? 4 : 3, e = CP.seatEye(kind, i);
     cam.position.copy(e);
     cam.rotation.set(-0.12, Math.PI + (kind === D.FLOAT ? -0.12 : 0), 0, 'YXZ');
+  } else if (chase) {
+    const [{ Crafts }, { Cabin }, { CameraRig }] = await Promise.all([import('../src/world/crafts.js'), import('../src/player/cabin.js'), import('../src/player/camera.js')]);
+    const seat = +chase[1], pose = { x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 }, poses = [{ ...pose, x: 5000 }, { ...pose, x: 5000 }];
+    poses[kind] = pose;
+    const crafts = { poses, models: models.map((m) => ({ ...m, root: m.group })), speed: [0, 0], recs: [null, null], own: -1, blocked: Crafts.prototype.blocked };
+    const P = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0, grounded: true, air: 0, seat: null, deck: null };
+    const pilot = { on: null, s: pose, shown: { c0: 0, c1: 0, c2: 0 }, start() {}, stop() {}, resting: () => true, tick() {} };
+    const cabin = new Cabin({ crafts, world: null, pilot, player: P, avatar: { root: new THREE.Object3D(), queue() {} }, net: { tid: 0 }, clock: () => 0, hint: () => 'E', swapHint: () => 'U' });
+    cabin.take(kind, seat, null, 0);
+    const views = [{ name: 'Close', dist: 4.2, side: 0.55 }, { name: 'Wide', dist: 8.5, side: 0.2 }, { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 }, { name: 'First person', fp: true }];
+    const rcam = { view: chase[2] === 'w' ? 1 : chase[2] === 'd' ? 2 : 0, yaw: Math.PI + 0.5, pitch: 0.2, lastMouse: 0, shoulder: 1, ads: 0, fpView: false };
+    const floorY = ground.position.y, physics = { solidAt: (x, y, z) => y < floorY || crafts.blocked(x, y, z), groundAt: () => floorY, terrainAt: () => floorY };
+    const body = { root: new THREE.Object3D(), head: new THREE.Object3D(), w: { ground: 1, climb: 0, swim: 0, wallrun: 0 }, land: 0, tag: {}, setVisible() {}, hide() {}, show() {} };
+    cam.fov = 77;
+    const rig = new CameraRig({
+      camera: cam, cam: rcam, views, player: P, bike: { speed: 0 }, avatar: body, vehicles: { cockpit() {}, view() {} }, physics, interiors: { inside: false }, clubGear: {}, knockcam: {},
+      settings: { shake: false, fov: 77, speedFx: 0 }, baseFov: 77, state: () => 'play', selfie: () => null, drone: () => null, focus: () => null, held: () => null,
+      flip: () => 0, rolling: () => false, tumble: () => null, speed: () => 0, surge: () => 0, speedFov: () => 0, fpArms: () => false, craft: () => cabin.view(),
+    });
+    for (let f = 0; f < 90; f++) {
+      cabin.hold(0, 0, false, false, false);
+      rig.update(1 / 60);
+    }
+    const v = cabin.view();
+    chaseStats = { seat, view: views[rcam.view].name, arm: +cam.position.distanceTo(new THREE.Vector3(v.x, v.y + v.camH, v.z)).toFixed(2), want: rcam.view ? Math.max(views[rcam.view].dist, v.camDist * 1.6) : v.camDist, own: crafts.own };
   } else {
     renderer.localClippingEnabled = true;
     const cut = [new THREE.Plane(new THREE.Vector3(1, 0, 0), kind === D.FLOAT ? 0.6 : 0.76)];
@@ -164,6 +193,6 @@ export async function craftShot(arg, SIZE, stage, frames) {
   await frames(2);
   return {
     tris: Object.fromEntries(models.map((m, i) => [i ? 'heli' : 'float', m.tris])), calls: { exterior: extCalls, cockpit: cockCalls }, compiled, warmed,
-    fresh, buildMs: +built.toFixed(1), bakeMs: +bakeMs.toFixed(3), reach, clear,
+    fresh, buildMs: +built.toFixed(1), bakeMs: +bakeMs.toFixed(3), reach, clear, chase: chaseStats,
   };
 }
