@@ -260,6 +260,70 @@ const treeObstacles = homeTrees.filter((t) => Math.hypot(t.x - HP.x, t.z - HP.z)
   if (wt.onGround || wt.y < T.WATER_LEVEL) fail('helicopter: set down on water');
 }
 
+// ---- Handling ----
+// The helicopter's velocity follows its nose through a turn and lines up soon after, S brakes it to a stop, letting go
+// coasts, and a hover yaw stays in place. The floatplane holds a gentle pitch hands off, and an approach with the
+// throttle closed or a gentle held descent at part throttle lands on the water without bouncing.
+{
+  const fe = flat(0, false), sea = flat(T.WATER_LEVEL, true), H = FLIGHT[HELI];
+  const slip = (s) => Math.abs(D.turnTo(s.a, Math.atan2(s.vx, s.vz)));
+  const flying = (u = 0) => Object.assign(F.newCraft(heli, { x: 0, y: 60, z: 0, a: 0 }, fe), { onGround: false, vz: u });
+  const until = (s, input, tag, done, max = 60) => {
+    for (let k = 0; k < max * 60; k++) {
+      F.tickCraft(s, input, fe);
+      if (!inside(s, tag)) return null;
+      if (done(s)) return (k + 1) * STEP;
+    }
+    return null;
+  };
+  const h = flying(H.top);
+  const t90 = until(h, { c0: 1, c1: 1 }, 'turn', (c) => Math.abs(c.a) >= Math.PI / 2, 10), at90 = slip(h);
+  const lined = until(h, { c0: 1 }, 'turn out', (c) => slip(c) < 5 * DEG, 10);
+  if (at90 > 15 * DEG) fail('helicopter: ' + (at90 / DEG).toFixed(1) + '° of slip when a turn at top speed reaches 90°, over 15°');
+  if (lined === null || lined > 1) fail('helicopter: velocity lines up within 5° of the nose ' + (lined === null ? 'never' : lined.toFixed(2) + ' s') + ' after the turn, over 1 s');
+  const sec = (v) => (v === null ? 'never' : v.toFixed(2) + ' s');
+  const b = flying(H.top), z0 = b.z, stop = until(b, { c0: -1 }, 'brake', (c) => fwd(c) < 0.5, 30);
+  const c = flying(H.top), coast = until(c, {}, 'coast', (q) => speed(q) < 0.5, 30);
+  if (stop === null || stop < 4 || stop > 5) fail('helicopter: S stops it from ' + H.top + ' m/s in ' + sec(stop) + ', not 4–5 s');
+  if (coast === null || coast < 10) fail('helicopter: letting go stops it from ' + H.top + ' m/s in ' + sec(coast) + ', under 10 s of coast');
+  const y = flying(), turned = until(y, { c1: 1 }, 'hover yaw', (q) => Math.abs(q.a) >= Math.PI / 2, 5), moved = Math.hypot(y.x, y.z, y.y - 60);
+  if (turned === null || moved > 1e-6) fail('helicopter: a hover yaw to 90° took ' + sec(turned) + ' and moved it ' + moved.toFixed(3) + ' m');
+  note('helicopter handling: ' + (at90 / DEG).toFixed(1) + '° slip at 90° of a ' + sec(t90) + ' turn at top speed, lined up within 5° ' + sec(lined) + ' after; S stops it in ' + sec(stop) + ' over ' + (b.z - z0).toFixed(0) + ' m, letting go in ' + sec(coast) + '; hover yaw to 90° in ' + sec(turned) + ' in place');
+
+  const L = FLIGHT[FLOAT];
+  const glide = (u, thr, y = 40) => Object.assign(F.newCraft(plane, { x: 0, y: T.WATER_LEVEL + y, z: 0, a: 0 }, sea), { onWater: false, vz: u, throttle: thr });
+  const level = Math.sqrt(0.4) * L.top, p = glide(level, 0.4, 300);
+  run(p, 6, () => ({ c0: 1 }), sea, 'pitch tap');
+  const held = p.pitch;
+  run(p, 60 * 5, () => ({}), sea, 'pitch hold');
+  const vy5 = p.vy;
+  run(p, 60 * 10, () => ({}), sea, 'pitch hold');
+  if (!(held > 0) || Math.abs(p.pitch - held) > 1e-9) fail('floatplane: a W tap\'s pitch ' + held.toFixed(3) + ' rad is not held hands off (' + p.pitch.toFixed(3) + ' 15 s later)');
+  if (-p.vy < 1 || -p.vy > 3 || Math.abs(p.vy - vy5) > 0.3) fail('floatplane: a 0.1 s W tap at ' + level.toFixed(0) + ' m/s descends at ' + (-vy5).toFixed(2) + ' then ' + (-p.vy).toFixed(2) + ' m/s, not a steady 1–3 m/s');
+  note('floatplane pitch hold: a 0.1 s W tap at ' + level.toFixed(0) + ' m/s holds ' + (held / DEG).toFixed(1) + '° and sinks a steady ' + (-p.vy).toFixed(2) + ' m/s');
+  const landing = (s, input) => {
+    let sink = 0;
+    for (let k = 0; k < 60 * 120 && !s.onWater; k++) {
+      F.tickCraft(s, input(s.n * STEP), sea);
+      if (!inside(s, 'approach')) break;
+      if (!s.onWater) sink = -s.vy;
+    }
+    return { sink, hits: s.hits, wet: s.onWater };
+  };
+  const seen = [];
+  for (const u of [30, 40, 55]) {
+    const r = landing(glide(u, 0), () => ({}));
+    if (r.hits || !r.wet) fail('floatplane: idle and hands off from 40 m at ' + u + ' m/s, ' + (r.wet ? r.hits + ' bounce(s)' : 'never landed'));
+    seen.push(r.sink);
+  }
+  for (const thr of [0.3, 0.45]) for (const tap of [0.1, 0.2]) {
+    const r = landing(glide(40, thr), (t) => (t < tap ? { c0: 1 } : {}));
+    if (r.hits || !r.wet) fail('floatplane: a ' + tap + ' s W tap at ' + thr + ' throttle from 40 m, ' + (r.wet ? r.hits + ' bounce(s)' : 'never landed'));
+    seen.push(r.sink);
+  }
+  note('floatplane approaches (idle hands off; W tap at part throttle): touched down at up to ' + Math.max(...seen).toFixed(2) + ' m/s, no bounces');
+}
+
 // ---- Frame-rate determinism ----
 function frames(kind, rate, seed = 1) {
   let r = seed;

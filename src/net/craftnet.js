@@ -1,6 +1,6 @@
 // Craft records on the wire (server/crafts.js, world/craftdata.js record format), pure so tools/craft-check.mjs runs
 // them in Node: how another player's craft is drawn from the region's records (Track: a small jitter buffer drawn
-// NET.delay ms behind the server clock, Hermite between records, run on by craftPose up to HOME.stale past the newest,
+// NET.delay ms behind the server clock, Hermite between records, run on by craftPose (along the arc of its turn rate) up to HOME.stale past the newest,
 // with corrections eased over NET.ease ms unless they jump more than NET.snap m), and how the pilot's own predicted
 // craft takes the region's word back (reconcile, easeView) and when it reports (packCraft, reportEvery).
 import { HOME, FLOWN, REC, craftPose, turnTo } from '../world/craftdata.js';
@@ -23,6 +23,15 @@ export const isRecord = (rec) => Array.isArray(rec) && rec.length === REC && Num
 function hermite(p0, v0, p1, v1, t, d) {
   const t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * v0 * d + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * v1 * d;
+}
+
+/** Flown record r run on s seconds with its velocity turning at its turn rate (a craft's velocity follows its nose through a turn), into out's x and z. */
+function arc(r, s, out) {
+  const w = r[11], q = w * s;
+  if (!(Math.abs(q) > 1e-6)) return;
+  const sn = Math.sin(q) / w, c = (1 - Math.cos(q)) / w;
+  out.x = r[2] + r[8] * sn + r[10] * c;
+  out.z = r[4] - r[8] * c + r[10] * sn;
 }
 
 /**
@@ -81,7 +90,10 @@ export class Track {
       out.a = wrap(hermite(r0[5], r0[11], r0[5] + turnTo(r0[5], r1[5]), r1[11], t, d));
       out.pitch = r0[6] + (r1[6] - r0[6]) * t;
       out.roll = r0[7] + (r1[7] - r0[7]) * t;
-    } else craftPose(r0, Math.max(rt, r0[12]), out);
+    } else {
+      craftPose(r0, Math.max(rt, r0[12]), out);
+      if (r0[1] === FLOWN) arc(r0, Math.min(Math.max(0, rt - r0[12]), HOME.stale) / 1000, out);
+    }
     if (!Number.isFinite(out.y)) out.y = this.home;
     out.a = wrap(out.a);
     return out;

@@ -25,13 +25,18 @@ const G = 9.81, TAU = Math.PI * 2;
  * hull drag `hull` per m/s to taxi speed, then the plow hump `hump` that full throttle climbs over onto the step
  * (`step` from `plane` m/s), capped at `water` × rotate unless the pilot pulls back; `rudder` the water turn rate
  * per FLIGHT.turn, `scrape` the deceleration on land. Rates in rad/s: `pitchRate`, `rollRate`, `trim` (hands-off
- * pitch back to level), `drop` (the nose falling in a stall); `turn` how much harder than a coordinated turn a bank turns it. Helicopter: `accel`/`brake` forward, `side` the
- * sideways drag, `lift` the vertical acceleration, `yawAcc` rad/s², `cushion` the ground effect's height in
- * rotor radii, `hover` the height kept over ground it may not set down on.
+ * pitch back to the held pitch), `drop` (the nose falling in a stall); `hold` the steepest pitch (rad, either way) the
+ * elevator leaves held when let go (steeper trims back to level); `flare` the height (m) over the surface under which,
+ * the elevator not pushed, the nose comes up to at most `flarePitch` at `flareRate` and the sink eases to `flareSink` m/s; `turn` how
+ * much harder than a coordinated turn a bank turns it. Helicopter: `accel`/`brake` forward, `stop` the cyclic
+ * held against the motion, `side` the sideways drag, `carry` the share of a yaw the velocity turns with and `slip`
+ * the sideways speed's time constant (s), both at full share from `coord` m/s forward, `lift` the vertical
+ * acceleration, `yawAcc` rad/s², `cushion` the ground effect's height in rotor radii, `hover` the height kept over
+ * ground it may not set down on.
  */
 export const FLY = {
-  plane: { thrust: 6.5, hull: 0.36, hump: 3.9, plane: 14, step: 2.4, water: 1.15, throttle: 0.6, rudder: 1, scrape: 6, pitchRate: 0.6, rollRate: 1.4, trim: 0.25, drop: 0.35, vAcc: 7, side: 3, turn: 2.5 },
-  heli: { accel: 5, brake: 3.5, side: 2, lift: 8, yawAcc: 3, attRate: 1.5, cushion: 1.5, hover: 0.4 },
+  plane: { thrust: 6.5, hull: 0.36, hump: 3.9, plane: 14, step: 2.4, water: 1.15, throttle: 0.6, rudder: 1, scrape: 6, pitchRate: 0.4, rollRate: 1.4, trim: 0.25, drop: 0.35, hold: 0.15, flare: 4.5, flarePitch: 0.08, flareRate: 1, flareSink: 2.4, vAcc: 7, side: 3, turn: 2.5 },
+  heli: { accel: 5, brake: 3.5, stop: 11, side: 2, carry: 0.6, slip: 0.35, coord: 12, lift: 8, yawAcc: 3, attRate: 1.5, cushion: 1.5, hover: 0.4 },
   /** A collision's bounce (restitution) and the seconds of RECOVER that follow, when the craft levels itself. */
   bounce: 0.25, recover: 0.8,
   /** Meeting anything faster than this (m/s) closes the floatplane's throttle. */
@@ -58,7 +63,7 @@ export function newCraft(i, p, env) {
   const floor = restOn(i, sf.h, sf.water), resting = y <= floor + 0.05;
   return {
     i, kind: CRAFTS[i].kind, x: p.x, y: Math.max(y, floor), z: p.z, a: wrap(p.a || 0), pitch: p.pitch || 0, roll: p.roll || 0,
-    vx: 0, vy: 0, vz: 0, w: 0, throttle: 0, onWater: resting && sf.water, onGround: resting && !sf.water, stall: false,
+    vx: 0, vy: 0, vz: 0, w: 0, throttle: 0, trim: 0, onWater: resting && sf.water, onGround: resting && !sf.water, stall: false,
     shock: 0, stuck: 0, hits: 0, contact: false, g: floor, acc: 0, alpha: 0, n: 0,
   };
 }
@@ -150,6 +155,7 @@ function plane(s, c0, c1, c2, sf, floor) {
     s.roll = toward(s.roll, 0, P.rollRate * dt);
     s.w = toward(s.w, -c1 * F.turn * P.rudder * clamp(Math.abs(u) / 4, 0, 1) * (u > P.plane ? 0.5 : 1), 2 * dt);
     s.vy = lift && s.pitch < -0.05 ? Math.min(F.climb, -u * Math.sin(s.pitch)) : 0;
+    s.trim = 0;
     if (s.vy > 0) s.onWater = false;
     v *= Math.exp(-P.side * 2 * dt);
   } else if (s.onGround) {
@@ -160,18 +166,23 @@ function plane(s, c0, c1, c2, sf, floor) {
     s.vy = 0;
     v *= Math.exp(-P.side * 3 * dt);
   } else {
-    if (u < F.stall) {
+    const flare = c0 <= 0 && s.shock <= 0 && s.y - floor < P.flare;
+    if (s.shock > 0) s.trim = 0;
+    if (u < F.stall && !flare) {
       s.stall = true;
       s.pitch = toward(s.pitch, F.pitch * 0.8, P.drop * dt);
     } else {
       s.pitch += c0 * P.pitchRate * dt;
-      if (s.shock > 0 || !c0) s.pitch = toward(s.pitch, 0, (s.shock > 0 ? 1.2 : P.trim) * dt);
+      if (c0) s.trim = Math.abs(s.pitch) <= P.hold ? s.pitch : 0;
+      else s.pitch = toward(s.pitch, s.shock > 0 ? 0 : s.trim, (s.shock > 0 ? 1.2 : P.trim) * dt);
     }
+    if (flare && s.pitch > P.flarePitch) s.pitch = toward(s.pitch, P.flarePitch, P.flareRate * dt);
     s.pitch = clamp(s.pitch, -F.pitch, F.pitch) === s.pitch ? s.pitch : toward(s.pitch, clamp(s.pitch, -F.pitch, F.pitch), 2 * dt);
     s.roll = toward(s.roll, s.shock > 0 ? 0 : c1 * F.bank, P.rollRate * dt);
     u = clamp(u + (thrust - k * u * Math.abs(u) + G * Math.sin(s.pitch) * 0.5) * dt, s.shock > 0 ? -F.stall : 0, F.top);
     let vy = -u * Math.sin(s.pitch);
     if (u < F.stall) vy -= ((F.stall - u) / F.stall) * F.sink * 1.5;
+    if (flare) vy = Math.max(vy, -P.flareSink);
     s.vy = toward(s.vy, clamp(vy, -F.sink, F.climb), P.vAcc * dt);
     s.w = clamp(-(P.turn * G * Math.tan(clamp(s.roll, -1.2, 1.2))) / Math.max(u, F.stall), -F.turn, F.turn);
     v *= Math.exp(-P.side * dt);
@@ -197,9 +208,15 @@ function heli(s, c0, c1, c2, sf, floor, env) {
   }
   s.vy = toward(s.vy, vyT, H.lift * dt);
   const uT = c0 >= 0 ? c0 * F.top : c0 * F.top * 0.35;
-  u = toward(u, uT, (Math.abs(uT) > Math.abs(u) && Math.sign(uT || 1) === Math.sign(u || uT || 1) ? H.accel : H.brake) * dt);
-  v = toward(v, 0, H.side * dt);
+  const against = c0 * u < 0, rate = against ? H.brake + (H.stop - H.brake) * Math.abs(c0) : Math.abs(uT) > Math.abs(u) && Math.sign(uT || 1) === Math.sign(u || uT || 1) ? H.accel : H.brake;
+  u = toward(u, against ? 0 : uT, rate * dt);
   s.w = toward(s.w, -c1 * F.yaw, H.yawAcc * dt);
+  const co = clamp(Math.abs(u) / H.coord, 0, 1), turn = H.carry * co * s.w * dt;
+  v = toward(v, 0, H.side * dt) * Math.exp(-(co * dt) / H.slip);
+  if (turn) {
+    const c = Math.cos(turn), sn = Math.sin(turn);
+    [u, v] = [u * c - v * sn, u * sn + v * c];
+  }
   s.pitch = toward(s.pitch, s.shock > 0 ? 0 : clamp(c0 * F.pitch + (uT - u) * 0.01, -F.pitch, F.pitch), H.attRate * dt);
   s.roll = toward(s.roll, s.shock > 0 ? 0 : c1 * F.bank * clamp(Math.abs(u) / 12, 0, 1), H.attRate * dt);
   s.throttle = clamp(0.5 + c2 * 0.5, 0, 1);
@@ -345,7 +362,7 @@ function limit(s) {
 /** Rights s where it is: level, still, resting on the surface under it or just above an obstacle it was stuck in. */
 function right(s, env) {
   const sf = env.surface(s.x, s.z), floor = restOn(s.i, sf.h, sf.water);
-  s.pitch = s.roll = 0;
+  s.pitch = s.roll = s.trim = 0;
   s.vx = s.vy = s.vz = s.w = 0;
   s.stuck = 0;
   s.shock = 0;

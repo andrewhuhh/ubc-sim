@@ -2,8 +2,9 @@
 // player/cabin.js) in Node, with the real terrain and trees and no browser: a player at a door is offered the seat
 // (the controls first), takes it, rides rigidly in it as the craft flies (the body, the movement state and the
 // first-person eye inside the cabin), cannot get out in the air, lands and gets out at the door; another player's
-// seated state draws in the same seat of the craft as drawn here; and the seated frame stays inside the main thread's
-// budget with the forest around the helicopter's clearing.
+// seated state draws in the same seat of the craft as drawn here; the seated frame stays inside the main thread's
+// budget with the forest around the helicopter's clearing; the pilot's craft moves evenly on a 120 or 144 Hz display;
+// and the chase camera turns with the helicopter in a hover.
 // Run: node tools/cabin-check.mjs
 import fs from 'node:fs';
 import './browserish.mjs';
@@ -22,6 +23,8 @@ const { Charters } = await import('../src/world/charters.js');
 const { FLY } = await import('../src/world/craftfly.js');
 const FLY_HOVER = FLY.heli.hover;
 const { Aboard } = await import('../src/player/aboard.js');
+const { FixedStep } = await import('../src/core/fixedstep.js');
+const { CameraRig } = await import('../src/player/camera.js');
 
 const fails = [], notes = [];
 const fail = (m) => fails.push(m);
@@ -243,6 +246,67 @@ for (const i of [0, 1]) {
     pilot.stop(false);
     crafts.reset();
   }
+}
+// The pilot's craft is drawn between its fixed steps (the step's alpha), so on a 120 or 144 Hz display it moves an even
+// distance every frame instead of every other one.
+{
+  const i = 1, home = D.CRAFTS[i].home;
+  crafts.reset();
+  pilot.start(i, null, ms);
+  Object.assign(pilot.s, { x: home.x, y: 400, z: home.z, a: 0, vx: 0, vy: 0, vz: D.FLIGHT[D.HELI].top, onGround: false });
+  for (const hz of [60, 120, 144]) {
+    const clock = new FixedStep(), per = [];
+    let last = null;
+    for (let k = 0; k < hz * 3; k++) {
+      const n = clock.advance(1 / hz);
+      for (let j = 0; j < n; j++) pilot.tick(1, 0, 0);
+      ms += 1000 / hz;
+      pilot.frame(ms, 1 / hz, clock.alpha);
+      crafts.update(ms, crafts.poses[i]);
+      const p = crafts.poses[i];
+      if (last && k > hz / 2) per.push(Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z));
+      last = { x: p.x, y: p.y, z: p.z };
+    }
+    const mean = per.reduce((a, b) => a + b, 0) / per.length, cv = Math.sqrt(per.reduce((a, b) => a + (b - mean) ** 2, 0) / per.length) / mean;
+    notes.push('pilot\'s helicopter at ' + hz + ' Hz: ' + mean.toFixed(3) + ' m a frame, varying ' + (cv * 100).toFixed(1) + '%');
+    if (!(cv < 0.1)) fail('the pilot\'s craft at ' + hz + ' Hz moves unevenly frame to frame (' + (cv * 100).toFixed(0) + '% variation, over 10%)');
+  }
+  pilot.stop(false);
+  crafts.reset();
+}
+// The chase camera turns with the helicopter in a hover: after D for 1.5 s it is still behind the nose, so W flies
+// screen-forward; a look the player turned stays where they left it while the craft holds its heading.
+{
+  const i = 1, view = { dist: 4.2, side: 0.55 }, dir = new THREE.Vector3(), stub = () => {};
+  const camera = new THREE.PerspectiveCamera(77, 1, 0.1, 5000);
+  const cam = { yaw: 0, pitch: 0.2, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: -1e9 };
+  const rig = new CameraRig({ camera, cam, views: [view, { fp: true }], player: P, bike: { speed: 0 }, avatar: { setVisible: stub, hide: stub, show: stub, tag: {}, w: { wallrun: 0 }, land: 0 }, vehicles: { cockpit: stub }, interiors: { inside: false }, clubGear: { aiming: false, zoomed: false, active: false }, knockcam: { active: false }, settings: { shake: false, speedFx: 'full', fov: 77 }, baseFov: 77, physics: { solidAt: () => false, groundAt: (x, z, y, h) => h, terrainAt: (x, z) => T.heightAt(x, z) }, state: () => 'play', selfie: () => null, drone: () => null, focus: () => null, held: () => null, flip: () => 0, rolling: () => false, tumble: () => null, speed: () => 0, surge: () => 0, speedFov: () => 0, fpArms: () => false, craft: () => cabin.view() });
+  crafts.reset();
+  crafts.update(ms, P.pos);
+  cabin.claim(i, 0);
+  if (pilot.on !== i) fail('camera: could not take the helicopter\'s controls');
+  else {
+    Object.assign(pilot.s, { y: pilot.s.y + 60, onGround: false });
+    cam.yaw = pilot.s.a + Math.PI;
+    const go = (keys, n) => { for (let k = 0; k < n; k++) { frame(keys); rig.update(DT); } };
+    const off = () => { camera.getWorldDirection(dir); return Math.abs(D.turnTo(crafts.poses[i].a, Math.atan2(dir.x, dir.z))) / (Math.PI / 180); };
+    go({}, 120);
+    const a0 = crafts.poses[i].a;
+    go({ side: 1 }, 90);
+    const turned = Math.abs(D.turnTo(a0, crafts.poses[i].a)) / (Math.PI / 180), behind = off();
+    notes.push('chase camera in a hover: D for 1.5 s turned the helicopter ' + turned.toFixed(0) + '°; screen-forward is ' + behind.toFixed(1) + '° off its nose');
+    if (turned < 60) fail('camera: D for 1.5 s in a hover turned the helicopter only ' + turned.toFixed(0) + '°');
+    if (behind > 20) fail('camera: after D for 1.5 s in a hover, screen-forward is ' + behind.toFixed(0) + '° off the nose, over 20°');
+    go({}, 60);
+    cam.yaw += Math.PI / 2;
+    cam.lastMouse = performance.now() - 1000;
+    go({}, 90);
+    const looked = off();
+    notes.push('chase camera in a hover: a look turned 90° stays at ' + looked.toFixed(1) + '° with the craft holding its heading');
+    if (Math.abs(looked - 90) > 2) fail('camera: a look turned 90° in a hover drifted to ' + looked.toFixed(0) + '° off the nose');
+  }
+  cabin.leave(false);
+  crafts.reset();
 }
 // Boarding an empty craft from either door takes the controls; online the region's seat is the one taken, even when
 // another seat's news arrives first; a full door side boards a free seat across the cabin.
