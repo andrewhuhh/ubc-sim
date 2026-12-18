@@ -18,11 +18,14 @@ export function spendBurst(m) {
   return true;
 }
 
+/** Credits one landing's rod XP; true when it earned a rod point. */
 export function creditLand(rods, line) {
   const id = line.rod ?? 'starter';
-  if (line.fx || !Object.hasOwn(LAND_XP, id)) return;
+  if (line.fx || !Object.hasOwn(LAND_XP, id)) return false;
   const rod = rods[id] ??= { xp: 0, rank: 0 };
+  const was = rod.xp;
   rod.xp += LAND_XP[id];
+  return ROD_LEVELS.some((n) => was < n && rod.xp >= n);
 }
 
 export function masteryView(rods, level, now) {
