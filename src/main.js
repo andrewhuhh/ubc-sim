@@ -1667,7 +1667,7 @@ if (shopPhone) phone.addApp(shopPhone);
 if (postersOn) phone.addApp(postersApp({ posters, phone, close: () => held.close(), open: () => openPhone('posters') }));
 phone.addApp(derbyApp({ tips }));
 phone.addApp(newsletterApp());
-const courier = new Courier({ player: P, marks, tracker, toast, tips, sync: syncEconomy, mark: funnelMark, scene, camera, avatar, net, players: mp.players, stowed: busyWith('gear', 'fight', 'table', 'study'), play: () => state === 'play', delivered: () => quests.delivered() });
+const courier = new Courier({ player: P, marks, tracker, toast, tips, sync: syncEconomy, mark: funnelMark, scene, camera, avatar, net, players: mp.players, stowed: busyWith('gear', 'fight', 'table', 'study'), play: () => state === 'play', delivered: () => quests.delivered(), hud: $('hud'), touch: TOUCH, lock: lockPointer, busy: () => focused() || mp.chat.isOpen || !!held.active });
 phone.addApp(courierApp({ courier }));
 const transcript = transcriptApp({ phone, hud: (n, shown) => notices.hud(n, shown) });
 phone.addApp(transcript);

@@ -33,8 +33,8 @@ const RELEASE = ['pointerup', 'mouseup', 'touchend'];
 const POINTER = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'contextmenu', 'mousemove', 'wheel'];
 
 let styled = false;
-/** Links talk.css once, when the first Talk is built (a page has a base URI; the node checks that build one don't). */
-function style() {
+/** Links talk.css once, when the first Talk (or Courier's panel, activities/courier/couriertalk.js) is built (a page has a base URI; the node checks that build one don't). */
+export function style() {
   if (styled || !document.baseURI) return;
   styled = true;
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('src/activities/quests/talk.css', document.baseURI).href }));
