@@ -12,10 +12,18 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const km = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 const timer = (ms) => (ms < 0 ? '-' + clock(-ms, Math.floor) : clock(ms));
 
-/** The pay a row offers: a quoted row's guaranteed on-time, Gold and late pay; the listed pay otherwise. */
-const payOf = (b) => (b.quote
-  ? '<span class="cx-pay"><b>' + money(b.quote.on) + '</b><small>Gold ' + money(b.quote.gold) + '</small><small>Late ' + money(b.quote.late) + '</small></span>'
-  : '<b>' + money(b.pay) + '</b>');
+/**
+ * The pay a row offers: a quoted row's guaranteed on-time, Gold and late pay; a quote the pay limit cut (`full`) shows
+ * the normal amount beside it (and its late pay when that is lower), or that the limit is reached when it funds
+ * nothing; the listed pay otherwise.
+ */
+export function payOf(b) {
+  const q = b.quote;
+  if (!q) return '<b>' + money(b.pay) + '</b>';
+  if (q.full == null) return '<span class="cx-pay"><b>' + money(q.on) + '</b><small>Gold ' + money(q.gold) + '</small><small>Late ' + money(q.late) + '</small></span>';
+  return '<span class="cx-pay cut"><b>' + money(q.on) + '</b><small>' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + '</small><small>Normally ' + money(q.full) + '</small>'
+    + (q.late < q.on ? '<small>Late ' + money(q.late) + '</small>' : '') + '</span>';
+}
 
 /** A quoted job's pay by when it lands, the open one marked, each with the time left to reach it once picked up. */
 function medals(j, now) {
@@ -58,11 +66,11 @@ export function courierApp({ courier }) {
       pane.innerHTML = '<p class="ui-empty">Offline</p>';
       return;
     }
+    const owed = d.pending > 0 ? '<p class="cx-owed"><span>Pending pay</span><b>' + money(d.pending) + '</b></p>' : '';
     if (!j && d.today >= COURIER.max) {
-      pane.innerHTML = '<p class="ui-empty">No more jobs today</p>';
+      pane.innerHTML = owed + '<p class="ui-empty">No more jobs today</p>';
       return;
     }
-    const owed = d.pending > 0 ? '<p class="cx-owed"><span>Pending pay</span><b>' + money(d.pending) + '</b></p>' : '';
     const rows = d.board.filter((b) => !b.taken && b.id !== j?.id)
       .map((b) => ({ ...b, pickup: courier.pickupDistance(b.from) }))
       .sort((a, b) => a.pickup - b.pickup);
