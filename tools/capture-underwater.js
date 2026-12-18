@@ -10,7 +10,9 @@
 // warm-up (far over, down through the near-plane split, out to the deep shelf, an orbit across the surface around the
 // body, back up, night, reduced motion on and off, a dry cockpit or cabin lens (a craft's first-person seat) lowered
 // through the waterline, which must stay `over`) and fails on any program compile or buffer or texture upload, or if
-// the fog is not exactly the air's once the lens is back up. Stats: `compiled` and `uploads` (0), `programs` added (the
+// the fog is not exactly the air's once the lens is back up. It also fails if building Underwater changes a fast frame
+// (the paint post-process's speed blur and lines on) far over the water before the lens has ever been near the sea, as
+// the game boots (`bootDiff`, 0), or if the speed blur takes the water off the edge of an underwater frame (`fastRing`). Stats: `compiled` and `uploads` (0), `programs` added (the
 // seabed, kelp and fish, and the post-process's final pass relinked with the lens pass; the game links that once),
 // `draws`/`triangles` added under water, `bytes` of the new geometry, `updateMs` (max of Underwater.update over the
 // crossing), `skipMs` (the same, far above water), `wobble` (mean pixel change between two lens times with motion on) and
@@ -31,6 +33,8 @@ const SHOTS = {
   night: { lens: [60, -1.6], pitch: -0.05, night: true },
 };
 const ORBIT = [0.4, 0.06, -0.045, -0.35];
+/** The paint post-process's speed amount (render/speedfx.js) for the boot and speed checks: a fast scooter or a long fall. */
+const BOOT_SPEED = 0.3, FAST = 0.6, FAST_RING = 4;
 
 export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   const [shot, where = 'spanish'] = arg.split('@');
@@ -115,10 +119,36 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   };
   body.visible = false;
   const plain = count(() => renderer.render(scene, cam));
+  const pixels = () => {
+    const gl = renderer.getContext(), px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px;
+  };
+  const meanDiff = (a, b, keep = () => true) => {
+    let s = 0, k = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (!keep((i / 4) % w, Math.floor(i / 4 / w))) continue;
+      s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      k += 3;
+    }
+    return +(s / Math.max(1, k)).toFixed(3);
+  };
+  const boot = () => {
+    lens(20, 30, 0.5);
+    post.final.uniforms.uSpeed.value = BOOT_SPEED;
+    post.render(scene, cam);
+    post.final.uniforms.uSpeed.value = 0;
+    return pixels();
+  };
+  const bootPlain = boot();
   const under = new Underwater({ scene, post });
   const fogAir = () => Object.assign(scene.fog, { near: 220, far: 1900 }).color.copy(horizon);
   scene.updateMatrixWorld(true);
   await warmUp(renderer, scene, cam, { shadows: false, screen, sceneTarget: post.scene });
+  under.update(0, cam);
+  const bootDiff = meanDiff(bootPlain, boot());
+  if (bootDiff) throw new Error('built and never near the sea, the look changed a fast frame far over the water: mean diff ' + bootDiff);
+  place(SHOTS.fp);
   under.update(0, cam);
   post.render(scene, cam);
   under.reduced = false;
@@ -193,11 +223,6 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   under.update(0, cam);
   const wet = count(() => renderer.render(scene, cam));
 
-  const read = () => {
-    const px = new Uint8Array(w * h * 4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return px;
-  };
   const lensDiff = (still) => {
     under.reduced = still;
     lens(60, -1.6, -0.05);
@@ -206,15 +231,30 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
       post.final.uniforms.uTime.value = u;
       under.update(0, cam);
       post.render(scene, cam);
-      return read();
+      return pixels();
     });
     let s = 0;
     for (let i = 0; i < pair[0].length; i++) s += Math.abs(pair[0][i] - pair[1][i]);
     under.reduced = false;
     return +(s / pair[0].length).toFixed(3);
   };
+  const fast = (() => {
+    lens(60, -1.6, -0.05);
+    under.update(0, cam);
+    const at = (k) => {
+      post.final.uniforms.uSpeed.value = k;
+      post.final.uniforms.uTime.value = 3;
+      post.render(scene, cam);
+      return pixels();
+    };
+    const still = at(0), moving = at(FAST);
+    post.final.uniforms.uSpeed.value = 0;
+    const ring = (x, y) => Math.hypot((x / w - 0.5) * (w / h), y / h - 0.5) > 0.45;
+    return meanDiff(still, moving, ring);
+  })();
+  if (fast > FAST_RING) throw new Error('at speed the underwater look left the edge of the frame: mean diff ' + fast);
   const stats = {
-    spot: where, compiled, uploads, programs, crossingFrames: n, states,
+    spot: where, bootDiff, fastRing: fast, compiled, uploads, programs, crossingFrames: n, states,
     draws: wet.draws - plain.draws, triangles: wet.triangles - plain.triangles, bytes,
     updateMs: +updateMs.toFixed(3), medianMs: +times.sort((a, b) => a - b)[times.length >> 1].toFixed(3), skipMs: +skipMs.toFixed(3), perCallMs: perCall, cabin: cabin[cabin.length - 1], fogRestored: restored,
     wobble: lensDiff(false), still: lensDiff(true),
