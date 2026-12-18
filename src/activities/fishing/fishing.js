@@ -1761,7 +1761,7 @@ export class Fishing {
 
   /** Shows the catch streak while a rod it counts on is out, as the server last told it (net/ledger.js fishStreak). */
   streakHud() {
-    const sk = fishStreak(), c = streakChip(this.rod, sk), key = c && c.n + '/' + c.max + '/' + c.from;
+    const sk = fishStreak(), c = streakChip(this.rod, sk), key = c && c.n + '/' + c.from;
     if (sk === null) askStreak();
     if (c) this.ctx.tips.show('streak');
     if (key === this.skKey) return;
