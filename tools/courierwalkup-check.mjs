@@ -255,6 +255,25 @@ courier.target('E').act();
 check(!ui()?.free, 'a walk-up the player opened keeps the touch controls hidden, as Homecoming does');
 courier.talk.end('state');
 
+// A mixed board (stable fares on Nearby only): unquoted Across campus and Far never stand, even when nearer; the day
+// runs to the server's `max` for the quoted tier, and none stands once it is reached.
+store.set(DONE, 1);
+const mixed = [row('w.mid.0', 'bluechip', 'totem', 'mid', null), row('w.far.0', 'bluechip', 'wesbrook', 'far', null), row('w.near.1', 'noodle', 'fountain', 'near', q(320))];
+const board0 = board;
+board = () => ({ ...board0(), today: 35, max: 40 });
+await reset(mixed);
+check(courier.folk.offerId === 'w.near.1' && courier.target('E') === null, 'on a mixed board only the quoted Nearby offer stands, not the nearer unquoted ones', courier.folk.offerId);
+board = () => ({ ...board0(), today: 40, max: 40 });
+await reset(mixed);
+check(courier.folk.offerId === null, 'at the server\u2019s day limit nobody stands', courier.folk.offerId);
+board = () => ({ ...board0(), today: 30 });
+await reset(mixed);
+check(courier.folk.offerId === null, 'without a server limit the listed day limit holds', courier.folk.offerId);
+board = board0;
+await drop({ pay: 520, paid: 520, pending: 0, tip: 0, medal: 'gold', late: false, leg: 20e3 }, mixed);
+check(/Next Grand Noodle Emporium → Martha Piper Fountain/.test(text(ui())), 'the receipt\u2019s next job is the quoted Nearby one, never an unquoted tier', text(ui()));
+courier.talk.end('state');
+
 // A quote the pay limit cut: its pay with the normal amount, the lower late pay, no Gold line that pays the same.
 store.set(DONE, 1);
 await reset([row('w.near.0', 'bluechip', 'fountain', 'near', { ...q(344), on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: 344, wait: 1 })]);
