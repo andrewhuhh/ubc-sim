@@ -52,6 +52,7 @@ export async function underShot(arg = 'sheet', size = 512, stage, frames) {
   renderer.setPixelRatio(1);
   renderer.setSize(w, h, false);
   const post = new PaintPost(renderer);
+  post.fightZone(null, 0);
   post.setSize(w, h, 1);
   const scene = new THREE.Scene(), horizon = new THREE.Color(AIR);
   scene.background = horizon;

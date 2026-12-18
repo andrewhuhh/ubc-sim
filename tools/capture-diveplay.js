@@ -74,9 +74,11 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   scene.add(ocean);
   const post = live ? new PaintPost(renderer) : null;
   post?.setSize(w, h, 1);
+  post?.fightZone(null, 0);
   if (post) for (const [k, v] of Object.entries(LOOKS.grounded.post)) post.final.uniforms[k].value = v.isVector3 ? v.clone() : v;
   if (post) [post.ssao, post.bloom] = [LOOKS.grounded.post.uAO, LOOKS.grounded.post.uBloom];
   const under = live ? new Underwater({ scene, post }) : null, seabed = under ? under.seabed : addSeabed(scene, ocean);
+  const nightLook = seabed.uniforms.uNight.value;
   const paint = () => (post ? post.render(scene, camera) : renderer.render(scene, camera));
   const along = (d) => [sx + ox * d, sz + oz * d];
 
@@ -138,6 +140,8 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     const n = renderer.info.programs.length;
     lookOn = on;
     seabed.uniforms.uLift.value = on ? 0 : SEABED.lift;
+    seabed.uniforms.uLensOn.value = on ? 1 : 0;
+    seabed.uniforms.uNight.value = on ? nightLook : 0.04;
     sea(camera);
     paint();
     toggles++;

@@ -6,7 +6,7 @@ import { QUALITY } from '../core/quality.js';
 import { drift } from '../render/noise.js';
 import { LEVEL } from '../render/speedfx.js';
 import { wrap } from './tumble.js';
-import { offLine } from './divedata.js';
+import { easeHold, seaCamY } from './divedata.js';
 
 export const BASE_FOV = 77;
 /** The vertical fov the speed, sprint and slide kicks were tuned at: each widens the view by the zoom it gave there. */
@@ -148,6 +148,7 @@ export class CameraRig {
     this.kick = 0;
     this.clock = 0;
     this.near = ctx.camera.near;
+    this.hold = 1;
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
@@ -191,7 +192,7 @@ export class CameraRig {
     const { physics } = this.ctx;
     let g = -Infinity;
     for (const [dx, dz] of [[0, 0], [FLOOR_R, 0], [-FLOOR_R, 0], [0, FLOOR_R], [0, -FLOOR_R]]) g = Math.max(g, physics.groundAt(x + dx, z + dz, y, heightAt(x + dx, z + dz)));
-    return this.ctx.player.diving ? g : Math.max(g, WATER_LEVEL);
+    return this.hold >= 1 ? Math.max(g, WATER_LEVEL) : g + Math.max(0, WATER_LEVEL - g) * this.hold;
   }
 
   /** Tracks AWAY: `away` eases to 1 through a flip, tumble or ragdoll and back once it ends; `shown` is the first-person body's fade. */
@@ -257,7 +258,10 @@ export class CameraRig {
     this.probe.copy(d.applyAxisAngle(UP, P.heading)).add(ref);
     const b = this.blocked(ref, this.probe);
     if (b < 1) this.probe.lerpVectors(ref, this.probe, Math.max(0, b - 0.15));
-    if (P.swimming && !P.diving) this.probe.y = Math.max(this.probe.y, Math.min(ref.y, WATER_LEVEL + 0.25));
+    if (P.swimming && this.hold > 0) {
+      const y = Math.max(this.probe.y, Math.min(ref.y, WATER_LEVEL + 0.25));
+      this.probe.y = this.hold >= 1 ? y : this.probe.y + (y - this.probe.y) * this.hold;
+    }
     this.eye.copy(this.probe);
   }
 
@@ -341,6 +345,7 @@ export class CameraRig {
       avatar.tag.visible = false;
       return;
     }
+    this.hold = easeHold(this.hold, !!P.diving, dt);
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
@@ -468,7 +473,7 @@ export class CameraRig {
       desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
       if (mode === 'char') fov = Math.min(Math.max(CHAR.wide, this.charFov), 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.charFov) / 2) * len / Math.max(0.3, Math.min(len, this.arm)))));
       const lift = this.ctx.physics.terrainAt(desired.x, desired.z, desired.y) + 0.15;
-      desired.y = P.diving ? offLine(desired.y, lift) : Math.max(desired.y, lift, WATER_LEVEL + 0.15);
+      desired.y = seaCamY(desired.y, lift, this.hold, target.y);
       this.goalDir.subVectors(target, desired).normalize();
       if (mode === 'char') this.aimBeside(fov);
     }
