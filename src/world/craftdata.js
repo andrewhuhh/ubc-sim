@@ -35,7 +35,10 @@ export const CORRIDOR = { r: 17.9, trunk: 23, clear: 55 };
  * origin's height above a hard surface (the floats' or skids' bottoms). `draft` how deep the floats sit afloat.
  * Seats: [lx, ly, lz] of the hip point, yaw relative to the nose, `side` the door (-1 the craft's left, +x; 1 its right, −x), `pilot` the
  * controls. `eye` is the first-person eye above the hip. `doors` are where a player standing outside takes a seat
- * (lx, ly, lz of the step, the seats it reaches).
+ * (lx, ly, lz of the step, the seats it reaches). `feet` are the craft-local [lx, lz] points under the origin a craft
+ * rests on over land (the helicopter's skids: world/craftfly.js support), `tail` [lx, lz, up] the lowest point behind
+ * them (the tail rotor's bottom, up m above the skids) that must clear the ground it sets down on, `belly` the points
+ * along the cabin's floor (`up` m above the skids) that must too.
  */
 export const SHAPE = [
   {
@@ -68,6 +71,9 @@ export const SHAPE = [
     ],
     floors: [],
     sweep: [[0, 3.05, 0, 5.35], [-0.35, 1.9, -7.7, 0.8]],
+    feet: [[1.1, -1.55], [1.1, 0], [1.1, 1.55], [-1.1, -1.55], [-1.1, 0], [-1.1, 1.55]],
+    tail: [-0.35, -7.9, 1.1],
+    belly: { up: 0.45, at: [[0, 2.5], [0, 0], [0, -1.4]] },
     seats: [
       { lx: -0.42, ly: 1.15, lz: 1.25, yaw: 0, side: 1, pilot: true },
       { lx: 0.42, ly: 1.15, lz: 1.25, yaw: 0, side: -1 },
@@ -89,11 +95,11 @@ export const SHAPE = [
  *   below that, `top` its fastest, `climb`/`sink` vertical rates, `turn` its fastest heading change, `touch` the
  *   hardest vertical speed a water landing takes.
  * - Helicopter: `top` forward speed, `climb`/`sink`, `yaw` rate, `touch` the hardest landing, `slope` the
- *   steepest ground (rise over run) it sets down on.
+ *   steepest ground (rise over run of the plane its skids rest on) it sets down on.
  */
 export const FLIGHT = [
   { top: 55, stall: 25, rotate: 27, taxi: 9, climb: 7, sink: 9, turn: 0.45, pitch: 0.35, bank: 0.6, touch: 3 },
-  { top: 48, climb: 8, sink: 7, yaw: 1.2, pitch: 0.3, bank: 0.45, touch: 2.5, slope: 0.18 },
+  { top: 48, climb: 8, sink: 7, yaw: 1.2, pitch: 0.3, bank: 0.45, touch: 2.5, slope: 0.22 },
 ];
 
 /**

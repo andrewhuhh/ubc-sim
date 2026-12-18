@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, CABIN, LANDED, landed, restOn, toWorld, boardSeat } from '../world/craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, PARKED, CABIN, LANDED, toWorld, boardSeat } from '../world/craftdata.js';
+import { rests } from '../world/craftfly.js';
 import { setControls, SPIN } from '../world/craftmodels.js';
 import { craftSit, blankSit, seatRoot, seatEye, POSTURES } from './craftpose.js';
 
@@ -64,11 +65,11 @@ export class Cabin {
     return !!this.on;
   }
 
-  /** Whether craft i has landed on the water or the ground here (craftdata landed: the same test as the pilot's). */
+  /** Whether craft i has landed on the water or the ground here (craftfly rests: the same test as the pilot's; a parked craft rests wherever it is). */
   resting(i) {
     if (this.pilot.on === i) return this.pilot.resting();
-    const { crafts, world } = this.ctx, p = crafts.poses[i], sf = world.surface(p.x, p.z);
-    return landed(i, p.y, crafts.speed[i], sf);
+    const { crafts, world } = this.ctx, rec = crafts.recs[i];
+    return rests(i, crafts.poses[i], crafts.speed[i], world, !rec || rec[1] === PARKED, (this._sup ||= {}));
   }
 
   /** The door of craft i whose step the player stands by, with the seat boarding there takes (boardSeat): { i, door, seat }, or null. */
