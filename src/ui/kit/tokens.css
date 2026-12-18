@@ -45,7 +45,9 @@
   Safe area    --ui-safe-t/-r/-b/-l, --ui-edge (HUD inset from the screen edge, safe-area aware)
   Strip        --ui-strip-fade: the edge fade on a sideways-scrolling row (.ui-strip) where it has more to show
   Touch        --ui-hit (44 px on touch, 32 px with a mouse), --ui-hit-touch, --ui-hud-btn (40 px, 44 on touch),
-               --ui-swatch (largest colour swatch, = --ui-hit), --ui-minimap-touch (the touch minimap; -short in landscape)
+               --ui-swatch (largest colour swatch, = --ui-hit), --ui-minimap-touch-short (the fishing rod pill's inset in short landscape)
+  Touch map    --ui-minimap-touch-w, -h 172 x 96 px (portrait), -wide, -low 184 x 80 (landscape), -short-w, -short-h 152 x 52
+               (landscape 340 px tall or less): the touch map frame's width and map row (edges included), over --ui-minimap-foot
   Minimap      --ui-minimap-w, -h, -foot   232, 122, 24 px: the desktop minimap's frame width, map row and wallet footer
                (edges included: a 228 x 120 map); --ui-minimap 168 px is the HUD column unit the tracker and party measure by
 */
@@ -75,7 +77,12 @@
   --ui-minimap-w: 232px;
   --ui-minimap-h: 122px;
   --ui-minimap-foot: 24px;
-  --ui-minimap-touch: 104px;
+  --ui-minimap-touch-w: 172px;
+  --ui-minimap-touch-h: 96px;
+  --ui-minimap-touch-wide: 184px;
+  --ui-minimap-touch-low: 80px;
+  --ui-minimap-touch-short-w: 152px;
+  --ui-minimap-touch-short-h: 52px;
   --ui-minimap-touch-short: 88px;
   --ui-phone-w: 380px;
   --ui-phone-h: 780px;

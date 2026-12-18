@@ -10,8 +10,9 @@ import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 // the terrain's heights on a 3.8 m grid, uploaded once at boot), so nothing is written to the GPU after the warm-up and
 // the floor stays put as the grid follows the swimmer. The terrain mesh leaves out triangles deeper than 0.6 m
 // (world/terrain.js DRY); the floor draws from SEABED.join down, so the two overlap instead of leaving a hole.
-// Within 0.2 m under the waterline the ceiling lifts to stay past the camera's near plane, so the view never clips through it.
-export const SEABED = { cells: 48, step: 2, far: 320, join: 0.4, sink: 0.03, show: 0.3, clear: 18 };
+// Within `lift` m under the waterline the ceiling lifts to stay past the camera's near plane, so the view never clips through
+// it; render/underwater.js sets lift to 0 instead, since it splits the view at the waterline across the near plane.
+export const SEABED = { cells: 48, step: 2, far: 320, join: 0.4, sink: 0.03, show: 0.3, clear: 18, lift: 0.2 };
 
 const N = SEABED.cells + 1;
 
@@ -42,12 +43,14 @@ function geometry() {
 }
 
 const VERT = `
+#include <common>
 uniform sampler2D uShoreTex;
 uniform vec4 uShoreBox;
 uniform vec2 uOrigin;
-uniform float uWater, uSink;
+uniform float uWater, uSink, uLift;
 varying vec3 vW;
 varying float vKind;
+#include <logdepthbuf_pars_vertex>
 float bedDepth( vec2 xz ) {
   vec2 suv = ( xz - uShoreBox.xy ) * uShoreBox.zw;
   float inBox = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );
@@ -59,9 +62,10 @@ void main() {
   if ( position.y < 0.5 ) {
     float d = bedDepth( w.xz );
     w.y = uWater - d - uSink + ( 0.07 * sin( w.x * 0.83 + w.z * 0.31 ) + 0.05 * sin( w.z * 1.27 - w.x * 0.49 ) ) * smoothstep( 0.6, 2.0, d );
-  } else w.y = position.y < 1.5 ? max( uWater, cameraPosition.y + 0.2 ) : uWater - 24.0;
+  } else w.y = position.y < 1.5 ? max( uWater, cameraPosition.y + uLift ) : uWater - 24.0;
   vW = w;
   gl_Position = projectionMatrix * viewMatrix * vec4( w, 1.0 );
+  #include <logdepthbuf_vertex>
 }`;
 
 const FRAG = `
@@ -71,6 +75,7 @@ uniform vec3 uSkyTint, uDeep, uShallow, uSand;
 uniform float uWater, uWTime, uJoin, uClear;
 varying vec3 vW;
 varying float vKind;
+#include <logdepthbuf_pars_fragment>
 float bedDepth( vec2 xz ) {
   vec2 suv = ( xz - uShoreBox.xy ) * uShoreBox.zw;
   float inBox = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );
@@ -78,6 +83,7 @@ float bedDepth( vec2 xz ) {
 }
 vec2 rip( vec2 uv ) { return texture( uRippleTex, uv ).rg * 2.0 - 1.0; }
 void main() {
+  #include <logdepthbuf_fragment>
   vec3 view = vW - cameraPosition;
   float dist = length( view );
   vec3 dir = view / dist;
@@ -119,6 +125,7 @@ export class Seabed {
       uOrigin: { value: new THREE.Vector2() },
       uWater: { value: WATER_LEVEL },
       uSink: { value: SEABED.sink },
+      uLift: { value: SEABED.lift },
       uJoin: { value: SEABED.join },
       uClear: { value: SEABED.clear },
       uDeep: { value: new THREE.Color('#0f4a5c') },
@@ -150,7 +157,7 @@ export class Seabed {
 /** Whether a camera at p looks out from under the sea (its lens below the waterline over sea floor): underwater looks hook in here. */
 export const lensUnderSea = (p) => p.y < WATER_LEVEL && heightAt(p.x, p.z) < WATER_LEVEL;
 
-/** The world's sea floor beside its ocean mesh (world/world.js, DIVE_OPEN only): added to group, hidden until the camera nears the water. */
+/** A sea floor beside an ocean mesh, added to group and hidden until the camera nears the water (tools/capture-diveplay.js; the game's is built by render/underwater.js). */
 export function addSeabed(group, ocean) {
   const seabed = new Seabed(shoreOf(ocean.material));
   group.add(seabed.mesh);

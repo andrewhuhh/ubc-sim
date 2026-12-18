@@ -909,6 +909,10 @@ const UI = {
     await UI.cinematic('hud');
     return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
   },
+  /** The touch play HUD as touch.css and ui/touch.js lay it out over a third-person view (tools/capture-touchhud.js): `idle`, `busy` (default: party, waypoint, chat, Talk to Kenji, a friend request) or `timed` (busy with a Courier clock); run with --touch. tools/touchhud-test.mjs drives it. */
+  async touchhud(arg) {
+    return (await import('./capture-touchhud.js')).touchhud(arg || 'busy');
+  },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
    * a two-item order made (or 'dabao'), or a rhythm venue ('dance', 'spin', 'choir') with its lanes mid-routine. No interior stands behind it; shoot it with a small
    * viewport (--viewport 420x300). */
@@ -6022,6 +6026,7 @@ try {
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
+  else if (q.has('under')) stats = await (await import('./capture-underwater.js')).underShot(q.get('under'), SIZE, stage, frames);
   else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
   else if (q.has('diveplay')) stats = await (await import('./capture-diveplay.js')).divePlayShot(q.get('diveplay'), SIZE, stage, frames);
   else if (q.get('landmark')?.startsWith('clock')) stats = await (await import('./capture-clock.js')).clockShot(q.get('landmark'), q.get('h'), SIZE, stage);

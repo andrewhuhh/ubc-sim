@@ -8,12 +8,19 @@
 // .materials, the avatars'), and the shot fails if a frame afterwards compiles a program. stats: the prompt, the handoff
 // target's name, the line said and compiled (0). &quest=1 adds the quest tracker on Homecoming's Courier step (the real
 // Quests and QuestTracker following this job), with the tracker's text in stats.
+// The walk-up order and receipt (courier.js, couriertalk.js) in Courier's panel, on a quoted stand-in board:
+// offer: the first walk-up (E on the sender at Blue Chip Cafe, the line and View order; &cut=1 has the pay limit cut its quote); repeat: a device that has seen a
+// delivery through (the terms at once); requote: Take & collect answered with a lower quote (the new terms, Pay updated);
+// receipt: a Silver drop with part of the pay pending and no open offer left; next: a Gold drop with the nearest open
+// offer to take next. stats add the panel's line and buttons.
 import * as THREE from 'three';
 
 const DT = 1 / 60;
 
 export async function courierShot(arg = 'sender', SIZE, stage, frames) {
-  if (!['sender', 'recipient', 'arrive', 'bag'].includes(arg)) throw new Error('courier=<sender|recipient|arrive|bag>');
+  const MODES = ['sender', 'recipient', 'arrive', 'bag', 'offer', 'repeat', 'requote', 'receipt', 'next'];
+  if (!MODES.includes(arg)) throw new Error('courier=<' + MODES.join('|') + '>');
+  const walk = ['offer', 'repeat', 'requote'].includes(arg), receipt = arg === 'receipt' || arg === 'next';
   const [{ Courier }, { handOf, distOf, parOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { QuestTracker }, { courierPay }] = await Promise.all([
     import('../src/activities/courier/courier.js'), import('../src/activities/courier/courierdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
     import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'), import('../src/ui/tracker.js'), import('../src/economy/prices.js'),
@@ -27,7 +34,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#9fbcd8');
   const sun = new THREE.DirectionalLight('#fff4e2', 1.6);
-  const spot = handOf(arg === 'sender' ? 'bluechip' : 'totem');
+  const spot = handOf(arg === 'sender' || walk ? 'bluechip' : 'totem');
   sun.position.set(spot.x - 6, 12, spot.z + 8);
   sun.target.position.set(spot.x, 0, spot.z);
   scene.add(new THREE.HemisphereLight('#cfdcec', '#4a5a3a', 1.1), sun, sun.target);
@@ -56,6 +63,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   const courier = new Courier({
     player, tracker, marks: { list: [], track: noop, remove: noop }, toast: noop, tips: { show: noop }, sync: noop, mark: noop,
     scene, camera: cam, avatar: me, net, players: { entries: new Map([['peer', { avatar: peer }]]) }, stowed: () => false, play: () => true,
+    hud: document.getElementById('hud'), touch: TOUCH, lock: noop, busy: () => false,
   });
   let quests = null;
   if (params.has('quest')) {
@@ -65,8 +73,27 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
     quests.set(2);
   }
   const dist = distOf('bluechip', 'totem'), par = parOf('mid', dist), took = Date.now() - 210e3;
-  const picked = arg === 'recipient' || arg === 'bag' ? Date.now() - (params.has('late') ? par + 20e3 : 45e3) : null;
+  const picked = arg === 'recipient' || arg === 'bag' || receipt ? Date.now() - (params.has('late') ? par + 20e3 : 45e3) : null;
   courier.job = { id: '1996304.mid.0', tier: 'mid', from: 'bluechip', to: 'totem', dist, pay: courierPay('mid', dist), par, state: picked ? 'picked' : 'taken', took, picked };
+  const [{ medalsOf }, { store }, { DONE }] = await Promise.all([import('../src/activities/courier/courierdata.js'), import('../src/core/store.js'), import('../src/activities/courier/courier.js')]);
+  const quoteOf = (tier, from, to) => {
+    const on = courierPay(tier, distOf(from, to)), p = parOf(tier, distOf(from, to));
+    return { on, silver: Math.round(on * 1.25), gold: Math.round(on * 1.5), late: Math.round(on / 2), tip: Math.round(on * 0.3), ...medalsOf(p) };
+  };
+  const offer = (id, from, to) => ({ id, tier: 'near', from, to, dist: distOf(from, to), pay: courierPay('near', distOf(from, to)), par: parOf('near', distOf(from, to)), quote: quoteOf('near', from, to) });
+  const rows = arg === 'receipt' ? [] : [offer('1996304.near.0', 'bluechip', 'gage'), offer('1996304.near.1', 'noodle', 'fountain')];
+  if (walk) {
+    courier.job = null;
+    courier.data = { board: rows, job: null, today: 0, cool: {}, next: Date.now() + 600e3 };
+    if (arg === 'offer') store.del(DONE);
+    else store.set(DONE, 1);
+    if (params.has('cut')) rows[0].quote = { ...rows[0].quote, on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: rows[0].quote.on, wait: 300e3 };
+    if (arg === 'requote') {
+      window.fetch = ((real) => (url, o) => (new URL(url, location.href).pathname.startsWith('/api/courier') && o?.method === 'POST'
+        ? Promise.resolve(new Response(JSON.stringify({ error: 'requote', quote: { ...rows[0].quote, on: rows[0].quote.on - 40, silver: rows[0].quote.silver - 50, gold: rows[0].quote.gold - 60, late: rows[0].quote.late - 20 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }))
+        : real(url, o)))(window.fetch);
+    }
+  }
   if (params.has('pin')) tracker.show('track', { name: courier.next.name, icon: 'target', value: '125 m', dir: -0.4 });
 
   let heading = 0, walking = false;
@@ -117,8 +144,25 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   renderer.render(scene, cam);
   const warmed = renderer.info.programs.length;
   step(arg === 'bag' ? 38 : 30);
-  const t = courier.target('<kbd>E</kbd>');
-  if (arg !== 'bag' && arg !== 'arrive' && !t) throw new Error('no handoff target beside the ' + arg);
+  const t = walk || receipt ? null : courier.target('<kbd>E</kbd>');
+  if (!walk && !receipt && arg !== 'bag' && arg !== 'arrive' && !t) throw new Error('no handoff target beside the ' + arg);
+  if (walk) {
+    const w = courier.target('<kbd>E</kbd>');
+    if (!w) throw new Error('no walk-up sender beside the player');
+    w.act();
+    if (arg === 'requote') {
+      courier.talk.guard = 0;
+      courier.talk.press('interact');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  if (receipt) {
+    const j = courier.job;
+    courier.job = null;
+    courier.data = { board: rows, job: null, today: 1, cool: {}, next: Date.now() + 600e3 };
+    const d = arg === 'next' ? { pay: 549, paid: 549, pending: 0, tip: 0, medal: 'gold', late: false } : { pay: 458, paid: 200, pending: 258, tip: 0, medal: 'silver', late: false };
+    courier.showReceipt(d, j, courier.folk.recipient, arg === 'next' ? 38e3 : 52e3);
+  }
   let said = null;
   if (t && (arg === 'recipient' || arg === 'arrive')) {
     courier.folk.say(t.key, 'Is that my order?');
@@ -152,5 +196,6 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   courier.folk.cast.hud(true);
   await frames(2);
   const tk = document.getElementById('tracker');
-  return { tracker: !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
+  const panel = courier.talk?.active ? { line: courier.talk.view.line, body: document.querySelector('.ctalk .ct-body')?.innerText.replace(/\s+/g, ' ').trim(), buttons: [...document.querySelectorAll('.ctalk .talk-btn')].map((b) => b.innerText.replace(/\s+/g, ' ').trim()) } : null;
+  return { panel, tracker: !tk.hidden ? tk.innerText.replace(/\s+/g, ' ').trim() : null, prompt: t?.prompt ?? null, person: t?.key.name ?? null, said, threw, bag: courier.bag.self.visible, peerBag: !!courier.bag.remote.get('peer')?.visible, compiled };
 }
