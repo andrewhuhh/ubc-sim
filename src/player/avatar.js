@@ -538,7 +538,7 @@ export class Avatar {
     }
   }
 
-  swim(s, speed) {
+  swim(s, speed, o) {
     const a = smooth(0.2, 1.6, speed), b = 1 - a, t = this.t, ph = this.phase;
     s.hipY = lerp(-0.35, -0.04, a);
     s.hipX = lerp(0.15, 1.4, a);
@@ -555,6 +555,24 @@ export class Avatar {
       s['shY' + i] = sx * 0.2 * Math.cos(t * 4) * b;
       s['shZ' + i] = sx * lerp(1.0 + 0.25 * Math.sin(t * 4), 0.15, a);
       s['elX' + i] = -lerp(0.6, 0.3 + 0.5 * Math.max(0, Math.sin(ph + o)), a);
+    }
+    if (o.dive > 0) this.diving(s, o.dive);
+  }
+
+  /** Under the sea (o.dive, player/divedata.js diveWeight): the body lies along the stroke, pitched head down sinking and head up rising (vy). */
+  diving(s, u) {
+    const down = smooth(0.2, 1.8, -this.vy), up = smooth(0.2, 1.8, this.vy), ph = this.phase;
+    s.hipY = lerp(s.hipY, 0.1, u);
+    s.hipX = lerp(s.hipX, 1.45 + 0.6 * down - 0.85 * up, u);
+    s.hdX = lerp(s.hdX, -0.9 + 0.35 * down, u);
+    s.hipYaw *= 1 - 0.6 * u;
+    for (let i = 0; i < 2; i++) {
+      const o = i * Math.PI, sx = i ? 1 : -1;
+      s['thX' + i] = lerp(s['thX' + i], 0.3 * Math.sin(ph * 2.2 + o), u);
+      s['kn' + i] = lerp(s['kn' + i], 0.25 + 0.3 * Math.max(0, Math.sin(ph * 2.2 + o + 1)), u);
+      s['shX' + i] = lerp(s['shX' + i], -2.6 - 0.35 * down + 0.5 * Math.sin(ph * 1.1), u);
+      s['shZ' + i] = lerp(s['shZ' + i], sx * (0.25 + 0.35 * Math.max(0, Math.sin(ph * 1.1))), u);
+      s['elX' + i] = lerp(s['elX' + i], -0.25 - 0.45 * Math.max(0, Math.sin(ph * 1.1 + 1)), u);
     }
   }
 

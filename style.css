@@ -35,6 +35,8 @@ button, select, input { font: inherit; }
 #held-legend { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: none; transform: translateX(-50%); }
 body.held-open:not(.intro):not(.touch) #held-legend { display: flex; }
 body:has(.pc-focus:not([hidden])) #held-legend, body:has(#parcels.busy .pc-next) #held-legend { display: none; }
+#dive-legend { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: flex; transform: translateX(-50%); }
+#dive-legend[hidden], body.held-open #dive-legend, body.touch #dive-legend { display: none; }
 #hud-btns { top: calc(var(--ui-edge) + var(--ui-safe-t)); right: calc(var(--ui-edge) + var(--ui-safe-r)); display: flex; gap: var(--ui-s2); pointer-events: auto; }
 .hud-btn { position: relative; display: grid; place-items: center; width: var(--ui-hud-btn); height: var(--ui-hud-btn); min-height: 0; padding: 0; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ui-text-strong); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); cursor: pointer; transition: background var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-2) var(--ui-ease-out); }
 .hud-btn:hover { background: var(--ui-raised); }
@@ -1926,6 +1928,16 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .cx-foot { display: flex; align-items: center; justify-content: space-between; }
 .cx-timer { display: inline-flex; align-items: center; gap: var(--ui-s1); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
 .cx-timer.late { color: var(--ui-intent-neg); }
+.cx-pay { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s0); font-variant-numeric: tabular-nums; }
+.cx-job .cx-pay small { gap: 0; }
+.cx-pay.cut > b { color: var(--ui-intent-warn); }
+.cx-medals { display: flex; flex-direction: column; gap: var(--ui-s1); margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.cx-medals li { display: flex; align-items: baseline; gap: var(--ui-s2); color: var(--ph-ink-2); }
+.cx-medals li span { flex: 1; }
+.cx-medals li.on { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
+.cx-medals li.past { opacity: 0.6; text-decoration: line-through; }
+.cx-medals small { font-size: var(--ui-t-sm); }
+.cx-owed { display: flex; justify-content: space-between; margin: 0; padding: var(--ui-s2) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); font-variant-numeric: tabular-nums; }
 .ts { display: flex; flex-direction: column; gap: var(--ui-s2); padding-top: var(--ui-s2); }
 .ts-head { display: flex; flex-direction: column; gap: var(--ui-s2); padding: var(--ui-s3) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); }
 .ts-level { color: var(--ph-ink); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); }
