@@ -36,9 +36,10 @@ export const MARKET_OPEN = true;
 // `hubs` to every account while HUBS is on (server/hubzone.js hubsFor).
 export const HUB_REALMS = true;
 
+// Diving under the ocean (render/seabed.js, render/underwater.js, render/sealife.js): the sea floor, the underwater
+// look (fog, light, the split waterline at the lens) and the kelp and fish around the camera. Off builds none of it.
+export const DIVE_OPEN = false;
+
 // Hidden aircraft (world/craftdata.js): the floatplane off the southwest coast and the helicopter in Ecological
 // Reserve #74. Off builds neither craft and the region refuses their events. `?craft` on localhost shows them while off.
 export const CRAFT_OPEN = false;
-
-// Diving under the sea (player/dive.js, render/seabed.js): off keeps the swimmer at the surface and builds no sea floor.
-export const DIVE_OPEN = false;
