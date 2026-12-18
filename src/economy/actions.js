@@ -27,6 +27,7 @@ import { DEEP_FRENZY, deepFrenzyAt } from '../activities/fishing/deepfrenzy.js';
 import { SCHOOL } from '../activities/fishing/schools.js';
 import { BOAT_FISH, seaAt, offshoreZone, coastDist, saltCastFrom, deepSea } from '../activities/fishing/offshore.js';
 import { charterAt } from '../world/charterdata.js';
+import { shipAt } from '../world/shipdata.js';
 import { ROD, RODS, paceOf } from '../activities/fishing/roddata.js';
 import { SNAG, workOf, snagAt, biteAt, fullHand, rollSnag, freeMs } from '../activities/fishing/tackle.js';
 import { fabledOf, fabledPar, strainOf, snapAt } from '../activities/fishing/fabled.js';
@@ -888,6 +889,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
+      if (at && shipAt(at[0], at[1], now / 1000) >= 0) return { ok: false, err: 'bad_spot' };
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
       const dz = thrown && !ZONES[a.zone].fresh ? deepFrenzyAt(now, ...at) : null;
@@ -896,7 +898,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const deep = !!from && !ZONES[a.zone].fresh && deepSea(...from);
       const sc = !!schools && deep && thrown && !dz && !fz && !!schools(now, ...at);
       if (deep && !seaOf(rod)) return { ok: false, err: 'deep_sea' };
-      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || (fix.deck ?? charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck)) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
+      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit' || (fix.deck ?? charterAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck)) >= 0 || shipAt(fix.x, fix.z, fix.at / 1000, BOAT_FISH.deck) >= 0) && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
       if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
         const wound = (meter.cast || 0) + Math.max(LINE.gap, meter.wind || 0);
