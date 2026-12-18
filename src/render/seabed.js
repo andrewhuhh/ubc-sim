@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
-import { WATER } from './water.js';
-import { WATER_LEVEL } from '../world/terrain.js';
+import { WATER, shoreOf } from './water.js';
+import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 
-// The sea floor and the water around a swimmer under the ocean (preview only: nothing in the game builds it yet). One
+// The sea floor and the water around a swimmer under the ocean (built by world/world.js only with core/flags.js DIVE_OPEN). One
 // prebuilt mesh, one program, one draw: a grid of SEABED.cells cells SEABED.step m apart that snaps to the camera on that
 // step, its outer ring pushed out to SEABED.far, a flat ceiling at the waterline (Snell's window from below) and a skirt
 // closing the box. The vertex shader reads the floor from the ocean's own depth texture (render/water.js shoreTexture,
@@ -134,13 +134,25 @@ export class Seabed {
     this.mesh.matrixAutoUpdate = false;
     this.mesh.visible = false;
     this.mesh.name = 'seabed';
+    this.under = false;
   }
 
   /** Per frame, from the camera alone: shown only while the eye is within SEABED.show of the waterline or under it. */
   update(camera) {
     const p = camera.position, s = SEABED.step;
+    this.under = lensUnderSea(p);
     this.mesh.visible = p.y < WATER_LEVEL + SEABED.show;
     if (this.mesh.visible) this.uniforms.uOrigin.value.set(Math.round(p.x / s) * s, Math.round(p.z / s) * s);
     return this.mesh.visible;
   }
+}
+
+/** Whether a camera at p looks out from under the sea (its lens below the waterline over sea floor): underwater looks hook in here. */
+export const lensUnderSea = (p) => p.y < WATER_LEVEL && heightAt(p.x, p.z) < WATER_LEVEL;
+
+/** The world's sea floor beside its ocean mesh (world/world.js, DIVE_OPEN only): added to group, hidden until the camera nears the water. */
+export function addSeabed(group, ocean) {
+  const seabed = new Seabed(shoreOf(ocean.material));
+  group.add(seabed.mesh);
+  return seabed;
 }

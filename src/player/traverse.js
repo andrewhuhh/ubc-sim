@@ -383,7 +383,7 @@ export class Traverse {
       this.climbStep(dt, fwdIn, sideIn);
     } else if (P.swimming && P.pos.y <= SWIM.y) {
       const w = SWIM.spring;
-      P.vel.y += (-w * w * (P.pos.y - SWIM.y) - 2 * w * P.vel.y) * dt;
+      if (!P.diving) P.vel.y += (-w * w * (P.pos.y - SWIM.y) - 2 * w * P.vel.y) * dt;
     } else if (this.hanging()) {
       this.hang -= dt;
       P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));
@@ -725,7 +725,7 @@ export class Traverse {
   swimStep(dt, wx, wz, push, sprint) {
     const P = this.P;
     if (this.mantle) return;
-    if (push > 0 && P.pos.y > SWIM.y - 0.4) {
+    if (push > 0 && P.pos.y > SWIM.y - 0.4 && !P.diving) {
       const L = this.findLip(wx, wz, SWIM.reach, true);
       if (L) {
         this.pullUp(L);
