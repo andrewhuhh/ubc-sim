@@ -14,13 +14,15 @@ const timer = (ms) => (ms < 0 ? '-' + clock(-ms, Math.floor) : clock(ms));
 
 /**
  * The pay a row offers: a quoted row's guaranteed on-time, Gold and late pay; a quote the pay limit cut (`full`) shows
- * the normal amount beside it, or that the limit is reached when it funds nothing; the listed pay otherwise.
+ * the normal amount beside it (and its late pay when that is lower), or that the limit is reached when it funds
+ * nothing; the listed pay otherwise.
  */
 export function payOf(b) {
   const q = b.quote;
   if (!q) return '<b>' + money(b.pay) + '</b>';
   if (q.full == null) return '<span class="cx-pay"><b>' + money(q.on) + '</b><small>Gold ' + money(q.gold) + '</small><small>Late ' + money(q.late) + '</small></span>';
-  return '<span class="cx-pay cut"><b>' + money(q.on) + '</b><small>' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + '</small><small>Normally ' + money(q.full) + '</small></span>';
+  return '<span class="cx-pay cut"><b>' + money(q.on) + '</b><small>' + (q.on > 0 ? 'Pay limit' : 'Pay limit reached') + '</small><small>Normally ' + money(q.full) + '</small>'
+    + (q.late < q.on ? '<small>Late ' + money(q.late) + '</small>' : '') + '</span>';
 }
 
 /** A quoted job's pay by when it lands, the open one marked, each with the time left to reach it once picked up. */

@@ -68,6 +68,10 @@ const { COURIER } = await import('../src/economy/prices.js');
 const cut = payOf({ pay: 406, quote: { ...quote, on: 150, gold: 150, late: 75, tip: 0, full: 406, wait: 307000 } });
 check(cut.includes('$1.50') && cut.includes('Normally $4.06') && !/min|refill|in \d/i.test(cut), 'a cut quote shows its pay beside the normal amount, with no refill promise', cut);
 const zero = payOf({ pay: 406, quote: { ...quote, on: 0, silver: 0, gold: 0, late: 0, tip: 0, full: 406, wait: 487000 } });
+check(cut.includes('Late $0.75'), 'a cut quote keeps its lower late pay', cut);
+const even = payOf({ pay: 406, quote: { ...quote, on: 150, gold: 150, late: 150, tip: 0, full: 406, wait: 1 } });
+check(!even.includes('Late'), 'and drops the late line where it pays the same', even);
+check(!zero.includes('Late'), 'a zero quote has no late line');
 check(zero.includes('$0.00') && zero.includes('Pay limit reached') && zero.includes('Normally $4.06'), 'a quote the limit funds nothing says so', zero);
 check(!payOf({ pay: 400, quote }).includes('Normally') && payOf({ pay: 400 }) === '<b>$4.00</b>', 'a full quote and an unquoted row read as before');
 
