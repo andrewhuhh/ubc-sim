@@ -1,5 +1,5 @@
-import { CRAFTS, FLOAT, FLOWN, PARKED, homePose, landed, turnTo } from '../world/craftdata.js';
-import { newCraft, tickCraft, groundOf } from '../world/craftfly.js';
+import { CRAFTS, FLOAT, FLOWN, PARKED, homePose, turnTo } from '../world/craftdata.js';
+import { newCraft, tickCraft, groundOf, place, rests } from '../world/craftfly.js';
 import { packCraft, reportEvery, reconcile, easeView } from '../net/craftnet.js';
 
 // The controls of a hidden aircraft (world/craftdata.js, server/crafts.js holds who has them): the pilot's client flies
@@ -44,7 +44,10 @@ export class Pilot {
   start(i, rec, ms) {
     const { crafts, world } = this.ctx;
     this.s = newCraft(i, crafts.poses[i], world);
-    if (rec && rec[12]) reconcile(this.s, rec, ms, null);
+    if (rec && rec[12]) {
+      reconcile(this.s, rec, ms, null);
+      place(this.s, world);
+    }
     this.input.c0 = this.input.c1 = this.input.c2 = 0;
     Object.assign(this.view, { x: 0, y: 0, z: 0, a: 0, left: 0 });
     this.sent = 0;
@@ -159,6 +162,6 @@ export class Pilot {
   /** Whether the flown craft is at rest on the water or the ground (its occupants may get out). */
   resting() {
     const s = this.s;
-    return !!s && (s.onWater || s.onGround) && landed(s.i, s.y, Math.hypot(s.vx, s.vy, s.vz), this.ctx.world.surface(s.x, s.z));
+    return !!s && (s.onWater || s.onGround) && rests(s.i, s, Math.hypot(s.vx, s.vy, s.vz), this.ctx.world, false, (s.sup ||= {}));
   }
 }

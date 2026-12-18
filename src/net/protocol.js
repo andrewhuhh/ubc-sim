@@ -362,7 +362,7 @@ export function cleanSave(blob) {
 // (1 on the owner account's sockets, else 0)]. A 'car' for a cid already held is a new pose or owner tid. [0, ['e', 'cars', [record, ...]]] follows a hello
 // while any car is out. A car goes ('cargone') on a dismiss, a new call, CAR.grace ms after its owner's last socket here closed (kept while Presence has the
 // owner online in a realm) or CAR.idle ms with nobody in it. In a movement state a personal car is drive = [-cid, kind, paint, pitch, roll, seat]: world slots
-// are 0 or more and the charter deck is drive[1] = -1 with drive[0] >= 0, so a negative drive[0] is a cid. Seat 0 is relayed only from the owner's account
+// are 0 or more and the charter and ship decks are drive[1] = -1 (DECK) and -3 (world/shipdata.js SHIP) with drive[0] >= 0, so a negative drive[0] is a cid. Seat 0 is relayed only from the owner's account
 // (else dropped and logged as rt_car_seat), any other seat from anyone, and a state naming a cid that isn't out is dropped. Clients may not send 'car',
 // 'cars', 'cargone' or 'carno' to anyone else; the region keeps them.
 // Hidden aircraft (server/crafts.js, world/craftdata.js; refused while CRAFT_OPEN is off and the Worker's CRAFT_OPEN var isn't '1'): a client sends

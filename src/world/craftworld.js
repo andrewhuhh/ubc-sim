@@ -7,7 +7,7 @@ import { ENVELOPE, contact } from './craftfly.js';
 
 // The world as a flown craft meets it (world/craftfly.js env): the ground or water under a point, the crowns it brushes
 // (env.brush: foliage never holds a craft up, it eases it toward the clearance), and the deepest overlap with tree
-// trunks (pushing only sideways, so nothing perches on one), buildings (their walls as thin boxes that also push only sideways, and the roof under a craft over one), the
+// trunks (pushing only sideways, so nothing perches on one), buildings (their walls as thin boxes that also push only sideways, and the roof under a craft that got below it), the
 // colliders' solid shapes (props, parked and driven vehicles), other players and the other craft. Crowns and trunks come from
 // data.trees, bucketed by CELL m at construction (boot); a building's wall boxes are made the first time a craft
 // comes near it and kept.
@@ -23,6 +23,8 @@ const POLE = 1;
 const TRUNK_UP = 0.9;
 /** A crown brushes a craft within this share of the craft's reach (its rotor or wings, not its outer bound). */
 const BRUSH = 0.6;
+/** A craft whose origin is this far (m) under a roof it is over has got inside the building: the roof pushes it out. Above, the roof is the surface (surface()). */
+const ROOF = 0.05;
 /** A player's capsule: radius and height. */
 const BODY = { r: 0.35, h: 1.8 };
 
@@ -60,15 +62,18 @@ export class CraftWorld {
     return ix * 65536 + iz;
   }
 
-  /** The ground, roof or water height under (x, z), and whether it is water. */
+  /**
+   * The ground, roof or water height under (x, z), and whether it is water. A building's roof (with what stands on it)
+   * is the surface whether or not its interior is open here, so every client and the pilot's reports agree on it.
+   */
   surface(x, z) {
     const h = heightAt(x, z), sf = this._sf;
     const w = this.physics.waterAt?.(x, z), level = w ? w.level : seaAt(x, z) || h < WATER_LEVEL ? WATER_LEVEL : -Infinity;
     sf.water = level > h;
     sf.h = sf.water ? level : h;
     const b = this.physics.buildingAt?.(x, z);
-    if (b && !b.open) {
-      const top = this.physics.topAt(b, x, z);
+    if (b) {
+      const top = this.physics.surfaceAt ? this.physics.surfaceAt(b, x, z) : this.physics.topAt(b, x, z);
       if (top > sf.h) {
         sf.h = top;
         sf.water = false;
@@ -77,7 +82,7 @@ export class CraftWorld {
     return sf;
   }
 
-  /** A building's walls as boxes, made once. */
+  /** A building's walls as boxes, made once; `out` the side of each (along its box's z) that faces out of the building, which a craft in it is pushed to. */
   wallsOf(b) {
     let w = this.walls.get(b);
     if (w) return w;
@@ -85,8 +90,9 @@ export class CraftWorld {
     for (const r of b.rings) for (let i = 0; i < r.length; i += 2) {
       const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], bx = r[j], bz = r[j + 1], len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) continue;
-      const ux = (bx - ax) / len, uz = (bz - az) / len;
-      w.push({ t: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, a: Math.atan2(-uz, ux), hx: len / 2, hz: WALL / 2, y0: b.m, y1: b.top, side: true });
+      const ux = (bx - ax) / len, uz = (bz - az) / len, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const out = this.physics.contains(b, mx - uz * 0.05, mz + ux * 0.05) ? -1 : 1;
+      w.push({ t: 'box', x: mx, z: mz, a: Math.atan2(-uz, ux), hx: len / 2, hz: WALL / 2, y0: b.m, y1: b.top, side: true, out });
     }
     this.walls.set(b, w);
     return w;
@@ -110,9 +116,10 @@ export class CraftWorld {
     this.physics.query(x0, z0, x1, z1, (b) => {
       if (b.top < s.y - R || b.m > s.y + R) return;
       for (const w of this.wallsOf(b)) list.push(w);
-      if (this.physics.contains(b, s.x, s.z)) {
+      const top = this.physics.topAt(b, s.x, s.z);
+      if (s.y < top - ROOF && this.physics.contains(b, s.x, s.z)) {
         const o = (this.roofs[r++] ||= { t: 'box', x: 0, z: 0, a: 0, hx: 0, hz: 0, y0: 0, y1: 0 });
-        Object.assign(o, { x: s.x, z: s.z, a: 0, hx: R, hz: R, y0: b.m, y1: this.physics.topAt(b, s.x, s.z) });
+        Object.assign(o, { x: s.x, z: s.z, a: 0, hx: R, hz: R, y0: b.m, y1: top });
         list.push(o);
       }
     });

@@ -24,6 +24,8 @@ const SEDGE = ['#8f9a4a', '#a3a457', '#7f8c42', '#b0aa5e', '#9c9150'].map(C);
 const CREOSOTE = ['#3b3128', '#4a3d31', '#33302b'].map(C);
 const RUBBLE = C('#6f6a60'), CREST = C('#8b8270'), CONCRETE = C('#aaa69c'), GROOVE = C('#99958b'), CATTAIL = C('#5b4a2c'), TRUNK = C('#5d5548'), WHITE = C('#e9e6de'), CABLE = C('#2a2622');
 const ID = new THREE.Matrix4();
+/** The jetty's flanks split where the rubble is hull m under the surface: a boat's hull meets the part above it. */
+const JETTY = { hull: -0.3 };
 const pick = (r, list) => list[Math.floor(r() * list.length)];
 
 const tube = new THREE.CylinderGeometry(1, 1, 1, 6, 1).toNonIndexed();
@@ -109,14 +111,32 @@ export function addSouthShore(group, keep = []) {
       const w = waterline(u);
       if (w !== null) line.push(pt(u, w + 90 + (330 - u) * 0.32));
     }
+    // Each point's section is mitred (the two segments' normals averaged, stretched to keep the width), so a bend leaves no notch.
+    const across = (j) => { const [ax, az] = line[j], [bx, bz] = line[j + 1], l = Math.hypot(bx - ax, bz - az); return [-(bz - az) / l, (bx - ax) / l]; };
+    const miter = line.map((_, i) => {
+      const [ax, az] = across(Math.max(0, i - 1)), [bx, bz] = across(Math.min(line.length - 2, i)), mx = ax + bx, mz = az + bz, k = 2 / (mx * mx + mz * mz);
+      return [mx * k, mz * k];
+    });
     for (let i = 1; i < line.length; i++) {
       const [x0, z0] = line[i - 1], [x1, z1] = line[i], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
       const c = chunk((x0 + x1) / 2, (z0 + z1) / 2, FAR), n = (x, z, k) => (vnoise(x / 5 + k * 7, z / 5) - 0.5) * 0.9;
-      const sec = (x, z) => [[-8.5, -2.6], [-3.2, 1.5], [3.2, 1.6], [8.5, -2.6]].map(([o, y], k) => [x + nx * (o + n(x, z, k)), WL + y + n(z, x, k) * 0.6, z + nz * (o + n(x, z, k + 3))]);
-      const a = sec(x0, z0), b = sec(x1, z1);
-      c.still.add(quads([[a[0], a[1], b[1], b[0]], [a[2], a[3], b[3], b[2]]]), ID, RUBBLE, 0.25);
+      const sec = (x, z, [mx, mz]) => [[-8.5, -2.6], [-3.2, 1.5], [3.2, 1.6], [8.5, -2.6]].map(([o, y], k) => [x + mx * (o + n(x, z, k)), WL + y + n(z, x, k) * 0.6, z + mz * (o + n(x, z, k + 3))]);
+      const a = sec(x0, z0, miter[i - 1]), b = sec(x1, z1, miter[i]), bed = (p) => [p[0], heightAt(p[0], p[2]) - 0.3, p[2]];
+      c.still.add(quads([[a[0], a[1], b[1], b[0]], [a[2], a[3], b[3], b[2]], [bed(a[0]), a[0], b[0], bed(b[0])], [a[3], bed(a[3]), bed(b[3]), b[3]]]), ID, RUBBLE, 0.25);
       c.still.add(quads([[a[1], a[2], b[2], b[1]]]), ID, CREST, 0.2);
-      colliders.obb((x0 + x1) / 2, (z0 + z1) / 2, dx / l, dz / l, l / 2 + 0.4, 3.4, WL - 3, WL + 1.55, ARCH);
+      // Solid down to the sea floor (the rubble's toe drops to it), with each flank a slope a swimmer wades up and a boat
+      // meets where the rubble breaks the surface; the flank under that line is too low for a hull to touch. Each box runs
+      // on past its ends by the mitre's reach at its outer edge, so the outside of a bend stays closed.
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, floor = Math.min(...[a[0], a[3], b[0], b[3]].map((p) => bed(p)[1]));
+      const bend = Math.sqrt(Math.max(0, ...[miter[i - 1], miter[i]].map(([ex, ez]) => ex * ex + ez * ez - 1))), half = (o) => l / 2 + 0.4 + o * bend;
+      colliders.obb(mx, mz, dx / l, dz / l, half(3.4), 3.4, floor, WL + 1.55, ARCH);
+      for (const [s, y] of [[-1, 1.5], [1, 1.6]]) {
+        const k = (-2.6 - y) / 5.3, wet = 3.2 + (y - JETTY.hull) / -k;
+        for (const [o0, o1] of [[3.4, wet], [wet, 8.5]]) {
+          const oc = (o0 + o1) / 2;
+          colliders.roof(mx + nx * s * oc, mz + nz * s * oc, (s * dx) / l, (s * dz) / l, half(o1), (o1 - o0) / 2, floor, [0, k, WL + y + k * (oc - 3.2)]);
+        }
+      }
       for (const side of [-1, 1]) {
         if (r() < 0.45) continue;
         const o = side * (4.5 + r() * 3), x = x0 + nx * o + dx * r(), z = z0 + nz * o + dz * r(), s = 0.7 + r() * 0.9;
@@ -185,39 +205,46 @@ export function addSouthShore(group, keep = []) {
       }
       for (const v of [-5.75, 5.75]) for (const u of [-9, 9]) log(c.still, along(u - 8.9, v, WL + 0.15), along(u + 8.9, v, WL + 0.15), 0.46, BARK[1], 0.15);
       for (const u of [-17.9, 17.9]) log(c.still, along(u, -6, WL + 0.15), along(u, 6, WL + 0.15), 0.46, BARK[3], 0.15);
-      colliders.obb(bx, bz, tx, tz, 18.2, 6.1, WL - 1, WL + 0.38, ARCH);
+      // From the logs' undersides (a diver passes beneath) to their crowns, above where a heaving hull meets anything.
+      colliders.obb(bx, bz, tx, tz, 18.35, 6.2, WL - 0.35, WL + 0.5, ARCH);
       dolphins.add(uc - 21).add(uc + 21);
     }
     for (const ud of dolphins) {
       const w = waterline(ud);
       if (w === null) continue;
-      const [x, z] = pt(ud, w + 51), c = chunk(x, z), top = WL + 2.6 + r() * 0.6;
+      const [x, z] = pt(ud, w + 51), c = chunk(x, z), top = WL + 2.6 + r() * 0.6, bed = heightAt(x, z) - 0.3;
       if (elev(x, z) > -0.8) continue;
-      pile(c.still, x, z, 0.2, WL - 2.5, top + 0.3, CREOSOTE[0]);
+      pile(c.still, x, z, 0.2, bed, top + 0.3, CREOSOTE[0]);
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + 0.3;
-        pile(c.still, x + Math.cos(a) * 0.42, z + Math.sin(a) * 0.42, 0.17, WL - 2.5, top - r() * 0.4, CREOSOTE[k % CREOSOTE.length]);
+        pile(c.still, x + Math.cos(a) * 0.42, z + Math.sin(a) * 0.42, 0.17, bed, top - r() * 0.4, CREOSOTE[k % CREOSOTE.length]);
       }
       c.still.add(ring, place(x, top - 0.55, z, 0, 0.66, 0.35, 0.66), CABLE, 0.1);
-      colliders.cyl(x, z, 0.7, WL - 3, top, POST);
+      colliders.cyl(x, z, 0.7, bed, top, POST);
     }
     // A broken row of old pilings between the shore and the booms.
     for (let u = -34; u <= -4; u += 3.4) {
       const w = waterline(u);
       if (w === null || r() < 0.25) continue;
-      const [x, z] = pt(u + (r() - 0.5), w + 40 + (r() - 0.5) * 1.5), top = WL + 0.6 + r() * 1.8;
-      pile(chunk(x, z).still, x, z, 0.18 + r() * 0.06, WL - 2, top, pick(r, CREOSOTE), (r() - 0.5) * 0.2, r() * 6.28);
-      colliders.cyl(x, z, 0.24, WL - 2, top, POST);
+      const [x, z] = pt(u + (r() - 0.5), w + 40 + (r() - 0.5) * 1.5), top = WL + 0.6 + r() * 1.8, rad = 0.18 + r() * 0.06, tint = pick(r, CREOSOTE), lean = (r() - 0.5) * 0.2, dir = r() * 6.28;
+      const bed = heightAt(x, z) - 0.3, mid = (bed + top) / 2, k = Math.tan(lean);
+      pile(chunk(x, z).still, x, z, rad, bed, top, tint, lean, dir);
+      // The leaning pile in two upright pieces, above and below the surface, each around the stretch of its axis it holds.
+      for (const [y0, y1] of [[bed, WL], [WL, top]]) {
+        const o = k * ((y0 + y1) / 2 - mid);
+        colliders.cyl(x + Math.sin(dir) * o, z + Math.cos(dir) * o, rad + (Math.abs(k) * (y1 - y0)) / 2, y0, y1, POST);
+      }
     }
 
     // A concrete boat launch with two mooring piles, grooved every half metre.
-    const ru = 40, rw = waterline(ru), clear = [];
+    const ru = 40, rw = waterline(ru), clear = [], slabs = [];
     if (rw !== null) {
       const c = chunk(...pt(ru, rw - 4)), q = [];
       const edge = (v) => [-2.6, 2.6].map((o) => { const [x, z] = pt(ru + o, rw + v); return [x, heightAt(x, z) + 0.07, z]; });
       for (let v = -16, k = 0; v < 7; v += 0.5, k++) {
         const [a, b] = edge(v), [n0, n1] = edge(v + 0.5), y = Math.max(a[1], b[1]), yn = Math.max(n0[1], n1[1]);
         q.push([[[a[0], y, a[2]], [b[0], y, b[2]], [n1[0], yn, n1[2]], [n0[0], yn, n0[2]]], k % 4 === 3]);
+        slabs.push([...pt(ru, rw + v + 0.25), y, yn]);
       }
       const drop = (p) => [p[0], p[1] - 0.35, p[2]];
       c.still.add(quads(q.filter((e) => !e[1]).map((e) => e[0])), ID, CONCRETE, 0.08);
@@ -269,6 +296,9 @@ export function addSouthShore(group, keep = []) {
         }
       }
     }
+    // The launch's slabs stand up to 0.14 m proud of the sand on a cross slope: walk on what is drawn (after the dressing,
+    // which leaves the launch bare already and so places the same).
+    for (const [x, z, y, yn] of slabs) colliders.roof(x, z, tx, tz, 2.6, 0.25, Math.min(y, yn) - 0.35, [0, (y - yn) * 2, (y + yn) / 2]);
   }
 
   const still = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: true }));
