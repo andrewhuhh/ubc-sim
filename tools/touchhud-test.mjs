@@ -256,6 +256,8 @@ for (const [W, H] of SIZES) {
       measures[state + '-' + v] = { ...m, requests, errors };
       console.log(state + '-' + v, 'overlaps', m.overlaps.length, 'unsafe', m.unsafe.length, 'centre%', m.centrePct, 'look%', m.lookFreePct, errors.length ? 'ERR ' + errors.join('; ') : '');
       const name = state + ' ' + v;
+      const clipped = await page.evaluate(() => [...document.querySelectorAll('#touch .t-pill, #touch .t-pill .t-name, #toast .note-act, #hud-btns > button')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()));
+      check(name + ' labels', () => assert.deepEqual(clipped, [], 'clipped labels ' + JSON.stringify(clipped)));
       check(name + ' errors', () => assert.deepEqual(errors, []));
       check(name + ' overlaps', () => assert.deepEqual(m.overlaps, []));
       check(name + ' safe area', () => assert.deepEqual(m.unsafe, []));

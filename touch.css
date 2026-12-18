@@ -255,9 +255,6 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch .quickswap:not(.ring) .qs-row { padding: var(--ui-s2); }
 }
 @keyframes qs-in-top { from { opacity: 0; transform: translateY(var(--ui-s2)); } }
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
-  body.touch:has(#tracker[data-courier]:not([hidden])) #touch:not(.fish, .pb, .fight) .t-ctx:has(.t-pill:only-child) { left: calc(50% - var(--ui-s6)); --t-ctx-w: calc(var(--ui-s7) * 3); }
-}
 
 /*
   Thumb corners, per orientation. Portrait: the menu column (Inventory, Notebook, Phone) above the mic in the left
@@ -325,7 +322,7 @@ body.touch.t-moving :is(.t-top > .t-btn, .t-emote, .t-voice):not(.down) { opacit
   body.touch:has(#toast:not([hidden]) .note-acts) #toast { left: calc(var(--sl) + var(--ui-hit-touch) + var(--ui-s2)); max-width: calc(100vw - var(--sl) - var(--sr) - var(--ui-s7) * 2 - var(--ui-hit-touch) - var(--ui-s2) * 2); padding-inline: var(--ui-s2); }
   body.touch #toast .note-acts { width: 100%; }
   body.touch #toast .note-act { flex: 1 1 0; min-width: 0; padding-inline: var(--ui-s1); }
-  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + var(--ui-s7) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-hud-btn) * 2 + var(--ui-s2) * 2); transform: none; max-width: none; }
+  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + var(--ui-s7) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-hud-btn) * 2 + var(--ui-s2) * 2); transform: none; max-width: none; }  body.touch #touch:not(.fish, .pb, .fight) .t-ctx .t-pill { padding-inline: var(--ui-s3); }
 }
 /*
   Short landscape: a lower map frame lets the ring stop below it, so it carries Bike, Chat, Ping and the mic and View
