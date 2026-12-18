@@ -4,9 +4,10 @@ import { WATER, surfPhase, wetLine } from '../render/water.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { inLane } from './aircraftdata.js';
 
-// The sea's decorative life around the player: boats from tankers to paddlers, whales and orcas, fish schools under
-// the surface, crabs on the wet sand and the sound of the surf. Client-local and random; nothing here is shared,
-// collides or can be caught.
+// The sea's decorative life around the player: sailboats and paddlers, whales and orcas, fish schools under the
+// surface, crabs on the wet sand and the sound of the surf. Client-local and random; nothing here is shared, collides or
+// can be caught, so all of it is small or brief, and it keeps clear of the ships (world/ships.js), which are shared and
+// solid. This module also lends its hull and part kit to the charters and the ships.
 
 const TAU = Math.PI * 2;
 const rand = Math.random;
@@ -15,8 +16,6 @@ const pick = (list) => list[Math.floor(rand() * list.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const depthAt = (x, z) => WATER_LEVEL - heightAt(x, z);
-/** Depth for a boat of length len steering or spawning: the floatplane lane (world/aircraftdata.js) counts as dry. */
-const roomAt = (x, z, len) => (inLane(x, z, len / 2) ? -1 : depthAt(x, z));
 const WL = WATER_LEVEL;
 
 /**
@@ -24,9 +23,7 @@ const WL = WATER_LEVEL;
  * depth they keep to and look ahead for, their speed (m/s), and for paddlers daylight and a shore within coast m.
  */
 const BOATS = {
-  tanker: { n: 3, near: 550, far: 1100, drop: 1800, depth: 8, look: 160, speed: [0, 0.4], len: 180 },
   sail: { n: 4, near: 260, far: 1200, drop: 1700, depth: 3, look: 30, speed: [2, 3.4], len: 9 },
-  tug: { n: 2, near: 320, far: 1300, drop: 1800, depth: 4, look: 70, speed: [2.2, 3.2], len: 60 },
   kayak: { n: 2, near: 70, far: 170, drop: 280, depth: 0.7, look: 7, speed: [1, 1.5], len: 4.6, day: true, coast: 140 },
   board: { n: 2, near: 60, far: 150, drop: 260, depth: 0.6, look: 6, speed: [0.6, 1], len: 3.2, day: true, coast: 140 },
 };
@@ -100,39 +97,6 @@ function sailboat(hc) {
     .add(box(), '#c9cbcc', 0, 1.9, -1.4, 0.1, 0.1, 4.4)
     .add(tri([0, 2, 0.72], [0, 12.4, 0.72], [0, 2, -3.5]), '#f7f6f0')
     .add(tri([0, 1.3, 4.2], [0, 11.2, 0.88], [0, 1.4, 0.95]), '#efece4')
-    .geo();
-}
-
-function tug() {
-  return kit()
-    .add(hull(18, 6, 3, 1.3), '#9b2c25')
-    .add(box(), '#26292c', 0, 1.25, -0.5, 6.05, 0.35, 15.5)
-    .add(box(), '#f0efe9', 0, 2.5, 1.2, 4, 2.4, 5.5)
-    .add(box(), '#f0efe9', 0, 4.4, 2, 3.4, 1.6, 3.2)
-    .add(box(), '#1c2630', 0, 4.6, 2, 3.45, 0.5, 3.25)
-    .add(box(), '#e1b23a', 0, 4.5, -1.4, 1.2, 2.6, 1.4)
-    .add(box(), '#26292c', 0, 5.9, -1.4, 1.25, 0.4, 1.45)
-    .add(box(), '#d9d9d6', 0, 7, 2.5, 0.15, 3.5, 0.15)
-    .add(box(), '#2a2a2a', 0, 1.6, -21, 0.08, 0.08, 24)
-    .add(hull(40, 11, 2.6, 1), '#55606a', 0, 0, -50)
-    .add(box(), '#3f474e', 0, 1.05, -50, 11, 0.1, 37)
-    .add(new THREE.ConeGeometry(1, 1, 6), '#8f877b', 0, 2.4, -48, 4.5, 2.8, 14)
-    .geo();
-}
-
-function tanker(hc, deck) {
-  return kit()
-    .add(hull(180, 30, 20, 8), hc)
-    .add(box(), '#8e2f28', 0, 0.4, -2, 26, 1, 160)
-    .add(box(), deck, 0, 8.15, -4, 27, 0.3, 140)
-    .add(box(), '#c9c3b6', 0, 8.9, 0, 1.2, 1.2, 130)
-    .add(box(), '#c9c3b6', 4, 8.9, 0, 1.2, 1.2, 130)
-    .add(box(), '#ece9e2', 0, 15, -72, 24, 14, 16)
-    .add(box(), '#ece9e2', 0, 24, -72, 16, 5, 12)
-    .add(box(), '#1d2833', 0, 24.6, -71.9, 16.1, 1.4, 12.1)
-    .add(box(), '#2f3b52', 0, 24, -82, 6, 12, 6)
-    .add(box(), '#d9d9d6', 0, 30, -70, 0.6, 9, 0.6)
-    .add(box(), '#d9d9d6', 0, 15, 72, 0.6, 14, 0.6)
     .geo();
 }
 
@@ -269,8 +233,9 @@ class Spray {
 }
 
 export class Seascape {
-  constructor({ scene, sound }) {
+  constructor({ scene, sound, ships = null }) {
     this.sound = sound;
+    this.ships = ships;
     this.time = 0;
     this.probeClock = 0;
     this.shore = [];
@@ -289,11 +254,9 @@ export class Seascape {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
       return new THREE.Points(g, this.lampMat);
     };
-    const LAMPS = { tanker: [[0, 34, -70], [0, 29, 72], [12, 10, -40], [-12, 10, -40], [12, 10, 30], [-12, 10, 30]], sail: [[0, 12.9, 0.8]], tug: [[0, 8.8, 2.5], [0, 2.4, -50]] };
+    const LAMPS = { sail: [[0, 12.9, 0.8]] };
     const make = {
-      tanker: (i) => ({ body: tanker(['#25282b', '#30475e', '#3b2d2a'][i % 3], ['#6d4b3a', '#5c6d5a', '#7a6a55'][i % 3]) }),
       sail: (i) => ({ body: sailboat(['#f2f1ec', '#1f3550', '#f2f1ec', '#8c2a2a'][i % 4]) }),
-      tug: () => ({ body: tug() }),
       kayak: (i) => kayak(['#e5b521', '#d2482c', '#2f8fb3', '#3cab6a'][i % 4], pick(SHIRTS), pick(SKIN)),
       board: (i) => board(['#f3f0e6', '#4bb3c9', '#f08a5d'][i % 3], pick(SHIRTS), pick(SKIN)),
     };
@@ -378,12 +341,17 @@ export class Seascape {
     this.shore = keep;
   }
 
-  /** A sea point between near and far m from (px, pz) at least depth deep and len clear of the floatplane lane, toward yaw when given. */
+  /** Depth for a boat of length len steering or spawning: the floatplane lane (world/aircraftdata.js) and a ship's hull with room around it count as dry. */
+  roomAt(x, z, len) {
+    return inLane(x, z, len / 2) || (this.ships && this.ships.over(x, z, len / 2 + 12) >= 0) ? -1 : depthAt(x, z);
+  }
+
+  /** A sea point between near and far m from (px, pz) at least depth deep and len clear of the floatplane lane and the ships, toward yaw when given. */
   seaSpot(px, pz, near, far, depth, yaw = null, len = 0) {
     for (let k = 0; k < 14; k++) {
       const a = yaw != null && k < 9 ? yaw + range(-0.9, 0.9) : rand() * TAU, r = range(near, far);
       const x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r;
-      if (roomAt(x, z, len) >= depth) return { x, z };
+      if (this.roomAt(x, z, len) >= depth) return { x, z };
     }
     return null;
   }
@@ -416,7 +384,7 @@ export class Seascape {
         const s = this.seaSpot(px, pz, T.near, T.far, T.depth + 0.5, T.coast ? null : yaw + Math.PI * (rand() < 0.5 ? 1 : 0), T.len);
         if (!s || this.boats.some((o) => o.on && Math.hypot(o.x - s.x, o.z - s.z) < Math.max(T.len, o.T.len) * 1.5)) continue;
         let h = rand() * TAU;
-        for (let k = 0; k < 8 && roomAt(s.x + Math.sin(h) * T.look, s.z + Math.cos(h) * T.look, T.len) < T.depth; k++) h += TAU / 8;
+        for (let k = 0; k < 8 && this.roomAt(s.x + Math.sin(h) * T.look, s.z + Math.cos(h) * T.look, T.len) < T.depth; k++) h += TAU / 8;
         Object.assign(b, { on: true, x: s.x, z: s.z, h, v: range(...T.speed), turn: 0 });
         b.group.visible = true;
       }
@@ -425,7 +393,7 @@ export class Seascape {
         b.group.visible = false;
         continue;
       }
-      const probe = (da) => roomAt(b.x + Math.sin(b.h + da) * T.look, b.z + Math.cos(b.h + da) * T.look, T.len);
+      const probe = (da) => this.roomAt(b.x + Math.sin(b.h + da) * T.look, b.z + Math.cos(b.h + da) * T.look, T.len);
       if (b.v > 0.05 && probe(0) < T.depth) {
         if (!b.turn) b.turn = probe(0.7) > probe(-0.7) ? 1 : -1;
         b.h += b.turn * (6 / T.look + 0.05) * dt;
@@ -436,7 +404,7 @@ export class Seascape {
       b.x += Math.sin(b.h) * b.v * dt;
       b.z += Math.cos(b.h) * b.v * dt;
       const k = clamp(9 / T.len, 0.05, 1), t = this.time + b.ph;
-      b.group.position.set(b.x, WL + Math.sin(t * 1.3) * 0.08 * k - (T.name === 'tanker' ? 0 : 0.02), b.z);
+      b.group.position.set(b.x, WL + Math.sin(t * 1.3) * 0.08 * k - 0.02, b.z);
       const heel = T.name === 'sail' ? 0.13 : 0;
       b.group.rotation.set(Math.sin(t * 0.9) * 0.04 * k, b.h, heel + Math.sin(t * 1.1 + 1) * 0.06 * k);
       if (b.group.userData.lamps) b.group.userData.lamps.visible = night;
