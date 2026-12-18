@@ -5,8 +5,10 @@
 // var '1' for tests and wrangler dev).
 //
 // From a client: ['e', 'seat', [i, seat, 1]] takes seat `seat` of craft i (seat 0 is the controls), granted when it is
-// free, the claimer holds no seat in another craft and the region last placed them within HOME.reach m of a door or of
-// that seat; ['e', 'seat', [i, seat, 0]] leaves it. CLAIMS.burst per connection, then one per CLAIMS.ms. The pilot
+// free, the claimer holds no seat in another craft and the region last placed them within HOME.reach m of a door (any:
+// the cabin is one space) or of that seat; ['e', 'seat', [i, seat, 2]] boards from outside, the region picking the seat
+// (craftdata boardSeat: the controls while free, else `seat`, else the first free one), so of two players boarding an
+// empty craft at once the first flies it and the second rides; ['e', 'seat', [i, seat, 0]] leaves it. CLAIMS.burst per connection, then one per CLAIMS.ms. The pilot
 // sends ['e', 'craft', [i, x, y, z, a, pitch, roll, vx, vy, vz, w, g]] about ten a second in flight and one a second at
 // rest (net/craftnet.js), g the height the craft rests at over the surface under it (world/craftdata.js restOn).
 //
@@ -29,7 +31,7 @@ import { RT, stateDrive } from '../src/net/protocol.js';
 import { CRAFT_OPEN } from '../src/core/flags.js';
 import { HARD, within } from '../src/world/bounddata.js';
 import { seaAt } from '../src/activities/fishing/offshore.js';
-import { CRAFTS, SHAPE, FLIGHT, FLOAT, PARKED, FLOWN, SETTLING, SETTLE, HOME, CABIN, REC, SKY, craftPose, homePose, toWorld, restOn } from '../src/world/craftdata.js';
+import { CRAFTS, SHAPE, FLIGHT, FLOAT, PARKED, FLOWN, SETTLING, SETTLE, HOME, CABIN, REC, SKY, craftPose, homePose, toWorld, restOn, boardSeat } from '../src/world/craftdata.js';
 
 const KEY = 'crafts';
 const BOUND = 1e5;
@@ -174,11 +176,11 @@ export class Crafts {
     this.region.text(c, this.crew(i));
   }
 
-  /** The nearest spot (seat k of craft i in pose p, or with doors a door that reaches it) connection c's last placed position is within reach of, or null. */
+  /** The nearest spot (seat k of craft i in pose p, or with doors any door: the cabin is one space) connection c's last placed position is within reach of, or null. */
   near(c, i, k, p, reach, doors = false) {
     if (!c.pos || !c.mv) return null;
     const S = SHAPE[CRAFTS[i].kind], spots = [S.seats[k]];
-    if (doors) for (const d of S.doors) if (d.seats.includes(k)) spots.push(d);
+    if (doors) spots.push(...S.doors);
     let best = null, near = Infinity;
     for (const s of spots) {
       toWorld(Number.isFinite(p.y) ? p : { ...p, y: 0 }, s.lx, s.ly, s.lz, _w);
@@ -290,14 +292,15 @@ export class Crafts {
     const i = Array.isArray(d) ? d[0] : -1;
     if (!Number.isInteger(i) || i < 0 || i >= this.recs.length) return;
     this.sweep(now);
-    if (type === 'seat') this.seat(c, i, d[1], d[2] === 1, now);
+    if (type === 'seat') this.seat(c, i, d[1], d[2] === 1 || d[2] === 2, now, d[2] === 2);
     else this.report(c, i, d, now);
   }
 
-  seat(c, i, k, claim, now) {
+  seat(c, i, k, claim, now, board = false) {
     if (!Number.isInteger(k) || k < 0 || k >= this.seats[i].length) return;
     if (!draw((c.cseats ||= { at: now, left: CLAIMS.burst }), CLAIMS.burst, CLAIMS.ms, now)) return;
     const row = this.seats[i];
+    if (claim && board && !row.includes(c.tid)) k = boardSeat(row, k);
     if (!claim) {
       if (row[k] !== c.tid) return;
       row[k] = 0;
@@ -308,7 +311,7 @@ export class Crafts {
     }
     const r = this.rec(i), p = craftPose(r, now, _p);
     const other = this.seats.some((s, j) => j !== i && s.includes(c.tid));
-    const spot = !row[k] && !other && this.near(c, i, k, p, HOME.reach + LAG * Math.hypot(r[8], r[9], r[10]), true);
+    const spot = k >= 0 && !row[k] && !other && this.near(c, i, k, p, HOME.reach + LAG * Math.hypot(r[8], r[9], r[10]), true);
     if (!spot) return this.tell(c, i);
     this.take(c, i, k, now, spot);
   }

@@ -521,7 +521,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     });
   });
 
-  it('builds a streak from Great or better catches, caps its luck and resets it on a sloppy catch or a lost fish', () => {
+  it('builds a streak from Great or better catches with no ceiling on the count, and resets it on a sloppy catch or a lost fish', () => {
     const s = fresh(), meter = {}, rand = seeded(5);
     let now = T0, want = 0;
     const one = (q) => {
@@ -532,16 +532,16 @@ describe('server rolls: fishing, foraging and the farm', () => {
       now += parOf(catchOf(line.id, line.kg)) * 1000 + 20;
       const r = apply(s, { t: 'land', won: true, q: { ...clean(line), ...q } }, { now, meter, server: true });
       const kind = FISH[line.id].kind;
-      if (kind !== 'junk' && kind !== 'treasure') want = r.g >= 2 ? Math.min(STREAK.max, want + 1) : 0;
+      if (kind !== 'junk' && kind !== 'treasure') want = r.g >= 2 ? want + 1 : 0;
       expect(r.sk).toBe(want);
       now += 60000;
       return r;
     };
     for (let i = 0; i < 12; i++) one({});
-    expect(want).toBe(STREAK.max);
+    expect(want).toBeGreaterThan(STREAK.max);
     expect(STREAK.max * STREAK.step).toBeCloseTo(0.25);
     one({});
-    expect(meter.sk).toBe(STREAK.max);
+    expect(meter.sk).toBe(want);
     while (want) one({ f: 0.3, s: 4, l: 4 });
     expect(meter.sk).toBe(0);
     for (let i = 0; i < 6 && want < 2; i++) one({});

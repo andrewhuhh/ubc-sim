@@ -37,6 +37,8 @@ export class Crafts {
     this.env = null;
     /** The pilot's own craft state, { i, x, y, z, a, pitch, roll, ... }, or null: it wins over that craft's record here. */
     this.local = null;
+    /** The craft this player sits in (player/cabin.js), or -1: its hull never blocks a ray from inside it, so the chase camera's target in the cabin sees out. */
+    this.own = -1;
     /** Each craft as drawn from the region's records (net/craftnet.js: a short jitter buffer, eased corrections). */
     this.tracks = CRAFTS.map((c, i) => new Track(this.homeY[i]));
     this.last = 0;
@@ -161,11 +163,11 @@ export class Crafts {
     return h;
   }
 
-  /** physics.extra: whether (x, y, z) is inside a craft's hull. */
+  /** physics.extra: whether (x, y, z) is inside a craft's hull (not the one this player sits in, `own`). */
   blocked(x, y, z) {
     for (let i = 0; i < this.poses.length; i++) {
       const p = this.poses[i], S = SHAPE[CRAFTS[i].kind];
-      if (Math.abs(x - p.x) > S.L || Math.abs(z - p.z) > S.L) continue;
+      if (i === this.own || Math.abs(x - p.x) > S.L || Math.abs(z - p.z) > S.L) continue;
       const [lx, ly, lz] = toCraft(p, x, y, z, this._l);
       for (const b of S.hull) if (lx > b[0] && lx < b[3] && ly > b[1] && ly < b[4] && lz > b[2] && lz < b[5]) return true;
     }

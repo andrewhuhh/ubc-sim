@@ -2,8 +2,6 @@
 // slack, a spoon's hot hand, a snag, a Deep-Sea drop's line counter), the dead-line chip and the fight's reel; and in the corner stack (#corner) the
 // catch streak. fishing.js runs them (the catch card is ui/kit/findcard.js); tools/capture.js mounts the same markup.
 
-import { STREAK } from '../../economy/actions.js';
-
 /** The catch on the reel rail, one white silhouette per tier (common to Legendary, then the Fabled's crowned eye); junk shows as a common. */
 export const RAIL_FISH = [
   'M7 10C10 6.5 16 6.5 19 10C16 13.5 10 13.5 7 10ZM18.5 10L24 6.5V13.5Z',
@@ -61,14 +59,13 @@ export function paintTackle(el, tk) {
 
 /**
  * The catch streak as rod `rod` (roddata.js; null for the starter rod) plays the server's streak `sk` (economy/actions.js
- * meter.sk), or null where it does nothing, isn't known or hasn't started (0): `n` of `max` counts (a cast caps the streak at the rod's
- * max), and `from`, where the rod's shiny odds start to climb. The Dredge Rod catches only junk and treasure, which
+ * meter.sk), or null where it does nothing, isn't known or hasn't started (0): `n` is the whole count (the rod's odds stop climbing
+ * at its max, the count doesn't), and `from`, where the rod's shiny odds start to climb. The Dredge Rod catches only junk and treasure, which
  * neither roll tiers nor move the streak.
  */
 export function streakChip(rod, sk) {
   if (!Number.isInteger(sk) || sk < 1 || rod?.scrap) return null;
-  const S = rod?.streak ?? STREAK;
-  return { n: Math.min(sk, S.max), max: S.max, from: rod?.streak?.from ?? null };
+  return { n: sk, from: rod?.streak?.from ?? null };
 }
 
 /** Paints the streak chip from `c` (streakChip): the count over its caption, gold once the rod's shiny odds climb (`from`). */

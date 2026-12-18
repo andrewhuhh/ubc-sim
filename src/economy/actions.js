@@ -89,7 +89,7 @@ const STASH = new Set(['produce', 'seed']);
  * (fishloot.js parOf, stretched by a slow rod's 1 / fight.pace for the fish's tier). */
 export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, bar: 24, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
 
-/** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. A rod may set its own (roddata.js). */
+/** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row (the count itself keeps going; the odds stop at `max`). A rod may set its own (roddata.js). */
 export const STREAK = { step: 0.05, max: 5 };
 
 /** How far over a species' heaviest a catch may be: the deep-sea rod's `over` (roddata.js). */
@@ -1036,7 +1036,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (tel && parts) tel({ fish: line.id, tier: c.item.tier, rod: rod?.id ?? null, ...where, won: 1, ...gi, ...parts, grade: g });
       if (meter) {
         meter.wind = 0;
-        if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1 + (line.hh ? 1 : 0)) : 0;
+        if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? (meter.sk || 0) + 1 + (line.hh ? 1 : 0) : 0;
       }
       const tags = Array.isArray(line.tags) ? line.tags : [];
       const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now, g);
