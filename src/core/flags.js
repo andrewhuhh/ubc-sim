@@ -35,3 +35,8 @@ export const MARKET_OPEN = true;
 // Worker's HUBS var (wrangler.jsonc); both are on together and roll back together. The Worker gives the welcome's
 // `hubs` to every account while HUBS is on (server/hubzone.js hubsFor).
 export const HUB_REALMS = true;
+
+// The lazy warm-up (core/perf.js lazyWarm): where the driver links in the background and off the iOS boot profile, only
+// the shaders near the spawn and the title shot are built before Play, the rest right after it. Off builds them all
+// behind the loading screen, as iOS does. `?warm=all` or `?warm=lazy` overrides it for one load.
+export const LAZY_WARM = true;

@@ -16,6 +16,9 @@
 // made more than the world's one WebGL context, then opens the phone and every app on it, the map, the tips guidebook
 // and feedback. Any WebGL program linked after play began fails the boot (the warm-up behind the loader must build
 // them all; the game's '[shader] compiled in play' warning names each one's owner), and so does a failed warm-up draw.
+// The boot warms everything before unlock (?warm=all); --warm lazy boots with the lazy warm-up (core/perf.js lazyWarm),
+// waits in play until its second half (warmRest) has finished, and fails on a program linked in play outside one of
+// its tasks (window.ubcWarm.task) or on one that never finishes.
 // Every WebGL program is linked under watch: drawing with a program whose shaders failed to compile or link (a GLSL
 // error, such as two chunks declaring one uniform), or a THREE.WebGLProgram / 'ERROR: 0:n' line in the console, fails
 // the boot, and so does reaching play without a linked avatar program (the body paint shader, render/bodypaint.js).
@@ -49,7 +52,7 @@ const IOS = args.includes('--ios');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const FLAGS = opt('flags', '').split(' ').filter(Boolean), ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12');
+const FLAGS = opt('flags', '').split(' ').filter(Boolean), ANGLE = opt('angle', 'swiftshader'), MAX_OUT = Number(opt('max-out', 0)), QUALITY = opt('quality', 'low'), HOUR = opt('hour', '12'), WARM = opt('warm', 'all');
 const PROGRAMS = opt('programs');
 const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
@@ -178,7 +181,7 @@ async function open(name, spot) {
           const text = shaders.map((sh) => source.get(sh) || '');
           window.__bootSources.push({ vs: text.find((t) => /gl_Position/.test(t)) || text[0], fs: text.find((t) => !/gl_Position/.test(t)) || text[1] });
         }
-        if (document.body && !document.body.classList.contains('intro')) {
+        if (document.body && !document.body.classList.contains('intro') && !window.ubcWarm?.task) {
           const name = /#define SHADER_NAME (\S+)/.exec(shaders.map((sh) => source.get(sh) || '').join('\n'));
           window.__bootShaders.late.push((name ? name[1] : '?') + ' on ' + (this.canvas.id ? '#' + this.canvas.id : this.canvas.className ? '.' + this.canvas.className.split(' ')[0] : 'a canvas'));
         }
@@ -346,7 +349,7 @@ const contrast = (b) => b.page.evaluate(() => {
 /** Loads the game in a fresh context and runs the boot checks, which record any failure. */
 async function boot(name, spot) {
   const b = await open(name, spot);
-  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear' + (IOS ? '&ios=1' : '');
+  const began = Date.now(), url = BASE + '/?autostart&quality=' + QUALITY + '&time=' + HOUR + '&weather=clear&warm=' + WARM + (IOS ? '&ios=1' : '');
   say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
   await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/shell."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
@@ -357,6 +360,10 @@ async function boot(name, spot) {
     say(name + ': name step done after ' + ((Date.now() - began) / 1000).toFixed(0) + ' s');
   }
   if (await until(b, 'reach play (body leaves .intro)', () => b.page.evaluate(() => !document.body.classList.contains('intro')), BOOT_MS)) say(name + ': in play after ' + ((Date.now() - began) / 1000).toFixed(0) + ' s');
+  if (WARM === 'lazy' && !failures.length && await until(b, 'the lazy warm-up starts (core/perf.js warmRest)', () => b.page.evaluate(() => window.ubcWarm?.started), 30000)) {
+    const t0 = Date.now();
+    if (await until(b, 'the lazy warm-up finishes', () => b.page.evaluate(() => window.ubcWarm.done), BOOT_MS)) say(name + ': lazy warm-up finished ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s into play');
+  }
   if (!failures.length) await until(b, 'a position packet on the realtime socket', () => b.rt.opened && b.rt.states.length > 0, 60000);
   if (!failures.length) await until(b, 'POST /api/session answers 200 or 201', () => b.api.session.some((s) => s === 200 || s === 201), 30000);
   if (!failures.length) await until(b, '/api/save answers 200', () => b.api.save.some((s) => s.endsWith(' 200')), 60000);
@@ -523,13 +530,19 @@ async function contexts(b) {
   if (made.length > 1) fail(b.name + ': ' + made.length + ' WebGL contexts (want 1, the world\'s): ' + made.slice(1).join('; '));
 }
 
-/** Opens the phone (N, or its HUD button on touch) and every app on it, then on desktop the map (M), the tips guidebook (F2) and feedback (F8), a few seconds each. */
+/** Opens the phone (N, or its HUD button on touch), goes home if it came up on an app, and opens every app on it, then on desktop the map (M), the tips guidebook (F2) and feedback (F8), a few seconds each. */
 async function apps(b) {
   const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
   const toggle = () => (PHONE ? b.page.evaluate(() => document.getElementById('phone-btn').click()) : press('KeyN'));
   await toggle();
   if (!(await until(b, 'the phone comes up', () => b.page.evaluate(() => document.getElementById('phone')?.classList.contains('held-in')), 60000))) return;
-  const ids = await b.page.evaluate(() => [...document.querySelectorAll('#phone .ph-home [data-open]:not([hidden])')].map((el) => el.dataset.open));
+  const home = () => b.page.evaluate(() => [...document.querySelectorAll('#phone .ph-home [data-open]:not([hidden])')].map((el) => el.dataset.open));
+  if (!(await home()).length) {
+    say(b.name + ': the phone came up on an app (a notification it follows, such as the save nudge): going home');
+    await b.page.evaluate(() => document.querySelector('#phone .ph-homebar').click());
+    await until(b, 'the phone\'s home screen', async () => (await home()).length > 0, 10000);
+  }
+  const ids = await home();
   for (const id of ids) {
     await b.page.evaluate((id) => document.querySelector('#phone .ph-home [data-open="' + id + '"]').click(), id);
     await b.page.waitForTimeout(2500);
@@ -563,6 +576,9 @@ async function outStalls(b) {
 
 async function compiledInPlay(b) {
   const late = await b.page.evaluate(() => window.__bootShaders.late);
+  const warm = await b.page.evaluate(() => ({ ...window.ubcWarm })).catch(() => ({}));
+  if (warm.started) say(b.name + ': lazy warm-up ' + (warm.done ? 'finished' : 'still running'));
+  if (warm.started && !warm.done) fail(b.name + ': the lazy warm-up (core/perf.js warmRest) never finished');
   say(b.name + ': ' + late.length + ' WebGL programs linked in play');
   const owners = log.filter((l) => l.includes('[shader] compiled in play: ')).map((l) => l.split('[shader] compiled in play: ')[1]);
   if (late.length) fail(b.name + ': ' + late.length + ' WebGL programs linked in play (the warm-up missed them): ' + [...new Set(owners.length ? owners : late)].join('; ').slice(0, 600));
