@@ -25,6 +25,13 @@
 .touch.ctalk-free .ctalk { --ct-lift: calc(var(--ui-safe-b, 0px) + var(--ui-hit-touch) * 3.4); }
 .touch.ctalk-free .ctalk .talk-panel { width: min(21rem, calc(100vw - 2 * var(--ui-s4))); bottom: var(--ct-lift); padding-bottom: calc(var(--ui-hit-touch) + var(--ui-s3)); }
 .touch.ctalk-free .ctalk .talk-ctl { right: auto; left: 50%; bottom: calc(var(--ct-lift) + var(--ui-s1)); transform: translateX(-50%); flex-direction: row-reverse; align-items: center; }
+@media (orientation: portrait) {
+  /* Inset between the HUD's side columns (the bag, phone and voice buttons left; view, bike, chat and ping right). */
+  .touch.ctalk-free .ctalk .talk-panel { left: calc(var(--ui-safe-l, 0px) + var(--ui-s3) + var(--ui-hit-touch) * 1.5 + var(--ui-s2)); right: calc(var(--ui-safe-r, 0px) + var(--ui-s3) + var(--ui-hit-touch) + var(--ui-s2)); width: auto; transform: none; padding-inline: var(--ui-s3); }
+  .touch.ctalk-free .ctalk .talk-ctl { left: calc(var(--ui-safe-l, 0px) + var(--ui-s3) + var(--ui-hit-touch) * 1.5 + var(--ui-s2) + var(--ui-s3)); transform: none; }
+  .touch.ctalk-free .ctalk .ct-pay { gap: var(--ui-s3); }
+  .touch.ctalk-free .ctalk .ct-pay b { font-size: var(--ui-t-ml); }
+}
 .touch.ctalk-free .ctalk .talk-next, .touch.ctalk-free .ctalk .talk-skip { min-height: var(--ui-hit-touch); min-width: calc(var(--ui-hit-touch) * 2); font-size: var(--ui-t-md); }
 @media (orientation: landscape) and (max-height: 500px) {
   .touch.ctalk-free .ctalk { --ct-lift: calc(var(--ui-safe-b, 0px) + var(--ui-s2)); --ct-left: calc(var(--ui-safe-l, 0px) + var(--ui-hit-touch) * 3.6); }
