@@ -295,6 +295,8 @@ function remove(bag, us) {
  * `ctx.gear` is what the worn clothing adds up to (economy/gear.js gearOf): the server passes the saved look's, the
  * browser its own as a prediction. It raises payouts, sales and order pay (held to INCOME_CAP per payment), times
  * bites and the hook window, and runs the set modifiers; it never touches boxes, paintball or timed runs.
+ * `ctx.parcels` is whether cosmetic parcels are unlocked (net/levelrule.js PARCEL_LEVEL): the server passes its own check of the account's
+ * visible level, the browser its gate's (economy/parcelgate.js); while it is false `boxbuy` and `open` refuse with 'level', and what the bag holds stays.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'fare' } the bus fare
@@ -489,7 +491,7 @@ function buyCar(s, a, now, fix, cars) {
   return { ok: true, c, spot };
 }
 
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, tel = null, schools = null, rig = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null, posters = POSTERS_OPEN, cars = CARS_OPEN, shop = SHOP_OPEN, parcels = true, tel = null, schools = null, rig = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'mastery': return { ok: false, err: 'server_only' };
@@ -573,6 +575,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'boxbuy': {
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
+      if (!parcels) return { ok: false, err: 'level' };
       if (a.shop === 'phone' ? !shop : a.shop !== box.shop) return { ok: false, err: a.shop === 'phone' ? 'closed' : 'bad_shop' };
       const qty = a.qty ?? 1;
       if (qty !== 1 && qty !== BOX_PACK) return { ok: false, err: 'bad_qty' };
@@ -808,6 +811,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     }
     case 'open': {
       if (!server) return { ok: false, err: 'server_only' };
+      if (!parcels) return { ok: false, err: 'level' };
       const it = bag.items.find((x) => x.u === a.u && x.k === 'box' && BOX[x.id]);
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };

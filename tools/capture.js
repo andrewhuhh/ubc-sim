@@ -8,6 +8,13 @@ import { draw, frame, LightRig, LIGHTS } from '../src/render/dressroom.js';
 const q = new URLSearchParams(location.search), stage = document.getElementById('stage');
 const SIZE = Math.min(2048, +q.get('size') || 512);
 
+/** Opens the parcel gate (economy/parcelgate.js) as an account at the visible Level 1, or leaves it locked with `&level=0`, for the parcel surfaces. */
+async function parcelLevel() {
+  const { parcelGate } = await import('../src/economy/parcelgate.js');
+  parcelGate.reset();
+  parcelGate.set('capture', q.get('level') === '0' ? 0 : 1);
+}
+
 /** UI targets: (arg) => mounts into stage. Seed localStorage before the first import that reads it. */
 const UI = {
   /**
@@ -161,6 +168,7 @@ const UI = {
    */
   async inventory(arg) {
     localStorage.clear();
+    await parcelLevel();
     const only = q.get('bag')?.split(',').map((s) => { const [k, id] = s.includes(':') ? s.split(':') : ['catch', s]; return [k, id.replace('*', ''), id.endsWith('*') ? 1 : 0]; });
     const bag = (only || [['catch', 'coho', 0, 2], ['catch', 'herring'], ['catch', 'rockfish', 1, 3], ['fungi', 'oyster'], ['box', 'tidewater'], ['catch', 'compass']])
       .map(([k, id, shiny, q], i) => ({ k, id, ...(shiny ? { shiny: 1 } : {}), ...(q ? { q } : {}), u: i + 1, at: i, ...(id === 'compass' ? { bal: 315 } : {}) }));
@@ -1786,6 +1794,7 @@ const UI = {
    */
   async shop(arg = 'today') {
     localStorage.clear();
+    await parcelLevel();
     const [{ fresh }, { store }, { CATALOG, PIECE }] = await Promise.all([import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/player/cosmeticdata.js')]);
     const hero = PIECE['campus.pompom-beanie'];
     const s = fresh();
@@ -1835,10 +1844,12 @@ const UI = {
   },
   /**
    * Parcels (ui/parcels/parcels.js) panel with the Shop app on: empty (no parcels, Shop boxes offered) or shelf (two
-   * Tidewater boxes, none selected) or keys (every type, ten copies of the selected Reserve).
+   * Tidewater boxes, none selected) or keys (every type, ten copies of the selected Reserve). `&level=0` (also on shop and inventory,
+   * and stall) locks parcels as an account below the visible Level 1 sees them; the default is Level 1.
    */
   async parcels(arg = 'empty') {
     localStorage.clear();
+    await parcelLevel();
     const [THREE, { fresh }, { store }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js')]);
     const s = fresh();
     if (arg === 'shelf') s.backpack = { ...s.backpack, next: 3, items: [{ k: 'box', id: 'tidewater', u: 1, at: 1 }, { k: 'box', id: 'tidewater-reserve', u: 2, at: 1 }] };
@@ -1860,6 +1871,43 @@ const UI = {
     parcels.show(true);
     await new Promise((done) => setTimeout(done, 800));
     await frames(4);
+  },
+  /**
+   * A seller's counter (activities/shops/stall.js) seen from the customer's side: arg is the seller id (default fish). `&level=0` locks
+   * parcels, so the tags and the board show the level, and the stats carry the focused parcel's prompt, its hold line and a buy's say.
+   */
+  async stall(arg = 'fish') {
+    localStorage.clear();
+    await parcelLevel();
+    const [THREE_, { fresh }, { store }, { Stall }, { SHOPS }] = await Promise.all([import('three'), import('../src/economy/actions.js'), import('../src/core/store.js'), import('../src/activities/shops/stall.js'), import('../src/activities/shops/shopdata.js')]);
+    store.set('ledger.base', { ...fresh(), wallet: { cents: 91200, owned: [] } });
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+    stage.append(canvas);
+    const renderer = new THREE_.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(innerWidth, innerHeight, false);
+    const scene = new THREE_.Scene(), camera = new THREE_.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 50);
+    scene.background = new THREE_.Color('#9fc3e0');
+    const sun = new THREE_.DirectionalLight('#ffffff', 2.4);
+    sun.position.set(2, 4, 3);
+    scene.add(new THREE_.AmbientLight('#ffffff', 2.2), sun);
+    const said = [], shop = SHOPS.find((x) => x.id === arg);
+    const stall = new Stall({ id: shop.id, parent: scene, top: 0.88, width: 2, tray: false, till: 0.62, board: { x: 1.65, z: 1.22, yaw: -0.35 }, say: (t) => said.push(t), env: () => ({}) });
+    const info = { title: shop.title, buys: 'fish', time: null, glut: null, next: null };
+    stall.refresh(info);
+    const t = stall.targets.find((x) => x.kind === 'box');
+    stall.setFocus(t);
+    stall.refresh(info);
+    camera.position.set(1.3, 1.2, 4.2);
+    camera.lookAt(1.2, 1.0, 0.5);
+    camera.updateMatrixWorld();
+    await new Promise((done) => setTimeout(done, 600));
+    stall.refresh(info);
+    renderer.render(scene, camera);
+    const prompt = stall.prompt, bulk = stall.bulk(t.box);
+    stall.buy();
+    await frames(4);
+    return { open: (await import('../src/economy/parcelgate.js')).parcelGate.open, prompt, bulk, said };
   },
   /**
    * The Marketplace app (ui/phone/market.js) on a Brock Commons lease holding a packed arcade cabinet, with a backpack

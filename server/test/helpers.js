@@ -5,6 +5,12 @@ import { SESSION_COOKIE, CHAT_GUARD, PROTOCOL } from '../../src/net/protocol.js'
 /** Moves an account's sign-up past the new-player chat limits (CHAT_GUARD.fresh), for tests of an established player's chat. */
 export const established = (id) => env.DB.prepare('UPDATE accounts SET created_at = created_at - ? WHERE id = ?').bind(CHAT_GUARD.fresh.ms, id).run();
 
+/** Gives an account the visible Level 1 (standing.js levelsOf: some XP and a revealed Transcript), which cosmetic parcels need. */
+export const levelUp = async (id) => {
+  await env.DB.prepare('INSERT INTO activity_totals (account_id, xp) VALUES (?, 12) ON CONFLICT(account_id) DO UPDATE SET xp = MAX(xp, 12)').bind(id).run();
+  await env.DB.prepare('UPDATE accounts SET returned_at = COALESCE(returned_at, 1) WHERE id = ?').bind(id).run();
+};
+
 /**
  * A cookie-jar client that calls the Worker directly, from its own CF-Connecting-IP unless a call sets one, so guest
  * sign-ups across the suite never share a GUEST_LIMIT bucket. It sends the game client's X-UBCSim-Protocol header unless a

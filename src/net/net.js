@@ -13,7 +13,7 @@ const AWAY_TIMEOUT = 180000;
 const TELEPORT = 15;
 const MAX_PEERS = 64;
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
-const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream', 'up', 'caps', 'closed']);
+const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream', 'up', 'caps', 'level', 'closed']);
 const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: Object.keys(HAIR), bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
@@ -324,7 +324,7 @@ export function createNet(opts = {}) {
 
   const link = {
     message: (m, tid, meta) => receive(m, tid, meta),
-    level: (n) => { selfLevel = n; },
+    level: (n) => { selfLevel = n; emit('level', n); },
     caps: (c) => { caps = c; emit('caps', c); },
     closed: (code) => emit('closed', code),
     join: (tid) => raw(hello(), tid),

@@ -14,12 +14,13 @@ import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
 import { CARS_OPEN, shopOpen } from '../src/core/flags.js';
+import { parcelsOpen } from '../src/net/levelrule.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
 import { MASTERY_OPEN } from '../src/core/flags.js';
 import { creditLand, masteryAction } from '../src/activities/fishing/mastery.js';
-import { creditedStanding } from './standing.js';
+import { creditedStanding, levelsOf } from './standing.js';
 import { schoolAt, seedOf } from '../src/activities/fishing/schools.js';
 import { trackDrop, dropRecord } from './dropflags.js';
 
@@ -49,7 +50,7 @@ const castSpot = (a, fix, now) => {
   const xz = (v) => (Array.isArray(v) && v.length >= 2 && v.slice(0, 2).every(Number.isFinite) ? [Math.round(v[0] * 10) / 10, Math.round(v[1] * 10) / 10] : null);
   return { p: xz(a.p), zone: typeof a.zone === 'string' ? a.zone.slice(0, 24) : null, boat: a.boat ? 1 : 0, fix: fix ? { x: Math.round(fix.x * 10) / 10, z: Math.round(fix.z * 10) / 10, mode: fix.mode, age: now - fix.at } : null };
 };
-const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagged', 'locked', 'room']);
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagged', 'locked', 'room', 'level']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
 
@@ -175,6 +176,7 @@ export async function econ(request, env, now = Date.now()) {
   await forcedSky(env, now);
   const mastery = MASTERY_OPEN || env.MASTERY_OPEN === '1';
   const standing = mastery && acts.some((a) => a.t === 'mastery') ? await creditedStanding(env, accountId) : null;
+  const parcels = acts.some((a) => a.t === 'boxbuy' || a.t === 'open') ? parcelsOpen((await levelsOf(env, [accountId]).catch(() => null))?.get(accountId)) : true;
   const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
@@ -183,7 +185,7 @@ export async function econ(request, env, now = Date.now()) {
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
     const garageWas = garageFact(data.sections?.garage?.keys?.garage);
-    const ctx = { now, meter: book.meter, server: true, fix, schools: schoolsOf(env), posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: shopOpen(env) };
+    const ctx = { now, meter: book.meter, server: true, fix, schools: schoolsOf(env), posters: postersOpen(env), cars: CARS_OPEN || env.CARS_OPEN === '1', shop: shopOpen(env), parcels };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;

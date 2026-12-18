@@ -2,7 +2,7 @@
 // (the intro price for those left on the tier's meter), ten unopened boxes in the backpack, or nothing at all.
 import { env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
-import { client } from './helpers.js';
+import { client, levelUp } from './helpers.js';
 import { BOX, INTRO } from '../../src/player/cosmeticdata.js';
 import { apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { boxPrice, boxesPrice, BOX_PACK, bagCap } from '../../src/economy/prices.js';
@@ -28,6 +28,7 @@ let who = 0;
 async function player(cents, setup) {
   const p = client(), name = 'Pack' + who++;
   p.id = (await p.call('POST', '/api/session')).data.account.id;
+  await levelUp(p.id);
   await p.call('PUT', '/api/profile', { body: { name } });
   await p.call('POST', '/api/econ', { body: { cid: 'seed' + name, acts: [{ n: 1, t: 'earn', src: 'bluechip', c: 100 }] } });
   await edit(p.id, (s) => {

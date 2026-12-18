@@ -5,6 +5,7 @@ import { BOOT } from '../../core/quality.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { buyBox, buyBoxes, buyBag, nextBag, boxCost, boxesCost, boxesFit, boxIntroLeft, buyPoster, postersLeft, postersOpen } from '../../economy/inventory.js';
+import { parcelGate } from '../../economy/parcelgate.js';
 import { BAG, POSTER } from '../../economy/prices.js';
 import { money, owns, buyRod } from '../../economy/wallet.js';
 import { RODS } from '../fishing/roddata.js';
@@ -85,6 +86,7 @@ function tag(g, w, h, { price, label, strike, accent = '#6b2f4a', img }) {
 
 /** A box tag's price: what this account pays now, with the list price struck through while it is the intro price. */
 const boxPrices = (b) => {
+  if (!parcelGate.open) return { price: 'Lv ' + parcelGate.level, strike: null };
   const c = boxCost(b);
   return { price: short(c), strike: c < b.price ? short(b.price) : null };
 };
@@ -261,15 +263,15 @@ export class Stall {
 
   /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
   refresh(info) {
-    const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null, costs = this.boxes.map(boxCost);
-    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + costs + '|' + (this.focus?.kind === 'line' ? this.focus.i : this.focus?.kind === 'board' ? 'b' : -1);
+    const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null, costs = this.boxes.map(boxCost), open = parcelGate.open;
+    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + costs + '|' + open + '|' + (this.focus?.kind === 'line' ? this.focus.i : this.focus?.kind === 'board' ? 'b' : -1);
     if (key === this.info) return;
     this.info = key;
     for (const t of this.targets) if (t.kind === 'bag') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: bag == null ? 'Max' : short(bag), label: '+' + BAG.step + ' slots', accent: '#1f4f7a' }));
     for (const t of this.targets) if (t.kind === 'poster') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: short(POSTER.cents), label: 'Poster', accent: '#b5482f' }));
     for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
-    if (costs + '' !== this.iconed) {
-      this.iconed = costs + '';
+    if (costs + '' + open !== this.iconed) {
+      this.iconed = costs + '' + open;
       for (const t of this.targets) {
         if (t.kind !== 'box') continue;
         const img = icon(t.box), paint = () => t.tag.userData.redraw((g, w, h) => tag(g, w, h, { ...boxPrices(t.box), label: tierName(t.box), accent: t.box.string, img }));
@@ -296,7 +298,7 @@ export class Stall {
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
         g.drawImage(icon(b), 26, y - 34, 68, 68);
         chalk(g, tierName(b), 102, y, 38);
-        chalk(g, short(costs[i]), w - 40, y, 44, '#ffd77a', 'right');
+        chalk(g, open ? short(costs[i]) : 'Lv ' + parcelGate.level, w - 40, y, 44, open ? '#ffd77a' : '#c9c9c0', 'right');
       });
       if (!sells) this.rods.forEach((r, j) => {
         const i = this.boxes.length + j, y = LINE_Y(i);
@@ -374,6 +376,10 @@ export class Stall {
     if (t?.poster) return postersLeft() >= POSTER.max ? POSTER.max + ' posters is the most you can hold' : K.hint('interact') + ' Buy poster · ' + short(POSTER.cents);
     if (t?.bag) return nextBag() == null ? 'Backpack at full size' : K.hint('interact') + ' Buy backpack +' + BAG.step + ' slots · ' + short(nextBag());
     if (!t?.box) return '';
+    if (!parcelGate.open) {
+      parcelGate.check();
+      return parcelGate.why();
+    }
     const left = boxIntroLeft(t.box);
     return K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(boxCost(t.box)) + (left ? ' · ' + left + ' of ' + INTRO + ' left' : '');
   }
@@ -385,7 +391,7 @@ export class Stall {
 
   /** How many of a box a hold on its parcel buys: up to BULK, as many as fit and are affordable; 0 when that is under 2. */
   bulk(b) {
-    const n = boxesFit(b, BULK);
+    const n = parcelGate.open ? boxesFit(b, BULK) : 0;
     return n > 1 ? n : 0;
   }
 
@@ -402,9 +408,14 @@ export class Stall {
     if (this.focus?.poster) return this.buyPoster();
     const b = this.focus?.box;
     if (!b) return false;
+    if (!parcelGate.open) {
+      parcelGate.check();
+      this.o.say?.(parcelGate.why() + '.');
+      return true;
+    }
     const r = buyBox(this.id, b.id), env = this.o.env();
     if (!r.ok) {
-      this.o.say?.(r.err === 'full' ? 'Your backpack is full. The Bookstore sells more room.' : 'That one is ' + short(boxCost(b)) + '. Not enough on your meal plan.');
+      this.o.say?.(r.err === 'level' ? parcelGate.why() + '.' : r.err === 'full' ? 'Your backpack is full. The Bookstore sells more room.' : 'That one is ' + short(boxCost(b)) + '. Not enough on your meal plan.');
       return true;
     }
     stat('shop.boxes');
@@ -417,6 +428,7 @@ export class Stall {
 
   /** Buys n of a box at once, all or none. */
   buyMany(b, n) {
+    if (!parcelGate.open) return false;
     const r = buyBoxes(this.id, b, n), env = this.o.env();
     if (!r.ok) {
       this.o.say?.(r.err === 'full' ? (r.room ? 'Room for ' + r.room + ' more in your backpack.' : 'Your backpack is full. The Bookstore sells more room.') : n + ' of those is ' + money(r.c) + '. Not enough on your meal plan.');

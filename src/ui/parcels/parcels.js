@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS, TIERS, THEMES, pieceName } from '../../player/cosmeticdata.js';
 import { items, onBag } from '../../economy/inventory.js';
+import { parcelGate } from '../../economy/parcelgate.js';
 import { economy, request } from '../../net/ledger.js';
 import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -32,6 +33,7 @@ const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.3
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
 const CHOICES = ['weapon1', 'weapon2', 'weapon3'];
 const RESERVED = ['parcels', 'feedback', 'voice', 'left', 'right', 'interact', 'jump', ...CHOICES];
+const OPEN_ERR = { offline: 'Opening needs a connection', full: 'Your closet is full', level: 'Parcels unlock at Level ' + parcelGate.level };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const smooth = THREE.MathUtils.smoothstep;
 const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
@@ -117,6 +119,9 @@ export class Parcels {
     this.time = 0;
     this.build();
     onBag(() => {
+      if (this.open) this.render();
+    });
+    parcelGate.on(() => {
       if (this.open) this.render();
     });
     this.attachNet(ctx.net);
@@ -240,6 +245,7 @@ export class Parcels {
     if (!on && this.local?.tried) this.local.dropped = true;
     this.tryStage(on && !!this.local?.tried && !this.local.dropped);
     if (on) this.render();
+    if (on && !parcelGate.open) parcelGate.check();
   }
 
   /** Fills canvases from the baked sheets: each box from the inventory's box tiles, each preview item as its garment. */
@@ -321,6 +327,8 @@ export class Parcels {
 
   render() {
     const list = this.owned();
+    if (!parcelGate.open && !this.local && !this.many) return this.renderLocked(list);
+    this.root.classList.remove('locked');
     if (this.sel && !list.some(([id]) => id === this.sel)) this.sel = null;
     this.shelf.innerHTML = this.boxButtons(list, 'box', this.shelfPage || this.sel);
     this.shelf.classList.toggle('empty', !list.length);
@@ -332,6 +340,18 @@ export class Parcels {
     this.root.classList.toggle('busy', !!this.local || !!this.ready || !!this.many);
     this.hint();
     if (list.length && this.open && !this.local && !this.ready && !this.many) this.ctx.tips?.show('parcels', this.panel);
+  }
+
+  /** The shelf below the unlock level: no parcels to pick, what is held kept, no Open, no Shop boxes. */
+  renderLocked(list) {
+    this.root.classList.add('locked');
+    this.root.classList.remove('busy');
+    this.shelf.innerHTML = '';
+    this.shelf.classList.add('empty');
+    this.preview.innerHTML = '<div class="pc-empty pc-locked">' + icon('lock', 'xl') + '<b>Level ' + parcelGate.level + '</b><span>Parcels unlock at Level ' + parcelGate.level + '.</span>'
+      + (list.length ? '<span>Yours are kept.</span>' : '') + '</div>';
+    this.keysHtml = '';
+    this.keys.innerHTML = '';
   }
 
   /** A parcel's possible contents: each rarity it can roll with its odds (the server's rates) and a few of its pieces; Legendaries hide behind a star tile. */
@@ -359,7 +379,7 @@ export class Parcels {
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
   prepare(id) {
-    if (this.local || this.many || !this.count(id)) return;
+    if (this.local || this.many || !this.count(id) || !parcelGate.open) return;
     this.cancelReady();
     this.shelfPage = null;
     this.sel = id;
@@ -477,7 +497,7 @@ export class Parcels {
   /** Opens up to MANY of a parcel together. Each is its own server open (pity counts per box), sent in one request. */
   openMany(id) {
     const list = items().filter((e) => e.k === 'box' && e.id === id).slice(0, MANY);
-    if (!list.length || this.local || (this.many && this.many.phase !== 'done')) return false;
+    if (!list.length || !parcelGate.open || this.local || (this.many && this.many.phase !== 'done')) return false;
     this.cancelReady();
     this.shelfPage = null;
     this.lastBox = this.sel = id;
@@ -496,7 +516,7 @@ export class Parcels {
       if (this.many !== m) return;
       const got = rs.filter((r) => r.ok).map(({ out: { piece, copies } }) => ({ id: piece.id, c: piece.c, s: piece.s, u: piece.u, copies }));
       const err = rs.find((r) => !r.ok)?.err;
-      if (err) this.ctx.toast?.(err === 'offline' ? 'Opening needs a connection' : err === 'full' ? 'Your closet is full' : 'Could not open every parcel', 2200);
+      if (err) this.ctx.toast?.(OPEN_ERR[err] || 'Could not open every parcel', 2200);
       if (!got.length) return this.closeMany();
       m.got = bestLast(got);
       this.primeFor(id);
@@ -592,7 +612,7 @@ export class Parcels {
   /** Readies the next parcel like the last one opened, or the first one nextBoxes offers once those run out, cutting the current reveal short. */
   again(id = this.count(this.lastBox) ? this.lastBox : this.nextBoxes(this.lastBox)[0]?.[0]) {
     const run = this.local;
-    if (!this.lastBox || !id || !this.count(id) || (run && run.phase !== 'reveal')) return false;
+    if (!this.lastBox || !id || !this.count(id) || !parcelGate.open || (run && run.phase !== 'reveal')) return false;
     if (run) {
       if (run.tried && !run.keep) run.dropped = true;
       this.end(run);
@@ -625,13 +645,13 @@ export class Parcels {
 
   openBox(id, parcel = null) {
     const it = items().find((e) => e.k === 'box' && e.id === id);
-    if (!it || this.local) return;
+    if (!it || this.local || !parcelGate.open) return;
     this.lastBox = id;
     const run = this.start({ av: this.ctx.avatar, local: true, flat: flat(), box: id, parcel, seed: Math.floor(Math.random() * 2 ** 31), gate: new Reveal().open(LANDS) });
     this.render();
     request({ t: 'open', u: it.u }).then((r) => {
       if (this.local !== run) return;
-      if (!r.ok) return this.fail(run, r.err === 'offline' ? 'Opening needs a connection' : r.err === 'full' ? 'Your closet is full' : 'Could not open that parcel');
+      if (!r.ok) return this.fail(run, OPEN_ERR[r.err] || 'Could not open that parcel');
       const { piece, copies } = r.out;
       run.got = { id: piece.id, c: piece.c, s: piece.s, u: piece.u, copies };
       if (run.flat) this.primeFor(id);
