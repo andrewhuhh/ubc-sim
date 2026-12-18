@@ -7,8 +7,8 @@ export async function fetchCourier() {
   return r?.ok ? r.data : null;
 }
 
-/** POST /api/courier: { ok, status, data } with the server's error in data.error when refused. */
-export async function courierAct(action, id) {
-  const r = await call('POST', '/courier?v=2', { action, ...(id ? { id } : {}) }).catch(() => null);
+/** POST /api/courier: { ok, status, data } with the server's error in data.error when refused. `more` adds to the body (a take's `quote`). */
+export async function courierAct(action, id, more = {}) {
+  const r = await call('POST', '/courier?v=2', { action, ...(id ? { id } : {}), ...more }).catch(() => null);
   return r || { ok: false, status: 0, data: { error: 'offline' } };
 }

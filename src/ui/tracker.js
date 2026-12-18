@@ -73,6 +73,7 @@ export class QuestTracker {
       if (c) {
         if (c.name !== v.name) list.push({ text: c.name, cls: 'stage' });
         list.push({ text: c.text, value: c.value, cls: 'next courier' });
+        if (c.medal) list.push({ text: c.medal.text, value: c.medal.value, cls: 'courier medal' });
       }
       if (q) list.push({ text: q.name, cls: c && q.at === c.name ? 'stage delivery quest' : 'stage quest' }, ...questRows(q, q.at !== v.name && q.at !== c?.name));
       v = { ...v, rows: list };

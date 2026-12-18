@@ -68,6 +68,8 @@ export const medalsOf = (par) => {
   const at = (k) => MEDALS.step * Math.round((MEDALS.floor + k * Math.max(0, par - MEDALS.floor)) / MEDALS.step);
   return { goldMs: at(MEDALS.gold), silverMs: at(MEDALS.silver) };
 };
+/** The medal a quoted job earns `ms` after pickup (`quote` from server/courier.js): gold, silver, on (in par) or late. */
+export const medalAt = (quote, ms, par) => (ms <= quote.goldMs ? 'gold' : ms <= quote.silverMs ? 'silver' : ms <= par ? 'on' : 'late');
 export const tierOf = (dist) => Object.keys(TIERS).find((t) => dist >= TIERS[t].min && dist < TIERS[t].max) || null;
 /** Every pickup → dropoff pair by tier, in a fixed order. */
 export const PAIRS = Object.fromEntries(Object.keys(TIERS).map((t) => [t, PICKUPS.flatMap((p) => DROPOFFS.filter((d) => tierOf(distOf(p.id, d.id)) === t).map((d) => [p.id, d.id]))]));

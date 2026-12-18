@@ -2,7 +2,7 @@
 // the person at the next stop (courierfolk.js), and asks the server to pick up or drop off when the player talks to them
 // (E on the handoff target). Hangs the bag on the avatar while an order is carried (courierbag.js). Never occupies the
 // player.
-import { STOPS, RULES, handOf } from './courierdata.js';
+import { STOPS, RULES, handOf, medalAt } from './courierdata.js';
 import { CourierFolk } from './courierfolk.js';
 import { CourierBag } from './courierbag.js';
 import { bodyAxis } from '../../core/interact.js';
@@ -81,9 +81,19 @@ export class Courier {
     }
     const left = this.left(now), pick = j.state === 'taken', late = !pick && left < 0;
     const seconds = Math.ceil((late ? left + j.par * (RULES.late - 1) : left) / 1000);
-    if (this.timer?.job === j && this.timer.seconds === seconds && this.timer.late === late) return;
-    this.timer = { job: j, seconds, late };
-    tracker.show('courier', { name: this.next.name, text: pick ? 'Pick up in' : late ? 'Late · Expires in' : 'Due in', value: clock(seconds * 1000) });
+    const medal = this.medal(now);
+    if (this.timer?.job === j && this.timer.seconds === seconds && this.timer.late === late && this.timer.medal === medal?.value) return;
+    this.timer = { job: j, seconds, late, medal: medal?.value };
+    tracker.show('courier', { name: this.next.name, text: pick ? 'Pick up in' : late ? 'Late · Expires in' : 'Due in', value: clock(seconds * 1000), ...(medal ? { medal } : {}) });
+  }
+
+  /** The next medal still open on a quoted job in hand: { text, value } counting down to its cutoff, or null. */
+  medal(now = serverNow()) {
+    const j = this.job, q = j?.quote;
+    if (!q || j.state !== 'picked') return null;
+    const ms = now - j.picked, m = medalAt(q, ms, j.par);
+    if (m !== 'gold' && m !== 'silver') return null;
+    return { text: m === 'gold' ? 'Gold in' : 'Silver in', value: clock(Math.ceil(((m === 'gold' ? q.goldMs : q.silverMs) - ms) / 1000) * 1000) };
   }
 
   /** Removes the waypoint this job set at stop `s`, if the player kept it. */
@@ -116,11 +126,21 @@ export class Courier {
     this.retry = 0;
   }
 
+  /**
+   * Takes a job on the terms the board showed: a quoted row sends its whole quote, and a refusal as `requote` puts the
+   * server's new quote on the row for the player to read and take again, never taking it for them.
+   */
   async take(id) {
     if (this.busy) return;
     this.busy = true;
-    const r = await courierAct('take', id);
+    const row = this.data?.board?.find((b) => b.id === id);
+    const r = await courierAct('take', id, row?.quote ? { quote: row.quote } : {});
     this.busy = false;
+    if (r.data?.error === 'requote' && row && r.data.quote) {
+      row.quote = r.data.quote;
+      this.ctx.toast('Pay updated', 1800);
+      return this.emit();
+    }
     if (!r.ok) {
       this.ctx.toast(r.data?.error === 'locked' ? 'Opens at Level ' + r.data.level : ERRORS[r.data?.error] || 'Try again', 1800);
       return this.refresh();
@@ -199,6 +219,7 @@ export class Courier {
       if (n) this.folk.say(n, 'Thank you!');
       this.job = null;
       this.clear(STOPS[j.to]);
+      this.last = 'pending' in r.data ? r.data : null;
       this.ctx.toast(deliveredLine(r.data), 2600);
       this.ctx.sync();
       this.ctx.delivered?.();
@@ -208,9 +229,15 @@ export class Courier {
   }
 }
 
-/** The drop toast: what was credited, and the owed pay beside it when the meter or gear changed it, or pending. */
-export function deliveredLine({ late, pay, paid, tip }) {
-  const head = (late ? 'Late · ' : 'Delivered · ');
+const MEDAL_NAMES = { gold: 'Gold · ', silver: 'Silver · ' };
+
+/**
+ * The drop toast: what was credited, and the owed pay beside it when the meter or gear changed it, or pending. A quoted
+ * drop names its medal and keeps what the wallet ceiling held back apart as pending.
+ */
+export function deliveredLine({ late, pay, paid, tip, medal, pending }) {
+  const head = late ? 'Late · ' : MEDAL_NAMES[medal] || 'Delivered · ';
+  if (pending != null) return head + money(paid) + (pending > 0 ? ' · ' + money(pending) + ' pending' : tip ? ' with tip' : '');
   if (paid == null) return head + money(pay) + ' pending';
   return head + money(paid) + (paid !== pay ? ' of ' + money(pay) : tip ? ' with tip' : '');
 }
