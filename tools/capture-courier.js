@@ -12,7 +12,7 @@
 // offer: the first walk-up (E on the sender at Blue Chip Cafe, the line and View order; &cut=1 has the pay limit cut its quote); repeat: a device that has seen a
 // delivery through (the terms at once); requote: Take & collect answered with a lower quote (the new terms, Pay updated);
 // receipt: a Silver drop with part of the pay pending and no open offer left; next: a Gold drop with the nearest open
-// offer to take next. stats add the panel's line and buttons.
+// offer to take next. &tier=mid|far makes that offer an Across campus or Far route from Blue Chip Cafe. stats add the panel's line and buttons.
 import * as THREE from 'three';
 
 const DT = 1 / 60;
@@ -21,7 +21,7 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   const MODES = ['sender', 'recipient', 'arrive', 'bag', 'offer', 'repeat', 'requote', 'receipt', 'next'];
   if (!MODES.includes(arg)) throw new Error('courier=<' + MODES.join('|') + '>');
   const walk = ['offer', 'repeat', 'requote'].includes(arg), receipt = arg === 'receipt' || arg === 'next';
-  const [{ Courier }, { handOf, distOf, parOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { QuestTracker }, { courierPay }] = await Promise.all([
+  const [{ Courier }, { handOf, distOf, parOf }, { Avatar }, { DEFAULT_LOOK }, { warmUp }, { stackPrompt }, { TOUCH }, { QuestTracker }, { courierPay, courierFare, COURIER, COURIER_SPEED }] = await Promise.all([
     import('../src/activities/courier/courier.js'), import('../src/activities/courier/courierdata.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
     import('../src/core/perf.js'), import('../src/core/interact.js'), import('../src/core/quality.js'), import('../src/ui/tracker.js'), import('../src/economy/prices.js'),
   ]);
@@ -77,11 +77,12 @@ export async function courierShot(arg = 'sender', SIZE, stage, frames) {
   courier.job = { id: '1996304.mid.0', tier: 'mid', from: 'bluechip', to: 'totem', dist, pay: courierPay('mid', dist), par, state: picked ? 'picked' : 'taken', took, picked };
   const [{ medalsOf }, { store }, { DONE }] = await Promise.all([import('../src/activities/courier/courierdata.js'), import('../src/core/store.js'), import('../src/activities/courier/courier.js')]);
   const quoteOf = (tier, from, to) => {
-    const on = courierPay(tier, distOf(from, to)), p = parOf(tier, distOf(from, to));
-    return { on, silver: Math.round(on * 1.25), gold: Math.round(on * 1.5), late: Math.round(on / 2), tip: Math.round(on * 0.3), ...medalsOf(p) };
+    const on = courierFare(tier, distOf(from, to)), p = parOf(tier, distOf(from, to));
+    return { on, silver: Math.round(on * (1 + COURIER_SPEED.silver)), gold: Math.round(on * (1 + COURIER_SPEED.gold)), late: Math.round(on * COURIER.late), tip: Math.floor(on * COURIER.tip), ...medalsOf(p) };
   };
-  const offer = (id, from, to) => ({ id, tier: 'near', from, to, dist: distOf(from, to), pay: courierPay('near', distOf(from, to)), par: parOf('near', distOf(from, to)), quote: quoteOf('near', from, to) });
-  const rows = arg === 'receipt' ? [] : [offer('1996304.near.0', 'bluechip', 'gage'), offer('1996304.near.1', 'noodle', 'fountain')];
+  const offer = (id, from, to, tier = 'near') => ({ id, tier, from, to, dist: distOf(from, to), pay: courierPay(tier, distOf(from, to)), par: parOf(tier, distOf(from, to)), quote: quoteOf(tier, from, to) });
+  const first = { mid: ['1996304.mid.1', 'bluechip', 'moa', 'mid'], far: ['1996304.far.0', 'bluechip', 'wesbrook', 'far'] }[params.get('tier')] || ['1996304.near.0', 'bluechip', 'gage'];
+  const rows = arg === 'receipt' ? [] : [offer(...first), offer('1996304.near.1', 'noodle', 'fountain')];
   if (walk) {
     courier.job = null;
     courier.data = { board: rows, job: null, today: 0, cool: {}, next: Date.now() + 600e3 };
