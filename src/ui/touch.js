@@ -483,6 +483,8 @@ export class TouchControls {
     this.show('decor', !armed && !!this.ctx.furnish?.shown);
     this.btns.decor.classList.toggle('on', !!this.ctx.furnish?.ctx.decor.editing);
     this.show('chat', !!this.ctx.chatty?.());
+    const extras = ['bike', 'lights', 'home', 'decor', 'leave'].map((act) => this.btns[act]).filter((b) => b && !b.hidden);
+    extras.forEach((b, k) => { if (b.style.getPropertyValue('--k') !== String(k)) b.style.setProperty('--k', k); });
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
     if (this.btns.leave) this.show('leave', fighting);

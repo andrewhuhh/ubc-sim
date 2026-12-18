@@ -244,7 +244,7 @@ async function probe(page, T, W, H) {
 
 for (const [W, H] of SIZES) {
   const v = W + 'x' + H;
-  for (const [state, arg, move] of [['idle', 'idle', false], ['moving', 'idle', true], ['request', 'busy', false], ['request-moving', 'busy', true], ['timed', 'timed', false]]) {
+  for (const [state, arg, move] of [['idle', 'idle', false], ['moving', 'idle', true], ['request', 'busy', false], ['request-moving', 'busy', true], ['timed', 'timed', false], ['ride', 'ride', false], ['room', 'room', false]]) {
     const { ctx, page, T, errors, requests } = await open(W, H, arg);
     try {
       if (move) { await T.down(7, [Math.round(W * 0.22), Math.round(H * 0.84)]); await T.move(7, [Math.round(W * 0.22) + 10, Math.round(H * 0.84) - 34]); await page.waitForTimeout(250); }
@@ -257,6 +257,8 @@ for (const [W, H] of SIZES) {
       console.log(state + '-' + v, 'overlaps', m.overlaps.length, 'unsafe', m.unsafe.length, 'centre%', m.centrePct, 'look%', m.lookFreePct, errors.length ? 'ERR ' + errors.join('; ') : '');
       const name = state + ' ' + v;
       const clipped = await page.evaluate(() => [...document.querySelectorAll('#touch .t-pill, #touch .t-pill .t-name, #toast .note-act, #hud-btns > button')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()));
+      const want = { ride: ['bike', 'lights', 'home'], room: ['bike', 'decor'] }[state];
+      if (want) check(name + ' actions at once', () => assert.deepEqual(want.filter((k) => m.taps[k]), want));
       check(name + ' labels', () => assert.deepEqual(clipped, [], 'clipped labels ' + JSON.stringify(clipped)));
       check(name + ' errors', () => assert.deepEqual(errors, []));
       check(name + ' overlaps', () => assert.deepEqual(m.overlaps, []));

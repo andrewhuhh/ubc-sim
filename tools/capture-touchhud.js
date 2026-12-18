@@ -3,8 +3,9 @@
 // the Notebook dock, a notice with answers (ui/notices.js friendNote), the party card, chat lines and the prompt, over
 // a third-person view of Orchard Commons on its stand-in site (tools/capture-orchard.js) with the real avatar from
 // behind. No world build, campus data, terrain or tiles. tools/touchhud-test.mjs drives it with real touch sequences.
-// arg: idle | busy | timed (busy: a party, a tracked waypoint, chat lines, Talk to Kenji and a friend request;
-// timed: busy with a Courier clock instead of the waypoint). Phone insets are emulated (portrait: 40 top, 24 bottom;
+// arg: idle | busy | timed | ride | room (busy: a party, a tracked waypoint, chat lines, Talk to Kenji and a friend request;
+// timed: busy with a Courier clock instead of the waypoint; ride: busy on your own bike with lights and a home, so Bike, Lights and
+// Home show at once; room: busy in your own room, Bike and Decorate). Phone insets are emulated (portrait: 40 top, 24 bottom;
 // landscape: 40 left, 20 bottom).
 import * as THREE from 'three';
 
@@ -80,7 +81,7 @@ const markers = (busy) => ({
 
 export async function touchhud(arg = 'busy') {
   localStorage.clear();
-  const timed = arg === 'timed', busy = arg === 'busy' || timed, root = document.documentElement, W = innerWidth, H = innerHeight, portrait = H > W;
+  const ride = arg === 'ride', room = arg === 'room', timed = arg === 'timed', busy = arg === 'busy' || timed || ride || room, root = document.documentElement, W = innerWidth, H = innerHeight, portrait = H > W;
   const ins = portrait ? [40, 12, 24, 12] : [8, 12, 20, 40];
   for (const [i, side] of ['t', 'r', 'b', 'l'].entries()) root.style.setProperty('--ui-safe-' + side, ins[i] + 'px');
   const canvas = document.createElement('canvas');
@@ -101,6 +102,7 @@ export async function touchhud(arg = 'busy') {
   const none = () => false;
   const tc = new TouchControls({
     state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none, release() {} }, fun: none, driving: none, bikeCallable: () => true, chatty: () => true,
+    lights: { mine: ride, lit: false }, recall: { unit: ride || room ? 'u1' : null, going: false, channeling: false }, recallHidden: () => room, furnish: { shown: room, ctx: { decor: { editing: false } } },
     emotes: { touchReady: () => true, open: false, dismiss() {}, bindTouch() {} }, clubGear: { active: false, ads: false, list: [], weapon: {}, releaseFire() {} }, sound: { start() {} },
     look(dx, dy) { window.looks = (window.looks || 0) + Math.abs(dx) + Math.abs(dy); }, openMap() { window.mapOpened = (window.mapOpened || 0) + 1; }, phoneOut: none, putAway() {},
   });

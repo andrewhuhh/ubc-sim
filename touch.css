@@ -216,6 +216,8 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
 }
 
 @media (orientation: portrait) {
+  body.touch #chat.open { top: max(var(--t-l1), var(--t-a0)); width: min(340px, calc(100vw - var(--sl) - var(--t-side) - var(--ui-s2))); }
+  body.touch:has(#toast:not([hidden])) #chat.open { top: max(calc(var(--t-l1) + var(--t-toast-h, 0px)), var(--t-a0)); }
   body.touch { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 4 + var(--ui-s4)); }
   body.touch:has(#touch:not(.fish, .pb, .fight)):has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz, #toast:not([hidden]) .note-acts) { --t-action-bottom: calc(var(--sb) + var(--ui-s7) * 3 + var(--ui-s4)); }
   body.touch:has(#race-card[data-lobby]:not([hidden]), #club-hud:not([hidden]) .dz) #tip-stack:not([data-at]) { top: var(--t-l0); left: var(--sl); right: calc(var(--sr) + var(--mm-w) + var(--ui-s2)); }
@@ -278,8 +280,8 @@ body.touch .t-emote { bottom: calc(var(--ui-s7) * 2 + var(--ui-s2)); }
   body.touch { --mm-w: var(--ui-minimap-touch-wide); --mm-h: var(--ui-minimap-touch-low); --mm-foot: calc(var(--ui-minimap-foot) - var(--ui-s0)); --t-left-w: 240px; --t-toast-w: 260px; --t-chat-w: 240px; --t-col: calc(var(--sr) + var(--mm-w) + var(--ui-s3)); --t-a: calc(var(--st) + var(--ui-hud-btn) + var(--ui-s2)); --arc-r: 150px; --a0: 0deg; --a1: 21.5deg; --a2: 43deg; --a3: 64.5deg; --a4: 86deg; }
   body.touch #hud-btns { top: var(--st); right: var(--t-col); flex-direction: row; }
   body.touch .t-top { top: auto; left: auto; right: calc(var(--sr) + 42px); bottom: calc(var(--sb) + 46px); width: 0; height: 0; display: block; }
-  body.touch .t-top > .t-btn { position: absolute; translate: 50% 50%; right: calc(cos(var(--a)) * var(--arc-r)); bottom: calc(sin(var(--a)) * var(--arc-r)); }
-  body.touch .t-top > :is([data-act='bike'], [data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']) { --a: var(--a0); }
+  body.touch .t-top > .t-btn { --r: var(--arc-r); position: absolute; translate: 50% 50%; right: calc(cos(var(--a)) * var(--r) + var(--dx, 0px)); bottom: calc(sin(var(--a)) * var(--r)); }
+  body.touch .t-top > :is([data-act='bike'], [data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']) { --a: calc(var(--a0) + var(--k, 0) * (var(--a1) - var(--a0))); --r: calc(var(--arc-r) + min(var(--k, 0), 1) * (var(--ui-hud-btn) + var(--ui-s2))); }
   body.touch .t-top > [data-act='chat'] { --a: var(--a1); }
   body.touch .t-top > [data-act='ping'] { --a: var(--a2); }
   body.touch .t-top > [data-act='view'] { --a: var(--a3); }
@@ -322,7 +324,10 @@ body.touch.t-moving :is(.t-top > .t-btn, .t-emote, .t-voice):not(.down) { opacit
   body.touch:has(#toast:not([hidden]) .note-acts) #toast { left: calc(var(--sl) + var(--ui-hit-touch) + var(--ui-s2)); max-width: calc(100vw - var(--sl) - var(--sr) - var(--ui-s7) * 2 - var(--ui-hit-touch) - var(--ui-s2) * 2); padding-inline: var(--ui-s2); }
   body.touch #toast .note-acts { width: 100%; }
   body.touch #toast .note-act { flex: 1 1 0; min-width: 0; padding-inline: var(--ui-s1); }
-  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + var(--ui-s7) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-hud-btn) * 2 + var(--ui-s2) * 2); transform: none; max-width: none; }  body.touch #touch:not(.fish, .pb, .fight) .t-ctx .t-pill { padding-inline: var(--ui-s3); }
+  body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + var(--ui-s7) + var(--ui-s5)); right: calc(var(--sr) + var(--ui-hud-btn) * 2 + var(--ui-s2) * 2); transform: none; max-width: none; }
+  body.touch #touch:not(.fish, .pb, .fight) .t-ctx .t-pill { padding-inline: var(--ui-s3); }
+  body.touch:has(.t-top > :is([data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']):not([hidden])) .t-top { max-height: calc(var(--ui-hud-btn) * 3 + var(--ui-s2) * 2); }
+  body.touch:has(.t-top > :is([data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']):not([hidden])) #party-hud { display: none; }
 }
 /*
   Short landscape: a lower map frame lets the ring stop below it, so it carries Bike, Chat, Ping and the mic and View
@@ -332,6 +337,7 @@ body.touch.t-moving :is(.t-top > .t-btn, .t-emote, .t-voice):not(.down) { opacit
 @media (orientation: landscape) and (max-height: 340px) {
   body.touch { --mm-w: var(--ui-minimap-touch-short-w); --mm-h: var(--ui-minimap-touch-short-h); --t-left-w: calc(100vw - var(--sl) - var(--sr) - var(--mm-w) - var(--ui-s3) * 2 - var(--ui-hud-btn) * 3 - var(--ui-s2) * 2); --t-toast-w: var(--t-left-w); --t-chat-w: var(--t-left-w); --a0: 0deg; --a1: 23deg; --a2: 46deg; --a4: 69deg; }
   body.touch .t-top > [data-act='view'] { right: 88px; bottom: 0px; }
+  body.touch .t-top > :is([data-act='bike'], [data-act='lights'], [data-act='home'], [data-act='decor'], [data-act='leave']) { --a: calc(var(--a0) + min(var(--k, 0), 1) * (var(--a1) - var(--a0))); --dx: calc(max(var(--k, 0) - 1, 0) * (var(--ui-hud-btn) + var(--ui-s2))); }
   body.touch:has(#toast:not([hidden]) .note-acts) #chat:not(.open) #chat-log { display: none; }
   body.touch #touch:not(.fish, .pb, .fight) .t-ctx { left: calc(var(--sl) + 138px + var(--ui-s2)); right: calc(var(--sr) + 42px + var(--arc-r) + 22px + var(--ui-s2)); transform: none; max-width: none; }
 }
