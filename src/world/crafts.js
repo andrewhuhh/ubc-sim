@@ -1,7 +1,8 @@
 import { WATER_LEVEL, heightAt } from './terrain.js';
 import { STEP } from './physics.js';
 import { craftMaterials, buildCraft } from './craftmodels.js';
-import { CRAFTS, SHAPE, FLOAT, FLOWN, PARKED, craftPose, homeCraft, toWorld, toCraft, restOn } from './craftdata.js';
+import { CRAFTS, SHAPE, FLOAT, HELI, FLOWN, PARKED, SETTLING, craftPose, homeCraft, toWorld, toCraft, restOn } from './craftdata.js';
+import { support, restAt } from './craftfly.js';
 import { Track } from '../net/craftnet.js';
 
 // The hidden aircraft (world/craftdata.js): the floatplane and the helicopter, built at boot while CRAFT_OPEN is on and
@@ -14,6 +15,8 @@ import { Track } from '../net/craftnet.js';
 export const RANGE = 1800;
 /** Feet within LAND m above a floor stand on it. */
 const LAND = 0.35;
+/** A settling helicopter leans onto the ground under its skids over the last LEAN m of its sink. */
+const LEAN = 1.5;
 
 export class Crafts {
   constructor({ scene }) {
@@ -33,8 +36,7 @@ export class Crafts {
     });
     /** The region's record for each craft, or null while it is at home. */
     this.recs = CRAFTS.map(() => null);
-    /** world/craftworld.js, set by its owner: remote craft are drawn no lower than resting on the surface under them here. */
-    this.env = null;
+    this._env = null;
     /** The pilot's own craft state, { i, x, y, z, a, pitch, roll, ... }, or null: it wins over that craft's record here. */
     this.local = null;
     /** The craft this player sits in (player/cabin.js), or -1: its hull never blocks a ray from inside it, so the chase camera's target in the cabin sees out. */
@@ -44,9 +46,23 @@ export class Crafts {
     this.last = 0;
     this.prev = CRAFTS.map(() => ({ x: NaN, y: NaN, z: NaN }));
     this.speed = CRAFTS.map(() => 0);
+    /** Each helicopter's ground under its skids where it is drawn (craftfly support). */
+    this.sup = CRAFTS.map(() => ({}));
     this._l = [0, 0, 0];
     this._w = [0, 0, 0];
     this.update(0);
+  }
+
+  /** world/craftworld.js, set by its owner: remote craft are drawn no lower than resting on the surface under them here, and the helicopter's home height is where it rests on its skids. */
+  get env() {
+    return this._env;
+  }
+
+  set env(e) {
+    this._env = e;
+    if (e) CRAFTS.forEach((c, i) => {
+      if (c.kind === HELI) this.homeY[i] = support(i, c.home.x, c.home.z, (c.home.a * Math.PI) / 180, e, this.sup[i]).y;
+    });
   }
 
   /** Craft i's pose from its record at ms, with the home height filled in. */
@@ -70,17 +86,14 @@ export class Crafts {
         p.pitch = L.pitch;
         p.roll = L.roll;
       } else if (!this.recs[i] || !this.tracks[i].pose(ms, p)) this.pose(i, ms, p);
-      if (!L && this.env) {
-        const sf = this.env.surface(p.x, p.z), rest = restOn(i, sf.h, sf.water);
-        if (p.y < rest || this.recs[i]?.[1] === PARKED) p.y = rest;
-      }
+      const root = this.models[i].root;
+      root.visible = !hidden && !!focus && Math.hypot(p.x - focus.x, p.z - focus.z) < RANGE;
+      if (!L && this.env && (root.visible || this.own === i)) this.ground(i, p);
       const q = this.prev[i], sp = dt > 0 && dt < 0.5 ? Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / dt : 0;
       this.speed[i] += ((Number.isFinite(sp) ? sp : 0) - this.speed[i]) * 0.2;
       q.x = p.x;
       q.y = p.y;
       q.z = p.z;
-      const root = this.models[i].root;
-      root.visible = !hidden && !!focus && Math.hypot(p.x - focus.x, p.z - focus.z) < RANGE;
       if (!root.visible) return;
       root.position.set(p.x, p.y, p.z);
       root.rotation.set(p.pitch, p.a, p.roll);
@@ -89,7 +102,34 @@ export class Crafts {
     });
   }
 
-  /** Takes the region's record for its craft: a home one clears it, any other goes to its track. */
+  /**
+   * Keeps craft i drawn from the region's record at pose p on the surface under it here: parked (or at home), the
+   * helicopter rests on its skids leaning with the ground; settling, it leans onto it as it comes down; never lower than
+   * resting there.
+   */
+  ground(i, p) {
+    const r = this.recs[i], parked = !r || r[1] === PARKED;
+    if (CRAFTS[i].kind !== HELI) {
+      const sf = this.env.surface(p.x, p.z), rest = restOn(i, sf.h, sf.water);
+      if (p.y < rest || parked) p.y = rest;
+      return;
+    }
+    const sup = support(i, p.x, p.z, p.a, this.env, this.sup[i]);
+    if (parked) {
+      p.y = sup.y;
+      p.pitch = sup.pitch;
+      p.roll = sup.roll;
+      return;
+    }
+    if (r[1] === SETTLING) {
+      const k = Math.min(1, Math.max(0, 1 - (p.y - sup.y) / LEAN));
+      p.pitch += (sup.pitch - p.pitch) * k;
+      p.roll += (sup.roll - p.roll) * k;
+    }
+    p.y = Math.max(p.y, restAt(sup, p.pitch, p.roll));
+  }
+
+  /** Takes the region's record for its craft: a home one clears it, any other goes to its track; the craft's record is its track's newest, so a late older one (a pilot's last report behind the park) changes nothing. */
   apply(rec) {
     const i = rec[0];
     if (!rec[12]) {
@@ -97,8 +137,7 @@ export class Crafts {
       this.tracks[i] = new Track(this.homeY[i]);
       return;
     }
-    this.recs[i] = rec;
-    this.tracks[i].push(rec);
+    if (this.tracks[i].push(rec)) this.recs[i] = this.tracks[i].recs.at(-1);
   }
 
   /** Every craft back home (a new connection, before the region's records). */

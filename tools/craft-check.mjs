@@ -224,8 +224,8 @@ function run(s, n, input, env, tag, each) {
 const treeObstacles = homeTrees.filter((t) => Math.hypot(t.x - HP.x, t.z - HP.z) < 80).map((t) => ({ t: 'cyl', x: t.x, z: t.z, r: t.r, y0: t.base, y1: t.top }));
 {
   const L = FLIGHT[HELI], env = { surface: world.surface, hit: (c) => F.contact(c, treeObstacles) };
-  const s = F.newCraft(heli, D.homePose(heli), env);
-  if (!s.onGround || Math.abs(s.y - HP.y) > 1e-6) fail('helicopter: does not start on its pad');
+  const s = F.newCraft(heli, D.homePose(heli), env), pad = F.support(heli, HP.x, HP.z, HP.a, env);
+  if (!s.onGround || Math.abs(s.y - pad.y) > 1e-6 || Math.abs(s.pitch - pad.pitch) > 1e-6 || Math.abs(s.roll - pad.roll) > 1e-6) fail('helicopter: does not start on its pad, on its skids');
   let drift = 0;
   run(s, 60 * 20, (c) => ({ c2: c.y < HP.y + CORRIDOR.clear ? 1 : 0 }), env, 'VTO', (c) => { drift = Math.max(drift, Math.hypot(c.x - HP.x, c.z - HP.z)); });
   if (s.y < HP.y + CORRIDOR.clear - 1) fail('helicopter: climbed only ' + (s.y - HP.y).toFixed(1) + ' m in 20 s');
@@ -238,7 +238,7 @@ const treeObstacles = homeTrees.filter((t) => Math.hypot(t.x - HP.x, t.z - HP.z)
   if (worst > 0.05 || still > 0.05 || Math.abs(s.pitch) > 1e-3 || Math.abs(s.roll) > 1e-3) fail('helicopter: hands-off hover moved ' + worst.toFixed(2) + ' m up/down, ' + still.toFixed(2) + ' m across');
   note('helicopter: VTO to ' + (y0 - HP.y).toFixed(1) + ' m with ' + drift.toFixed(3) + ' m drift; hover held to ' + worst.toFixed(3) + ' m');
   run(s, 60 * 25, () => ({ c2: -1 }), env, 'vertical landing', null);
-  if (!s.onGround || s.hits || Math.hypot(s.x - HP.x, s.z - HP.z) > 0.05 || Math.abs(s.y - HP.y) > 1e-6) fail('helicopter: did not set back down on its pad (' + (s.y - HP.y).toFixed(2) + ' m, hits ' + s.hits + ')');
+  if (!s.onGround || s.hits || Math.hypot(s.x - HP.x, s.z - HP.z) > 0.05 || Math.abs(s.y - pad.y) > 1e-6) fail('helicopter: did not set back down on its pad (' + (s.y - pad.y).toFixed(2) + ' m, hits ' + s.hits + ')');
   const fe = flat(0, false), f = F.newCraft(heli, { x: 0, z: 0, a: 0 }, fe);
   let top = 0, hardest = 0;
   run(f, 60 * 6, () => ({ c2: 1 }), fe, 'lift');
@@ -258,6 +258,7 @@ const treeObstacles = homeTrees.filter((t) => Math.hypot(t.x - HP.x, t.z - HP.z)
   wt.onGround = false;
   run(wt, 60 * 20, () => ({ c2: -1 }), wet, 'water');
   if (wt.onGround || wt.y < T.WATER_LEVEL) fail('helicopter: set down on water');
+  if (Math.abs(wt.y - T.WATER_LEVEL - F.FLY.heli.wet) > 0.01) fail('helicopter: holds its skids ' + (wt.y - T.WATER_LEVEL).toFixed(2) + ' m over water, not FLY.heli.wet');
 }
 
 // ---- Handling ----
@@ -494,6 +495,67 @@ function crash(tag, s, env, obstacles, input, ticks = 60 * 6, after = 60 * 8) {
   if (!wedged.righted) fail('helicopter: stuck against something for ' + F.FLY.stuck + ' s, it does not right itself');
   note('upside down: level again within ' + (F.FLY.stuck + 0.5) + ' s; wedged: righted ' + wedged.righted + ' time(s) in 3 s');
   void box;
+}
+
+// ---- On its skids ----
+// The helicopter sets down on its skids where they meet the ground and leans with it: on a 0.1 or 0.2 slope at any
+// heading every foot rests on the ground, it stays put, and on its collective it lifts off without touching down again.
+// It never perches on a ledge (a roof edge under one skid): it holds a hover over it and slides off toward the side
+// its centre is over, then lands there, with no foot ever below the surface. It doesn't set down with a door over water
+// or its tail rotor over a bank, and something low under its belly between the skids never holds it up.
+{
+  const S = SHAPE[HELI];
+  const tilt = (gx, gz) => ({ surface: (x, z) => ({ h: 3 + gx * x + gz * z, water: false }) });
+  const air = (env, up, a = 0, x = 0, z = 0) => Object.assign(F.newCraft(heli, { x, y: env.surface(x, z).h + up, z, a }, env), { onGround: false });
+  const gaps = (s, env) => S.feet.map(([lx, lz]) => { const w = D.toWorld(s, lx, 0, lz); return w[1] - env.surface(w[0], w[2]).h; });
+  let foot = 0, moved = 0, cases = 0, relanded = 0, clear = Infinity;
+  for (const g of [0.1, 0.2]) for (let k = 0; k < 8; k++) {
+    const env = tilt(g * Math.sin(0.7), g * Math.cos(0.7)), s = air(env, 6, F.wrap(k * Math.PI / 4 + 0.3)), tag = 'slope ' + g + ' heading ' + k;
+    run(s, 60 * 15, () => ({ c2: -1 }), env, tag);
+    if (!s.onGround || s.hits) { fail('helicopter: did not set down softly on a ' + g + ' slope at heading ' + k + ' (hits ' + s.hits + ')'); continue; }
+    foot = Math.max(foot, ...gaps(s, env).map(Math.abs));
+    const p = { x: s.x, y: s.y, z: s.z, pitch: s.pitch, roll: s.roll };
+    run(s, 60 * 10, () => ({}), env, tag + ' rest');
+    moved = Math.max(moved, Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z), Math.abs(s.pitch - p.pitch), Math.abs(s.roll - p.roll));
+    run(s, 60 * 2, () => ({ c2: 1 }), env, tag + ' lift', (c) => { if (c.onGround) relanded++; });
+    clear = Math.min(clear, ...gaps(s, env));
+    cases++;
+  }
+  if (foot > 0.03) fail('helicopter: on a slope a foot rests ' + foot.toFixed(3) + ' m off the ground');
+  if (moved > 1e-6) fail('helicopter: resting on a slope it moved ' + moved.toExponential(1) + ' in 10 s');
+  if (relanded) fail('helicopter: lifting off a slope it touched down again in ' + relanded + ' ticks');
+  if (clear < 1) fail('helicopter: 2 s of collective up off a slope leaves a skid ' + clear.toFixed(2) + ' m over the ground');
+  const steep = air(tilt(0.3, 0), 6);
+  run(steep, 60 * 15, () => ({ c2: -1 }), tilt(0.3, 0), 'steep');
+  const over = Math.min(...gaps(steep, tilt(0.3, 0)));
+  if (steep.onGround || over < F.FLY.heli.hover - 0.01) fail('helicopter: over a 0.3 slope it set down or holds its lowest skid ' + over.toFixed(2) + ' m up');
+  note('helicopter on its skids: ' + cases + ' slope landings at 0.1 and 0.2, every foot within ' + foot.toFixed(3) + ' m of the ground, still to ' + moved.toExponential(0) + ', lifts off clean (lowest skid ' + clear.toFixed(1) + ' m up after 2 s); a 0.3 slope holds it ' + over.toFixed(2) + ' m over its highest foot');
+
+  // A roof edge 5 m up runs under the craft: it never rests across it and ends wholly on the side its centre was over.
+  const roof = { surface: (x) => ({ h: x > 0.3 ? 5 : 0, water: false }) };
+  for (const [x0, side] of [[0.8, 5], [-0.2, 0]]) {
+    const s = air(roof, 8, 0, x0), tag = 'ledge from ' + x0;
+    let into = 0, perched = 0;
+    run(s, 60 * 20, () => ({ c2: -1 }), roof, tag, (c) => {
+      const gp = gaps(c, roof);
+      into = Math.max(into, -Math.min(...gp));
+      if (c.onGround && Math.max(...gp) > 0.05) perched++;
+    });
+    const feet = gaps(s, roof);
+    if (!s.onGround || into > 0.01 || perched || Math.abs(s.y - side) > 0.01 || Math.max(...feet) > 0.01) fail('helicopter: let down across a ledge from x ' + x0 + ' it ended ' + (s.onGround ? 'landed' : 'in the air') + ' at ' + s.y.toFixed(2) + ' m (wanted ' + side + '), a foot ' + into.toFixed(2) + ' m in, ' + perched + ' ticks perched');
+    else note('helicopter over a 5 m roof edge from x ' + x0 + ': slid ' + Math.abs(s.x - x0).toFixed(1) + ' m and landed ' + (side ? 'on the roof' : 'beside it') + ', no foot below the surface');
+  }
+  const wet = { surface: (x) => (x < -1.7 ? { h: T.WATER_LEVEL, water: true } : { h: T.WATER_LEVEL + 0.3, water: false }) };
+  const bank = { surface: (x, z) => ({ h: z < -5 ? 2.5 : 0, water: false }) };
+  for (const [env, what] of [[wet, 'a door over water'], [bank, 'the tail rotor over a bank']]) {
+    const s = air(env, 6);
+    run(s, 60 * 15, () => ({ c2: -1 }), env, what);
+    if (s.onGround || F.support(heli, s.x, s.z, s.a, env).ok) fail('helicopter: set down with ' + what);
+  }
+  const ground = flat(0, false), kerb = [{ t: 'box', x: 0, z: 0.3, a: 0, hx: 0.6, hz: 0.8, y0: 0, y1: 0.4 }];
+  const low = air(ground, 4), e = { surface: ground.surface, hit: (c) => F.contact(c, kerb) };
+  run(low, 60 * 10, () => ({ c2: -1 }), e, 'low prop');
+  if (!low.onGround || low.hits || low.righted || Math.abs(low.y) > 1e-6) fail('helicopter: a 0.4 m prop under its belly held it ' + low.y.toFixed(2) + ' m up (hits ' + low.hits + ', righted ' + (low.righted || 0) + ')');
 }
 
 // ---- Collision envelopes cover the hull ----

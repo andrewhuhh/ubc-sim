@@ -20,7 +20,8 @@ const { Pilot } = await import('../src/player/pilot.js');
 const { Cabin } = await import('../src/player/cabin.js');
 const { seatRoot, seatEye } = await import('../src/player/craftpose.js');
 const { Charters } = await import('../src/world/charters.js');
-const { FLY } = await import('../src/world/craftfly.js');
+const F = await import('../src/world/craftfly.js');
+const { FLY } = F;
 const FLY_HOVER = FLY.heli.hover;
 const { Aboard } = await import('../src/player/aboard.js');
 const { FixedStep } = await import('../src/core/fixedstep.js');
@@ -213,9 +214,9 @@ for (const i of [0, 1]) {
 // The helicopter let down onto the forest canopy (where it once perched on the crowns 20 m up and could not be left)
 // sinks through the foliage on its collective, eased toward the clearance rather than pinned or flung, and never rests
 // on a trunk's top or sinks into one. Over the forest floor it lands where the ground allows; where it doesn't (too
-// steep) it hovers and the pilot and a passenger agree it is not landed, and it climbs back out on its collective.
-// Let down over the edge of the reserve clearing, it lands, and both agree it has. Let down onto a building's wall
-// top (where it once stuck 4 m up), it slides off beside the wall.
+// steep) it hovers over its highest skid's ground and the pilot and a passenger agree it is not landed, and it climbs
+// back out on its collective. Let down over the edge of the reserve clearing, it lands, and both agree it has. Let down
+// onto a building's wall top (where it once stuck 4 m up), it slides off the ledge beside the wall.
 {
   const i = 1, home = D.CRAFTS[i].home;
   const scan = (s) => world.brush?.(s).w ?? 0;
@@ -225,15 +226,15 @@ for (const i of [0, 1]) {
     pilot.start(i, null, ms);
     Object.assign(pilot.s, { x, y: up, z, vx: 0, vy: 0, vz: 0, w: 0, pitch: 0, roll: 0, onGround: false, onWater: false });
     let t = 0, fast = 0;
-    const floor = () => { const sf = world.surface(pilot.s.x, pilot.s.z); return D.restOn(i, sf.h, sf.water); };
+    const under = () => F.support(i, pilot.s.x, pilot.s.z, pilot.s.a, world, {}), floor = () => F.restAt(under(), 0, 0), ledge = () => !!(under().sx || under().sz);
     const where = '(' + x + ', ' + z + ')', high = up - floor();
-    for (; t < 40 && !(pilot.s.onGround || pilot.s.y - floor() < 0.5); t += DT) {
+    for (; t < 40 && !(pilot.s.onGround || (pilot.s.y - floor() < 0.5 && !ledge())); t += DT) {
       pilot.tick(0, 0, -1);
       fast = Math.max(fast, Math.hypot(pilot.s.vx, pilot.s.vz));
     }
     for (let k = 0; k < 120; k++) { pilot.tick(0, 0, -1); fast = Math.max(fast, Math.hypot(pilot.s.vx, pilot.s.vz)); ms += DT * 1000; pilot.frame(ms, DT); crafts.update(ms, P.pos); }
     const s = pilot.s, above = s.y - floor(), deep = world.hit(s)?.depth ?? 0, moved = Math.hypot(s.x - x, s.z - z);
-    const seen = D.landed(i, crafts.poses[i].y, crafts.speed[i], world.surface(crafts.poses[i].x, crafts.poses[i].z)), flown = pilot.resting();
+    const seen = F.rests(i, crafts.poses[i], crafts.speed[i], world), flown = pilot.resting();
     let out = 0;
     for (; out < 20 && (scan(s) > 0 || s.y - floor() < 10); out += DT) pilot.tick(0, 0, 1);
     notes.push('helicopter let down ' + high.toFixed(0) + ' m at ' + where + ': ' + above.toFixed(2) + ' m above the ground after ' + t.toFixed(1) + ' s, ' + moved.toFixed(1) + ' m aside (at most ' + fast.toFixed(1) + ' m/s), ' + deep.toFixed(3) + ' m into a trunk; landed for pilot ' + flown + ', passenger ' + seen + '; climbed clear in ' + out.toFixed(1) + ' s');
@@ -246,6 +247,55 @@ for (const i of [0, 1]) {
     pilot.stop(false);
     crafts.reset();
   }
+}
+// On a flat roof whose interior is open here (the West Parkade, as when a player is near it) the helicopter sets down on
+// its skids at once: pilot and passenger agree it has landed, the prompt offers the way out and the pilot steps out onto
+// the roof. Letting go while setting down (a seat swap) and taking the controls back, again and again, keeps every foot
+// on or over the roof as drawn here, and the floatplane let go on the roof is drawn on it too.
+{
+  const i = 1, at = { x: -770, z: -215 }, b = physics.buildingAt(at.x, at.z);
+  b.open = true;
+  crafts.reset();
+  crafts.update(ms, P.pos);
+  for (const c of cabin.crew) c.fill(0);
+  cabin.take(i, 0, null, ms);
+  Object.assign(pilot.s, { x: at.x, z: at.z, y: b.top + 6, vx: 0, vy: 0, vz: 0, w: 0, pitch: 0, roll: 0, onGround: false });
+  const under = () => Math.max(...D.SHAPE[D.HELI].feet.map(([lx, lz]) => { const w = D.toWorld(crafts.poses[i], lx, 0, lz); return world.surface(w[0], w[2]).h - w[1]; }));
+  let into = 0, t = 0;
+  for (; t < 15 && !cabin.resting(i); t += DT) { frame({ crouch: true }); into = Math.max(into, under()); }
+  const landedY = pilot.s.y - b.top, prompt = cabin.prompt, seen = F.rests(i, crafts.poses[i], crafts.speed[i], world);
+  if (!cabin.resting(i) || !seen || Math.abs(landedY) > 0.01 || pilot.s.righted || pilot.s.hits || !/Get out/.test(prompt)) fail('helicopter on the open West Parkade roof: resting ' + cabin.resting(i) + ' for the pilot, ' + seen + ' for a passenger, ' + landedY.toFixed(2) + ' m over the roof, righted ' + (pilot.s.righted || 0) + ', hits ' + pilot.s.hits + ', prompt "' + prompt + '"');
+  let swaps = 0;
+  for (let k = 0; k < 4; k++) {
+    for (let f = 0; f < 60 && pilot.on === i; f++) frame({ jump: f < 30 });
+    for (let f = 0; f < 600 && pilot.s && pilot.s.y - b.top > 0.6 + k * 0.3; f++) { frame({ crouch: true }); into = Math.max(into, under()); }
+    cabin.claim(i, 1 + (k % 4));
+    for (let f = 0; f < 90; f++) { frame(); into = Math.max(into, under()); }
+    if (crafts.poses[i].y < b.top - 0.01) into = Math.max(into, b.top - crafts.poses[i].y);
+    cabin.claim(i, 0);
+    for (let f = 0; f < 30; f++) { frame({ crouch: true }); into = Math.max(into, under()); }
+    if (pilot.on === i) swaps++;
+  }
+  for (let f = 0; f < 300 && !cabin.resting(i); f++) frame({ crouch: true });
+  if (into > 0.01 || swaps < 4 || !cabin.resting(i) || Math.abs(crafts.poses[i].y - b.top) > 0.01) fail('helicopter swapping seats over the open West Parkade roof: a foot drawn ' + into.toFixed(2) + ' m under it, ' + swaps + ' of 4 swaps back to the controls, resting ' + cabin.resting(i) + ' at ' + (crafts.poses[i].y - b.top).toFixed(2) + ' m');
+  cabin.act();
+  const out = P.pos.y - b.top;
+  if (cabin.on || out < -0.01 || out > 0.2) fail('helicopter on the open West Parkade roof: got out ' + out.toFixed(2) + ' m over the roof');
+  notes.push('helicopter on the open West Parkade roof: landed in ' + t.toFixed(1) + ' s at ' + landedY.toFixed(3) + ' m, ' + swaps + ' seat swaps setting down with no foot under the roof (' + into.toFixed(3) + ' m), got out ' + out.toFixed(2) + ' m over it');
+  crafts.reset();
+  crafts.update(ms, P.pos);
+  for (const c of cabin.crew) c.fill(0);
+  cabin.take(0, 0, null, ms);
+  Object.assign(pilot.s, { x: at.x, z: at.z, y: b.top + D.SHAPE[0].rest, vx: 0, vy: 0, vz: 0, w: 0, pitch: 0, roll: 0, onGround: true, onWater: false });
+  frame();
+  cabin.claim(0, 2);
+  for (let f = 0; f < 30; f++) frame();
+  const plane = crafts.poses[0].y - (b.top + D.SHAPE[0].rest);
+  if (Math.abs(plane) > 0.01) fail('floatplane let go on the open West Parkade roof: drawn ' + plane.toFixed(2) + ' m off it');
+  cabin.leave(false);
+  crafts.reset();
+  for (const c of cabin.crew) c.fill(0);
+  b.open = false;
 }
 // The pilot's craft is drawn between its fixed steps (the step's alpha), so on a 120 or 144 Hz display it moves an even
 // distance every frame instead of every other one.

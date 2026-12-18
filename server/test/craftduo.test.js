@@ -6,7 +6,7 @@ import campus from '../../data/campus.json';
 import { SESSION_COOKIE, RT, MODES, writeState, stateBytes, stateSizeAt, readState, stateDrive, regionName } from '../../src/net/protocol.js';
 import { CRAFTS, SHAPE, FLIGHT, FLOAT, HELI, CABIN, PARKED, FLOWN, SETTLING, HOME, toWorld, turnTo, restOn } from '../../src/world/craftdata.js';
 import { NET } from '../../src/net/craftnet.js';
-import { wrap, slopeUnder } from '../../src/world/craftfly.js';
+import { wrap, slopeUnder, support, restAt } from '../../src/world/craftfly.js';
 import { BACK } from '../crafts.js';
 
 // Two real client stacks (world/crafts.js, world/craftworld.js with the real terrain and data/campus.json trees,
@@ -429,6 +429,8 @@ async function board(R, A, B, i, seat) {
     await R.run(120, () => ({}), () => B.cabin.on?.seat === seat);
   }
   await R.run(120, () => ({}), () => A.cabin.crew[i][seat] === B.link.tid);
+  // A draws B from B's relayed movement state, which can trail the crew news (2 Hz at rest, a lost one): wait for the new seat's.
+  await R.run(120, () => ({}), () => A.peers.get(B.link.tid)?.state?.drive?.[2] === seat);
   const want = SHAPE[CRAFTS[i].kind].seats.map((_, k) => (k === 0 ? A.link.tid : k === seat ? B.link.tid : 0));
   const held = await R.peek(), server = held.seats[i];
   expect(Math.abs(held.recs[i][3] - A.crafts.homeY[i])).toBeLessThan(0.01);
@@ -738,7 +740,9 @@ describe('two clients fly a craft through the real region', () => {
       const { R, A, B } = await pair(cfg, HELI, 1);
       await board(R, A, B, HELI, 2);
       const s = () => A.pilot.s, pad = A.crafts.homeY[HELI], steep = { x: 1162.4, z: 1685.2 };
-      const floor = (C, x, z) => { const sf = C.world.surface(x, z); return restOn(HELI, sf.h, sf.water); };
+      // Level over its highest skid's ground (where it holds its hover), and where it rests on its skids when parked.
+      const floor = (C, x, z, a = s()?.a ?? 0) => restAt(support(HELI, x, z, a, C.world, {}), 0, 0);
+      const rest = (C, p) => support(HELI, p.x, p.z, p.a, C.world, {}).y;
       const alt = Math.max(pad, floor(A, steep.x, steep.z)) + 40;
       await R.run(60 * 20, () => ({ A: { jump: true } }), () => s().y >= alt - 1);
       await R.run(60 * 60, () => ({ A: heliTo(s(), steep.x, steep.z, alt, 40) }), () => Math.hypot(s().x - steep.x, s().z - steep.z) < 1.5 && Math.hypot(s().vx, s().vz) < 0.5);
@@ -758,7 +762,7 @@ describe('two clients fly a craft through the real region', () => {
       await R.run(60 * 2, () => ({}));
       const parked = (await R.peek()).recs[HELI], p = B.crafts.poses[HELI];
       expect(parked[1]).toBe(PARKED);
-      expect(Math.abs(p.y - floor(B, p.x, p.z))).toBeLessThan(0.01);
+      expect(Math.abs(p.y - rest(B, p))).toBeLessThan(0.01);
       expect(B.cabin.resting(HELI)).toBe(true);
       B.cabin.act();
       expect(B.cabin.on).toBe(null);
@@ -766,9 +770,87 @@ describe('two clients fly a craft through the real region', () => {
       expect((await R.peek()).seats[HELI]).toEqual([0, 0, 0, 0, 0]);
       expect(B.P.pos.y).toBeGreaterThanOrEqual(B.world.surface(B.P.pos.x, B.P.pos.z).h - 0.01);
       const ref = refusals(R, [B.link.tid]);
-      results.push({ config: cfg.name, scenario: 'steep drop', slope: r2(slopeUnder(B.world, p.x, p.z)), hover: r2(hover), parkedAbove: r2(p.y - floor(B, p.x, p.z)), out: r2(B.P.pos.y - B.world.surface(B.P.pos.x, B.P.pos.z).h), flags: ref.flags.length });
+      results.push({ config: cfg.name, scenario: 'steep drop', slope: r2(slopeUnder(B.world, p.x, p.z)), hover: r2(hover), parkedAbove: r2(p.y - rest(B, p)), out: r2(B.P.pos.y - B.world.surface(B.P.pos.x, B.P.pos.z).h), flags: ref.flags.length });
       expect(ref.flags).toEqual([]);
       R.close();
+    }, 900000);
+  }
+
+  for (const cfg of CONFIGS) {
+    it('seat swaps while setting down on a roof whose interior is open never put the helicopter under it, ' + cfg.name, async () => {
+      // The In-Vessel Composting Facility's flat roof, its interior open on both clients as when players are near one
+      // (an open building's roof once dropped out of the surface, so a let-go craft settled through it to the street).
+      const roof = { x: 1197.9, z: 1731.4 }, b = M.physics.buildingAt(roof.x, roof.z);
+      b.open = true;
+      try {
+        const { R, A, B } = await pair(cfg, HELI, 1);
+        await board(R, A, B, HELI, 2);
+        const s = () => A.pilot.s, alt = Math.max(b.top, A.crafts.homeY[HELI]) + 30;
+        let under = 0, low = Infinity, read = 0;
+        R.hooks.push(() => {
+          for (const C of [A, B]) {
+            const p = C.crafts.poses[HELI];
+            if (Math.hypot(p.x - roof.x, p.z - roof.z) > 3) continue;
+            for (const [lx, lz] of SHAPE[HELI].feet) {
+              const w = toWorld(p, lx, 0, lz);
+              under = Math.max(under, C.world.surface(w[0], w[2]).h - w[1]);
+            }
+          }
+          for (; read < B.events.length; read++) {
+            const e = B.events[read];
+            if (e[1] === 'craft' && e[2][0] === HELI && Math.hypot(e[2][2] - roof.x, e[2][4] - roof.z) < 3) low = Math.min(low, e[2][3], Number.isFinite(e[2][14]) ? e[2][14] : Infinity);
+          }
+        });
+        await R.run(60 * 20, () => ({ A: { jump: true } }), () => s().y >= alt - 1);
+        await R.run(60 * 60, () => ({ A: heliTo(s(), roof.x, roof.z, alt, 40) }), () => Math.hypot(s().x - roof.x, s().z - roof.z) < 1 && Math.hypot(s().vx, s().vz) < 0.3);
+        await R.run(60 * 40, () => ({ A: { ...heliTo(s(), roof.x, roof.z, -1e3, 2), jump: false, crouch: true } }), () => s().y - b.top < 1.2);
+        // The pilot changes seat as it comes down and takes the controls back, three times (each claim 2 s apart, as the region allows).
+        let swaps = 0;
+        for (let k = 0; k < 3; k++) {
+          A.cabin.claim(HELI, 3);
+          await R.run(150, () => ({}), () => A.cabin.on?.seat === 3 && A.pilot.on === null);
+          await R.run(150);
+          A.cabin.claim(HELI, 0);
+          await R.run(150, () => ({}), () => A.pilot.on === HELI);
+          swaps++;
+          await R.run(150, () => ({ A: { crouch: true } }));
+        }
+        await R.run(60 * 10, () => ({ A: { crouch: true } }), () => s().onGround && A.cabin.resting(HELI));
+        await R.run(60 * 2, () => ({ A: {} }));
+        expect(swaps).toBe(3);
+        expect(Math.abs(s().y - b.top)).toBeLessThan(0.01);
+        expect(B.cabin.resting(HELI)).toBe(true);
+        // Let go on the roof: parked there, drawn the same (height and lean) by both, and both get out onto it.
+        A.cabin.claim(HELI, 3);
+        await R.run(150, () => ({}), () => A.cabin.on?.seat === 3 && B.crafts.recs[HELI]?.[1] === PARKED && A.crafts.recs[HELI]?.[1] === PARKED);
+        await R.run(30);
+        const rec = (await R.peek()).recs[HELI], pa = A.crafts.poses[HELI], pb = B.crafts.poses[HELI];
+        expect(rec[1]).toBe(PARKED);
+        expect(Math.abs(rec[3] - b.top)).toBeLessThan(0.02);
+        expect(Math.abs(pa.y - b.top)).toBeLessThan(0.01);
+        expect(Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z)).toBeLessThan(0.01);
+        expect(Math.abs(pa.pitch - pb.pitch) + Math.abs(pa.roll - pb.roll)).toBeLessThan(1e-3);
+        expect(low).toBeGreaterThan(b.top - 0.02);
+        expect(under).toBeLessThan(0.02);
+        for (const C of [A, B]) {
+          expect(C.cabin.resting(HELI)).toBe(true);
+          C.cabin.act();
+          expect(C.cabin.on).toBe(null);
+          expect(C.P.pos.y - b.top).toBeGreaterThan(-0.01);
+          expect(C.P.pos.y - b.top).toBeLessThan(0.2);
+        }
+        await R.run(60);
+        expect((await R.peek()).seats[HELI]).toEqual([0, 0, 0, 0, 0]);
+        const ref = refusals(R, [A.link.tid, B.link.tid]);
+        const row = { config: cfg.name, scenario: 'roof swaps', swaps, recLow: r2(low - b.top), footUnder: r2(under), parkedAt: r2(rec[3] - b.top), flags: ref.flags.length, refused: ref.refused.length, dropped: ref.dropped.length };
+        results.push(row);
+        console.log(JSON.stringify(row));
+        expect(ref.flags).toEqual([]);
+        expect(ref.refused).toEqual([]);
+        R.close();
+      } finally {
+        b.open = false;
+      }
     }, 900000);
   }
 
