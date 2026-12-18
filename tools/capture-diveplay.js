@@ -13,7 +13,12 @@
 // and jump buttons (run with --touch; seat holds crouch and jump while seated in a craft (P.seat, as the cabin seats a
 // player; main.js runs Dive.step before cabin.hold returns) and must never dive or show the keys; getout leaves the seat,
 // falls into the sea, dives and surfaces; a synthetic pointer can't be captured, so the two buttons' setPointerCapture is a
-// no-op). Fails if the script compiles a program or uploads a buffer or texture after the
+// no-op). live plays it: the real PaintPost and Underwater (render/underwater.js) over the same coast, run as the game
+// runs them, first runs the tp script toggling the look and the view (it must compile nothing), then hands the player
+// over in requestAnimationFrame: WASD (or the touch stick) swims, mouse drag (or a touch drag) looks, the crouch and jump
+// keys (or touch buttons) dive and rise, the view key toggles first and third person, L toggles the underwater look
+// against the seabed alone (as before render/underwater.js: the floor's lifted ceiling, the air's fog, no lens pass or sea
+// life) and R toggles reduced motion; the depth shows on screen and stats.live tracks it (lookCompiles stays 0). Fails if the script compiles a program or uploads a buffer or texture after the
 // warm-up (the skinned avatars' per-frame bone matrices, which every avatar in the game sends, are counted apart as
 // bonePoses), or if the depth trace misses its marks. Stats: compiled (0), uploads (0), diveMs (max Dive.step), seabedMs
 // (max Seabed.update), maxDepth, the camera's lowest y under the waterline, end state, and `depths`, the trace
@@ -22,7 +27,7 @@ import * as THREE from 'three';
 import { land } from './capture-dive.js';
 
 const SPOTS = { spanish: { at: [1330, -1934], out: [0, -1] }, tower: { at: [-1352, -821], out: [-1, 0] } };
-const SHOTS = ['fp', 'tp', 'shore', 'dock', 'touch', 'seat', 'getout'];
+const SHOTS = ['fp', 'tp', 'shore', 'dock', 'touch', 'seat', 'getout', 'live'];
 const UPLOADS = ['compileShader', 'linkProgram', 'bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texStorage2D', 'compressedTexImage2D'];
 const DT = 1 / 60;
 const STEP_FROM = '  trav.aim(cam.yaw', STEP_TO = '  if (P.grounded || P.swimming) {\n    const pool';
@@ -40,16 +45,16 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   const a = mainText.indexOf(STEP_FROM), b = mainText.indexOf(STEP_TO);
   if (a < 0 || b < a) throw new Error('main.js step block not found');
   const block = new Function(...PARAMS, mainText.slice(a, b));
-  const [{ oceanMaterial, updateWater, WATER }, { addSeabed }, { PAINT }, { warmUp }, { Traverse, SWIM }, { Dive }, { DIVE, diveWeight }, { CameraRig, BASE_FOV }, { Avatar }, { DEFAULT_LOOK }, { Physics }, { colliders }, { groundQueries }, { HARD, clampInto }, { BIKE }, { bindings: K }, { TOUCH }] = await Promise.all([
+  const [{ oceanMaterial, updateWater, WATER }, { addSeabed, SEABED }, { PAINT, PaintPost }, { warmUp }, { Traverse, SWIM }, { Dive }, { DIVE, diveWeight }, { CameraRig, BASE_FOV }, { Avatar }, { DEFAULT_LOOK }, { Physics }, { colliders }, { groundQueries }, { HARD, clampInto }, { BIKE }, { bindings: K }, { TOUCH }, { Underwater, stillMotion }, { lookDelta }, { LOOKS }] = await Promise.all([
     import('../src/render/water.js'), import('../src/render/seabed.js'), import('../src/render/paint.js'), import('../src/core/perf.js'), import('../src/player/traverse.js'),
     import('../src/player/dive.js'), import('../src/player/divedata.js'), import('../src/player/camera.js'), import('../src/player/avatar.js'), import('../src/player/look.js'),
     import('../src/world/physics.js'), import('../src/world/colliders.js'), import('../src/world/ground.js'), import('../src/world/bounddata.js'), import('../src/player/movedata.js'),
-    import('../src/core/bindings.js'), import('../src/core/quality.js'),
+    import('../src/core/bindings.js'), import('../src/core/quality.js'), import('../src/render/underwater.js'), import('../src/player/lookinput.js'), import('../src/render/looks.js'),
   ]);
   for (let i = 0; i < 400 && WATER.uRippleTex.value.version < 2; i++) await new Promise((r) => setTimeout(r, 25));
   PAINT.uSkyTint.value.set('#b1d7e4');
-  const WL = T.WATER_LEVEL, w = size, h = Math.round((size * 9) / 16);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const live = shot === 'live', WL = T.WATER_LEVEL, w = live ? innerWidth : size, h = live ? innerHeight : Math.round((size * 9) / 16);
+  const renderer = new THREE.WebGLRenderer({ antialias: !live, preserveDrawingBuffer: true, logarithmicDepthBuffer: live });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setPixelRatio(1);
   renderer.setSize(w, h, false);
@@ -67,7 +72,14 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = WL;
   scene.add(ocean);
-  const seabed = addSeabed(scene, ocean);
+  const post = live ? new PaintPost(renderer) : null;
+  post?.setSize(w, h, 1);
+  post?.fightZone(null, 0);
+  if (post) for (const [k, v] of Object.entries(LOOKS.grounded.post)) post.final.uniforms[k].value = v.isVector3 ? v.clone() : v;
+  if (post) [post.ssao, post.bloom] = [LOOKS.grounded.post.uAO, LOOKS.grounded.post.uBloom];
+  const under = live ? new Underwater({ scene, post }) : null, seabed = under ? under.seabed : addSeabed(scene, ocean);
+  const nightLook = seabed.uniforms.uNight.value;
+  const paint = () => (post ? post.render(scene, camera) : renderer.render(scene, camera));
   const along = (d) => [sx + ox * d, sz + oz * d];
 
   const [dx, dz] = along(110), deck = { y0: WL + 0.25, y1: WL + 0.75, hx: 4, hz: 4 };
@@ -114,17 +126,48 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   hud.hidden = false;
   document.body.append(hud);
   for (const el of hud.children) el.style.display = 'none';
-  if (shot === 'touch') {
+  let lookOn = true, lookCompiles = 0, toggles = 0;
+  const away = new THREE.PerspectiveCamera();
+  away.position.set(0, 1e4, 0);
+  const sea = (c) => {
+    if (!under) return seabed.update(c);
+    if (lookOn) return under.update(DT, c);
+    under.update(0, away);
+    return seabed.update(c);
+  };
+  const setLook = (on) => {
+    if (!under || on === lookOn) return;
+    const n = renderer.info.programs.length;
+    lookOn = on;
+    seabed.uniforms.uLift.value = on ? 0 : SEABED.lift;
+    seabed.uniforms.uLensOn.value = on ? 1 : 0;
+    seabed.uniforms.uNight.value = on ? nightLook : 0.04;
+    sea(camera);
+    paint();
+    toggles++;
+    lookCompiles += renderer.info.programs.length - n;
+  };
+  const setView = (first) => {
+    cam.view = first ? 3 : 0;
+    cam.pitch = first ? -0.1 : 0.28;
+  };
+  const turn = (dx, dy, k) => {
+    const { yaw, pitch } = lookDelta(dx, dy, k);
+    cam.yaw -= yaw;
+    cam.pitch = Math.max(VIEWS[cam.view].fp ? -1.35 : -0.45, Math.min(1.35, cam.pitch + pitch));
+    cam.lastMouse = performance.now();
+  };
+  if (shot === 'touch' || (live && TOUCH)) {
     if (!TOUCH) throw new Error('diveplay=touch needs --touch');
     document.documentElement.classList.add('touch');
     document.body.classList.add('touch');
     const { TouchControls } = await import('../src/ui/touch.js');
     const none = () => false;
     touch = new TouchControls({
-      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: none, sea: () => dive.sea,
-      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' } }, look() {}, openMap() {}, phoneOut: none, putAway() {},
+      state: () => 'play', fight: { active: false }, fishing: { equipped: false }, sports: { ready: none }, fun: none, driving: none, bikeCallable: none, chatty: none, sea: () => dive.sea, sound: { start() {} },
+      clubGear: { active: false, ads: false, list: [], weapon: { name: 'Paint' } }, look: live ? turn : () => {}, openMap() {}, phoneOut: none, putAway() {},
     });
-    for (const k of ['crouch', 'jump']) touch.btns[k].setPointerCapture = () => {};
+    if (!live) for (const k of ['crouch', 'jump']) touch.btns[k].setPointerCapture = () => {};
   }
   const bike = { speed: 0, pos: new THREE.Vector3(), heading: 0, lean: 0 }, splash = { burst() {}, update() {} }, sound = { land() {} };
   const props = { brush: () => 1, contact: () => null };
@@ -138,26 +181,26 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   const setHold = (name, on) => {
     if (hold[name] === on) return;
     hold[name] = on;
-    if (touch) press(name, on);
+    if (touch && !live) press(name, on);
     else dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: K.code(name), key: K.code(name) }));
   };
 
   let t = 0, tracing = true, diveMs = 0, seabedMs = 0, maxDepth = 0, camLow = Infinity, camHigh = -Infinity, sinceTrace = 0, frame = 0, net = 0, labels = null, legend = null;
   const depths = [], peerAt = new THREE.Vector3().copy(P.pos), peerLast = new THREE.Vector3().copy(P.pos), peerVel = new THREE.Vector3();
-  const tick = (fwd, draw) => {
+  const tick = (fwd, draw, side = 0) => {
     const prevX = P.pos.x, prevY = P.pos.y, prevZ = P.pos.z, playing = true;
     const crouchHeld = K.held(keys, 'crouch'), jumpHeld = K.held(keys, 'jump');
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
-    const wx = -sy * fwd, wz = -cy * fwd, len = Math.hypot(wx, wz);
+    const wx = -sy * fwd + cy * side, wz = -cy * fwd - sy * side, len = Math.hypot(wx, wz);
     trav.posture(DT, false, crouchHeld);
     const d0 = performance.now();
-    dive.step(DT, crouchHeld, jumpHeld, fwd !== 0);
+    dive.step(DT, crouchHeld, jumpHeld, fwd !== 0 || side !== 0);
     if (t > 0.2) diveMs = Math.max(diveMs, performance.now() - d0);
     if (!P.seat) {
       if (P.swimming) trav.swimStep(DT, len ? wx / len : 0, len ? wz / len : 0, Math.min(1, len), false);
       else trav.groundStep(DT, wx * trav.gait.walk, wz * trav.gait.walk, 14, trav.gait.walk * Math.min(1, len), false);
-      if (len > 0) P.heading = fp ? cam.yaw + Math.PI : Math.atan2(wx, wz);
-      block(BIKE, 0.28, HARD, 0.3, P, SWIM, THREE, WL, bike, cam, clampInto, crouchHeld, dive, DT, fwd, T.heightAt, jumpHeld, false, () => {}, physics, playing, prevX, prevY, prevZ, props, rig, 0, T.slopeAt, slopeN, () => {}, sound, splash, trav, waterAt);
+      if (len > 0) P.heading = VIEWS[cam.view].fp ? cam.yaw + Math.PI : Math.atan2(wx, wz);
+      block(BIKE, 0.28, HARD, 0.3, P, SWIM, THREE, WL, bike, cam, clampInto, crouchHeld, dive, DT, fwd, T.heightAt, jumpHeld, false, () => {}, physics, playing, prevX, prevY, prevZ, props, rig, side, T.slopeAt, slopeN, () => {}, sound, splash, trav, waterAt);
     }
     t += DT;
     avatar.root.position.copy(P.pos);
@@ -181,11 +224,13 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     }
     if (touch && dive.sea && !labels) labels = { crouch: touch.btns.crouch.getAttribute('aria-label'), jump: touch.btns.jump.getAttribute('aria-label') };
     rig.update(DT);
+    if (live) avatar.tag.visible = false;
     camera.updateMatrixWorld();
     const s0 = performance.now();
-    seabed.update(camera);
+    sea(camera);
     if (t > 0.2) seabedMs = Math.max(seabedMs, performance.now() - s0);
     updateWater(DT, t, 'clear');
+    if (post) post.final.uniforms.uTime.value = t;
     const depth = Math.max(0, SWIM.y - P.pos.y);
     maxDepth = Math.max(maxDepth, depth);
     camLow = Math.min(camLow, camera.position.y - WL);
@@ -195,7 +240,7 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
       sinceTrace = 0;
       depths.push([+t.toFixed(1), +depth.toFixed(2), +(camera.position.y - WL).toFixed(2), P.diving ? 1 : 0]);
     }
-    if (draw || ++frame % 6 === 0) renderer.render(scene, camera);
+    if (draw ?? ++frame % 6 === 0) paint();
   };
   const run = (sec, fwd = 0, until = null) => {
     for (let i = 0; i < sec / DT; i++) {
@@ -207,10 +252,11 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
 
   rig.update(DT);
   camera.updateMatrixWorld();
-  seabed.update(camera);
+  sea(camera);
   scene.updateMatrixWorld(true);
-  await warmUp(renderer, scene, camera, { shadows: false });
-  renderer.render(scene, camera);
+  const screen = post && { scene: post.quadScene, camera: post.quadCam, toneMappings: [THREE.ACESFilmicToneMapping], glow: [post.down, post.blur].map((m) => new THREE.Mesh(post.quad.geometry, m)), glowTarget: post.a };
+  await warmUp(renderer, scene, camera, { shadows: false, screen, sceneTarget: post?.scene });
+  paint();
   const warmed = renderer.info.programs.length, gl = renderer.getContext(), calls = {}, saved = {};
   const bones = new Set();
   scene.traverse((o) => o.isSkinnedMesh && o.skeleton.boneTexture && bones.add(o.skeleton.boneTexture.image.data));
@@ -225,6 +271,7 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     };
   }
   renderer.setSize(w / 4, h / 4, false);
+  post?.setSize(w, h, 0.25);
   const marks = {};
   run(0.5);
   if (shot === 'shore') {
@@ -283,6 +330,28 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     setHold('crouch', false);
     marks.surfaced = run(15, 0, () => !P.diving && SWIM.y - P.pos.y < 0.05);
     marks.surfaceS = +t.toFixed(1);
+  } else if (live) {
+    setHold('crouch', true);
+    run(2.5);
+    marks.downAt = +(SWIM.y - P.pos.y).toFixed(2);
+    setLook(false);
+    run(1, 1);
+    setView(true);
+    run(1, 1);
+    setLook(true);
+    run(1, 1);
+    setView(false);
+    setHold('crouch', false);
+    setHold('jump', true);
+    run(0.6);
+    setHold('jump', false);
+    marks.surfaced = run(15, 0, () => !P.diving && SWIM.y - P.pos.y < 0.05);
+    marks.surfaceS = +t.toFixed(1);
+    setLook(false);
+    run(0.5);
+    setLook(true);
+    marks.lookToggles = toggles;
+    marks.lookCompiles = lookCompiles;
   } else {
     setHold('crouch', true);
     run(2.5);
@@ -297,8 +366,9 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
   }
   run(0.5);
   gl.finish();
-  for (const k in saved) gl[k] = saved[k];
+  if (!live) for (const k in saved) gl[k] = saved[k];
   renderer.setSize(w, h, false);
+  post?.setSize(w, h, 1);
   const compiled = renderer.info.programs.length - warmed, uploads = Object.values(calls).reduce((x, y) => x + y, 0);
   if (compiled || uploads) throw new Error('the dive compiled ' + compiled + ' programs and made ' + uploads + ' GPU uploads after the warm-up: ' + JSON.stringify(calls));
   const fails = [];
@@ -310,13 +380,97 @@ export async function divePlayShot(arg = 'tp', size = 512, stage, frames) {
     if (marks.downAt < 2) fails.push('dove only ' + marks.downAt + ' m');
     if (!marks.surfaced) fails.push('never floated back to the surface');
     if (camLow > -0.5) fails.push('the camera never went under the waterline');
+    if (live && (lookCompiles || toggles < 4)) fails.push('the look toggle compiled ' + lookCompiles + ' programs over ' + toggles + ' toggles');
   }
   if (!TOUCH && shot !== 'seat' && !(legend?.shown && legend.text === K.text('crouch') + 'Dive' + K.text('jump') + 'Rise')) fails.push('no Dive and Rise keys shown at sea: ' + JSON.stringify(legend));
   if (touch && !(labels?.crouch === 'Dive (hold)' && labels?.jump === 'Rise (hold)')) fails.push('touch buttons not labelled Dive and Rise at sea: ' + JSON.stringify(labels));
   if (fails.length) throw new Error(fails.join('; ') + ' ' + JSON.stringify({ marks, depths, floor: [0, 20, 40, 60, 80, 100, 120, 150, 190].map((d) => [d, +(WL - T.heightAt(...along(d))).toFixed(2)]) }));
 
   // The still: replay the dive's look (fp/tp/touch: 2.5 m down, the shore: halfway in, dock: under the deck) from the trace's state.
+  // live: the player takes over from the surface where the script started, the look on and third person.
+  const playLive = (stats) => {
+    tracing = false;
+    P.pos.set(start[0], SWIM.y, start[1]);
+    P.vel.set(0, 0, 0);
+    cam.yaw = yaw0;
+    setView(false);
+    for (const k in calls) delete calls[k];
+    const handed = renderer.info.programs.length, L = (stats.live = { depth: 0, maxDepth: 0, state: 'over', look: true, view: 'third', reduced: stillMotion(), frames: 0, swum: 0, toggles: 0, lookCompiles: 0, compiled: 0, uploads: 0 });
+    toggles = lookCompiles = 0;
+    out.className = 'shot wide';
+    Object.assign(out.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', touchAction: 'none' });
+    stage.append(out);
+    const bar = document.createElement('div');
+    bar.id = 'dive-live';
+    bar.style.cssText = 'position:fixed;top:var(--ui-s3);left:var(--ui-s3);z-index:var(--ui-z-top);display:flex;flex-wrap:wrap;gap:var(--ui-s2);align-items:center;font:600 var(--ui-t-sm) var(--ui-font);color:#fff';
+    const keycap = (code) => (TOUCH ? '' : '<kbd class="ui-key sm">' + code + '</kbd> ');
+    bar.innerHTML = '<output class="ui-btn" id="dl-depth"></output><button type="button" class="ui-btn" id="dl-look"></button><button type="button" class="ui-btn" id="dl-view"></button><button type="button" class="ui-btn" id="dl-motion"></button>';
+    document.body.append(bar);
+    const el = (id) => bar.querySelector('#' + id);
+    const sync = () => {
+      L.look = lookOn;
+      L.view = VIEWS[cam.view].fp ? 'first' : 'third';
+      L.reduced = under.reduced ?? stillMotion();
+      el('dl-look').innerHTML = keycap('L') + (lookOn ? 'Look on' : 'Look off');
+      el('dl-view').innerHTML = keycap(K.text('view')) + (L.view === 'first' ? 'First person' : 'Third person');
+      el('dl-motion').innerHTML = keycap('R') + (L.reduced ? 'Reduced motion' : 'Full motion');
+    };
+    const act = { look: () => setLook(!lookOn), view: () => setView(!VIEWS[cam.view].fp), motion: () => { under.reduced = !(under.reduced ?? stillMotion()); } };
+    const run = (id) => {
+      act[id]();
+      L.toggles = toggles;
+      L.lookCompiles = lookCompiles;
+      sync();
+    };
+    for (const id of Object.keys(act)) el('dl-' + id).addEventListener('click', (e) => { e.currentTarget.blur(); run(id); });
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (K.is(e, 'view')) run('view');
+      else if (e.code === 'KeyL') run('look');
+      else if (e.code === 'KeyR') run('motion');
+    });
+    let drag = null;
+    out.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') drag = { x: e.clientX, y: e.clientY }; });
+    addEventListener('pointerup', () => { drag = null; });
+    addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      turn(e.clientX - drag.x, e.clientY - drag.y, 0.0024);
+      drag = { x: e.clientX, y: e.clientY };
+    });
+    addEventListener('resize', () => {
+      renderer.setSize(innerWidth, innerHeight, false);
+      post.setSize(innerWidth, innerHeight, 1);
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+    });
+    sync();
+    let last = performance.now(), acc = 0;
+    const on = (id) => (K.held(keys, id) ? 1 : 0), unit = (v) => Math.max(-1, Math.min(1, v));
+    const loop = (now) => {
+      acc = Math.min(acc + (now - last) / 1000, DT * 8);
+      last = now;
+      const stick = touch ? touch.move : { x: 0, y: 0 };
+      const fwd = unit(on('forward') - on('back') + stick.y), side = unit(on('right') - on('left') + stick.x);
+      const x0 = P.pos.x, z0 = P.pos.z;
+      for (; acc >= DT; acc -= DT) tick(fwd, false, side);
+      L.swum = +(L.swum + Math.hypot(P.pos.x - x0, P.pos.z - z0)).toFixed(2);
+      paint();
+      L.frames++;
+      L.depth = +Math.max(0, SWIM.y - P.pos.y).toFixed(2);
+      L.maxDepth = Math.max(L.maxDepth, L.depth);
+      L.state = lookOn ? under.state : seabed.under ? 'under' : 'over';
+      L.camY = +(camera.position.y - WL).toFixed(2);
+      L.compiled = renderer.info.programs.length - handed;
+      L.uploads = Object.values(calls).reduce((x, y) => x + y, 0);
+      const text = L.depth.toFixed(1) + ' m · ' + L.state;
+      if (el('dl-depth').textContent !== text) el('dl-depth').textContent = text;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    return stats;
+  };
   const stats = { spot: where, shot, compiled, uploads, bonePoses: posed, diveMs: +diveMs.toFixed(3), seabedMs: +seabedMs.toFixed(3), maxDepth: +maxDepth.toFixed(2), camLow: +camLow.toFixed(2), camHigh: +camHigh.toFixed(2), ...marks, tips: tipsShown, ...(labels ? { touchLabels: labels } : {}), ...(legend ? { legend } : {}), depths };
+  if (live) return playLive(stats);
   stage.classList.add('model');
   stage.append(out);
   tracing = false;
