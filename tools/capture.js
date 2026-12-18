@@ -2062,7 +2062,8 @@ const UI = {
    * The Courier app (ui/phone/courier.js) against a stand-in /api/courier: jobs (a Level 3 board, the far tier locked),
    * active (a picked-up job with its clock running) or late (the same past its par). A `.quote` suffix serves the board
    * and job with COURIER_QUOTES quotes, $3.10 of pay pending, and a take answered `requote` with lower pay
-   * (jobs.quote.requote shows the row after that tap).
+   * (jobs.quote.requote shows the row after that tap); .cut has the pay limit cut two Nearby quotes (one to $0) and
+   * .cap puts the day at COURIER.max.
    */
   async courier(arg = 'jobs') {
     localStorage.clear();
@@ -2081,15 +2082,20 @@ const UI = {
       const quote = quoted && { on: pay, silver: Math.round(pay * (1 + COURIER_SPEED.silver)), gold: Math.round(pay * (1 + COURIER_SPEED.gold)), late: Math.round(pay * COURIER.late), tip: Math.floor(pay * COURIER.tip), ...medalsOf(par) };
       return { id: w + '.' + tier + '.' + i, tier, from, to, dist, pay, par, ...(tier === 'far' ? { lock: 5 } : {}), ...(quote ? { quote } : {}) };
     }));
+    if (flags.includes('cut')) {
+      const near = board.filter((b) => b.tier === 'near');
+      near[1].quote = { ...near[1].quote, on: 150, silver: 150, gold: 150, late: 75, tip: 0, full: near[1].pay, wait: 307000 };
+      near[2].quote = { ...near[2].quote, on: 0, silver: 0, gold: 0, late: 0, tip: 0, full: near[2].pay, wait: 487000 };
+    }
     const pick = board[0], job = arg === 'jobs' ? null : { ...pick, state: 'picked', took: now - 120e3, picked: now - (arg === 'late' ? pick.par + 40e3 : 45e3) };
     const real = window.fetch;
     window.fetch = async (url, o) => {
       if (!new URL(url, location.href).pathname.startsWith('/api/courier')) return real(url, o);
       if (o?.method === 'POST' && quoted) {
-        const b = board.find((x) => x.id === JSON.parse(o.body).id), quote = { ...b.quote, on: b.quote.on - 40, silver: b.quote.silver - 50, gold: b.quote.gold - 60, late: b.quote.late - 20 };
+        const b = board.find((x) => x.id === JSON.parse(o.body).id), quote = { ...b.quote, on: b.quote.on - 40, silver: b.quote.on - 40, gold: b.quote.on - 40, late: b.quote.late - 20, tip: 0, full: b.quote.full ?? b.quote.on, wait: 48000 };
         return new Response(JSON.stringify({ error: 'requote', quote }), { status: 409, headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
       }
-      return new Response(JSON.stringify({ board, job, today: 3, cool: {}, next: (w + 1) * 900e3, level: 3, ...(quoted ? { pending: 310 } : {}) }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
+      return new Response(JSON.stringify({ board, job, today: flags.includes('cap') ? COURIER.max : 3, cool: {}, next: (w + 1) * 900e3, level: 3, ...(quoted ? { pending: 310 } : {}) }), { headers: { 'Content-Type': 'application/json', 'X-Server-Time': String(now) } });
     };
     const root = Object.assign(document.createElement('div'), { id: 'phone', className: 'held-in' });
     document.body.append(root);
