@@ -95,12 +95,14 @@ describe('ship decks', () => {
     const p = await player(room, s.x, s.z, 'Bosun');
     p.state(1, s.a);
     await placed(p, s.x);
-    const ok = (await econ(p, [{ t: 'cast', zone, boat: 1, d: 10, p: [s.x, s.z], at: [s.x + 10, s.z] }])).data.results[0];
+    const away = toWorld(shipPose(i, Date.now() / 1000), 6 + 25, 10);
+    const ok = (await econ(p, [{ t: 'cast', zone, boat: 1, d: Math.hypot(away[0] - s.x, away[1] - s.z), p: [s.x, s.z], at: away }])).data.results[0];
     expect(ok.ok).toBe(true);
     const pose = shipPose(i, Date.now() / 1000), [wx, wz] = toWorld(pose, -(K.sections[0].W / 2 + BOAT_FISH.deck + 4), 10);
     p.state(2, [wx, -2.2, wz, 0, 5, 1, 0]);
     await placed(p, wx);
-    const off = (await econ(p, [{ t: 'cast', zone, boat: 1, d: 10, p: [wx, wz], at: [wx + 10, wz] }])).data.results[0];
+    const [ax, az] = toWorld(pose, -(K.sections[0].W / 2 + BOAT_FISH.deck + 14), 10);
+    const off = (await econ(p, [{ t: 'cast', zone, boat: 1, d: Math.hypot(ax - wx, az - wz), p: [wx, wz], at: [ax, az] }])).data.results[0];
     expect(off.err).toBe('no_fix');
     p.ws.close(1000);
   });
@@ -113,19 +115,35 @@ describe('freighters at anchor', () => {
       const K = KINDS[SHIPS[i].kind], W = K.way, p = shipPose(i, T / 1000), sec = K.sections[0];
       const spots = [[0, -sec.L / 2 + 8], [halfWidth(sec, 0) - 2, 0], [0, sec.L / 2 - 20], [W.s * (wayAt(K, W.foot).x0 + 0.8), W.foot + 1]];
       for (const [lx, lz] of spots) {
-        const [x, z] = toWorld(p, lx, lz), zone = offshoreZone(x, z);
+        const [x, z] = toWorld(p, lx, lz), zone = offshoreZone(x, z), at = toWorld(p, lx + (lx > 0 ? 20 : -20), lz);
         expect(shipAt(x, z, T / 1000)).toBe(i);
         expect(coastDist(x, z, ROD.deep.deep.off)).toBeGreaterThanOrEqual(ROD.deep.deep.off);
         const s = fresh();
         s.wallet.owned = ['deep'];
         s.fishbook.total = AMBUSH.after;
-        const r = apply(s, { t: 'cast', zone, rod: 'deep', boat: 1, d: 20, at: [x + 20, z], p: [x, z] }, { now: T, rand: seeded(1), meter: {}, fix: { x, z, mode: 'walk', deck: -1, at: T } });
+        const r = apply(s, { t: 'cast', zone, rod: 'deep', boat: 1, d: 20, at, p: [x, z] }, { now: T, rand: seeded(1), meter: {}, fix: { x, z, mode: 'walk', deck: -1, at: T } });
         expect(r.ok).toBe(true);
       }
       const [bx, bz] = toWorld(p, -(sec.W / 2 + BOAT_FISH.deck + 3), 0);
-      const beside = apply(fresh(), { t: 'cast', zone: offshoreZone(bx, bz), boat: 1, d: 20, at: [bx + 20, bz], p: [bx, bz] }, { now: T, rand: seeded(1), meter: {}, fix: { x: bx, z: bz, mode: 'swim', deck: -1, at: T } });
+      const beside = apply(fresh(), { t: 'cast', zone: offshoreZone(bx, bz), boat: 1, d: 20, at: toWorld(p, -(sec.W / 2 + BOAT_FISH.deck + 23), 0), p: [bx, bz] }, { now: T, rand: seeded(1), meter: {}, fix: { x: bx, z: bz, mode: 'swim', deck: -1, at: T } });
       expect(beside.err).toBe('no_fix');
     }
+  });
+
+  it('refuses a cast that lands on a freighter, from her own deck or from beside her, and takes the same throw outward', () => {
+    const T = Date.UTC(2026, 0, 1, 12), i = anchored[0], K = KINDS[SHIPS[i].kind], sec = K.sections[0], hw = halfWidth(sec, 30), p = shipPose(i, T / 1000);
+    const throw_ = (from, to, fixAt = from) => {
+      const s = fresh();
+      s.wallet.owned = ['deep'];
+      const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      return apply(s, { t: 'cast', zone: offshoreZone(...from), rod: 'deep', boat: 1, d, at: to, p: from }, { now: T, rand: seeded(1), meter: {}, fix: { x: fixAt[0], z: fixAt[1], mode: 'walk', deck: -1, at: T } });
+    };
+    const deck = toWorld(p, -(hw - 1), 30), across = toWorld(p, -(hw - 1) + 20, 30), out = toWorld(p, -(hw - 1) - 20, 30);
+    expect(throw_(deck, across).err).toBe('bad_spot');
+    expect(throw_(deck, out).ok).toBe(true);
+    const sea = toWorld(p, -(hw + 12), 30);
+    const row = apply(fresh(), { t: 'cast', zone: offshoreZone(...sea), boat: 1, d: 20, at: toWorld(p, -(hw + 12) + 20, 30), p: sea }, { now: T, rand: seeded(1), meter: {}, fix: { x: sea[0], z: sea[1], mode: 'drive', at: T } });
+    expect(row.err).toBe('bad_spot');
   });
 
   it('holds still enough to fish from at anchor, and makes way too fast to fish from on the tow lane, as a charter does', () => {

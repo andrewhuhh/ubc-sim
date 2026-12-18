@@ -249,6 +249,12 @@ export class Ships {
     return -1;
   }
 
+  /** The height a cast lure rests at on a ship at world (x, z): her highest floor there, or the waterline within pad m of her hull; null clear of every ship. */
+  topAt(x, z, pad = 0.8) {
+    if (this.over(x, z, pad) < 0) return null;
+    return Math.max(this.groundAt(x, z, 1e4, -Infinity), WATER_LEVEL);
+  }
+
   /** Whether world (x, z) lies within r m of an anchored ship's hull (a small boat tied up alongside). */
   near(x, z, r) {
     const i = this.over(x, z, r);

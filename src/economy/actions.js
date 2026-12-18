@@ -889,6 +889,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
+      if (at && shipAt(at[0], at[1], now / 1000) >= 0) return { ok: false, err: 'bad_spot' };
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh && !rod?.scrap ? frenzyAt(now, ...at) : null;
       const dz = thrown && !ZONES[a.zone].fresh ? deepFrenzyAt(now, ...at) : null;

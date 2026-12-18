@@ -692,7 +692,7 @@ mp.players.isFriend = (code) => social.isFriend(code);
 mp.me = () => social.code;
 setRoom(mp.net.room);
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => (aboard.on ? { speed: aboard.speed() } : null), avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, deck: () => (aboard.on ? { speed: aboard.speed() } : null), hull: (x, z) => ships.topAt(x, z), avatar, interiors, clubGear, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: data.bounds, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 const restore = new Restore({ charters, fishing, teleport, openGround, face: (h) => { P.heading = h; cam.yaw = h + Math.PI; } });
 net.on('aboard', (d, from) => { if (!from) restore.heard(d); });
 await breathe();

@@ -22,6 +22,7 @@ const { Seascape } = await import('../src/world/seascape.js');
 const { SWIM } = await import('../src/player/traverse.js');
 const { Aboard } = await import('../src/player/aboard.js');
 const { STEP, Physics } = await import('../src/world/physics.js');
+const { Fishing } = await import('../src/activities/fishing/fishing.js');
 
 const fails = [];
 const fail = (msg) => fails.push(msg);
@@ -186,6 +187,37 @@ for (const i of laned) {
   if (P.pos.distanceTo(start) < 10 || Math.hypot(lx - 1, lz - (barge.z + 2)) > 0.05) fail('a walker on a barge under way was not carried with her (moved ' + P.pos.distanceTo(start).toFixed(1) + ' m, now at ' + lx.toFixed(2) + ', ' + lz.toFixed(2) + ')');
   if (P.deck?.[1] !== D.SHIP || P.deck[0] !== i) fail('a walker on a barge does not send a ship-deck movement state');
   ships.update(ms, { x: 0, z: 0 });
+}
+
+// A cast from a deck or the ladder: thrown outward it lands in open water; across the deck, onto cargo, back at the
+// hull from the landing or just short of her side it rests on the ship out of the water (fishing.js rest, Ships.topAt),
+// never in the sea beneath her.
+{
+  const fish = Object.assign(Object.create(Fishing.prototype), { ctx: { hull: (x, z) => ships.topAt(x, z) }, zone: { id: 'x', fresh: false } });
+  const i = anchored[0], K = D.KINDS[D.SHIPS[i].kind], sec = K.sections[0], hw = D.halfWidth(sec, 0), Wy = K.way, s = Wy.s, p = ships.poses[i];
+  const cast = (from, dir, d) => {
+    const [fx, fz] = C.toWorld(p, from[0], from[1]), [tx, tz] = C.toWorld(p, from[0] + dir[0] * d, from[1] + dir[1] * d);
+    const r = fish.rest(tx, tz);
+    return { wet: r.wet, y: r.y - T.WATER_LEVEL, under: tx === fx && tz === fz };
+  };
+  const foot = D.wayAt(K, Wy.foot + 1), mid = s * (foot.x0 + foot.x1) / 2, bow = D.extent(K)[1];
+  const CASES = [
+    ['outward from the side deck', [-(hw - 1), -10], [-1, 0], 20, true],
+    ['outward and aft from the deck at the stern corner', [-(hw - 1), -sec.L / 2 + 3], [-0.7, -0.7], 25, true],
+    ['outward and forward from the bow', [0, bow - 8], [0.3, 0.95], 22, true],
+    ['outward from the ladder\'s landing', [mid, Wy.foot + 1], [s, 0], 15, true],
+    ['across the deck', [-(hw - 1), 30], [1, 0], 20, false],
+    ['back at the hull from the ladder\'s landing', [mid, Wy.foot + 1], [-s, 0], 12, false],
+    ['to just short of her side', [-(hw - 1), -10], [-1, 0], 1.5, false],
+    ['onto the cargo', [-(hw - 1), 6], [1, 0], 6, false],
+  ];
+  for (const [name, from, dir, d, wet] of CASES) {
+    const r = cast(from, dir, d);
+    if (r.wet !== wet) fail('a cast ' + name + (wet ? ' does not land in open water' : ' counts as in the water'));
+    if (!wet && r.y < -0.01) fail('a cast ' + name + ' rests ' + r.y.toFixed(2) + ' m below the waterline, beneath the ship');
+  }
+  const deckRest = cast([-(hw - 1), 30], [1, 0], 20).y;
+  if (Math.abs(deckRest - sec.deck - 0.05) > 0.1) fail('a cast across the deck rests at ' + deckRest.toFixed(2) + ' m, not on the deck (' + sec.deck + ')');
 }
 
 // The seascape's local boats keep clear of the ships.
