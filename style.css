@@ -1926,6 +1926,16 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .cx-foot { display: flex; align-items: center; justify-content: space-between; }
 .cx-timer { display: inline-flex; align-items: center; gap: var(--ui-s1); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; }
 .cx-timer.late { color: var(--ui-intent-neg); }
+.cx-pay { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s0); font-variant-numeric: tabular-nums; }
+.cx-job .cx-pay small { gap: 0; }
+.cx-pay.cut > b { color: var(--ui-intent-warn); }
+.cx-medals { display: flex; flex-direction: column; gap: var(--ui-s1); margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.cx-medals li { display: flex; align-items: baseline; gap: var(--ui-s2); color: var(--ph-ink-2); }
+.cx-medals li span { flex: 1; }
+.cx-medals li.on { color: var(--ph-ink); font-weight: var(--ui-w-bold); }
+.cx-medals li.past { opacity: 0.6; text-decoration: line-through; }
+.cx-medals small { font-size: var(--ui-t-sm); }
+.cx-owed { display: flex; justify-content: space-between; margin: 0; padding: var(--ui-s2) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); font-variant-numeric: tabular-nums; }
 .ts { display: flex; flex-direction: column; gap: var(--ui-s2); padding-top: var(--ui-s2); }
 .ts-head { display: flex; flex-direction: column; gap: var(--ui-s2); padding: var(--ui-s3) var(--ui-inset); border-radius: var(--ui-r-outer); background: var(--ph-card); }
 .ts-level { color: var(--ph-ink); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); }
