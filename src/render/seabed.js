@@ -3,7 +3,7 @@ import { PAINT } from './paint.js';
 import { WATER, shoreOf } from './water.js';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 
-// The sea floor and the water around a swimmer under the ocean (built by world/world.js only with core/flags.js DIVE_OPEN). One
+// The sea floor and the water around a swimmer under the ocean (built by render/underwater.js only with core/flags.js DIVE_OPEN). One
 // prebuilt mesh, one program, one draw: a grid of SEABED.cells cells SEABED.step m apart that snaps to the camera on that
 // step, its outer ring pushed out to SEABED.far, a flat ceiling at the waterline (Snell's window from below) and a skirt
 // closing the box. The vertex shader reads the floor from the ocean's own depth texture (render/water.js shoreTexture,
