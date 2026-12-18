@@ -154,7 +154,7 @@ export class TouchControls {
     addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) scrollTo(0, 0); }, 50));
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => this.reset());
-    $('minimap').addEventListener('click', () => { if (this.playing()) ctx.openMap(); });
+    for (const id of ['minimap', 'cash']) $(id).addEventListener('click', () => { if (this.playing()) ctx.openMap(); });
     const zone = this.zone;
     zone.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -304,8 +304,34 @@ export class TouchControls {
     }
   }
 
+  /**
+   * The movement fade (touch.css): .t-moving on <body> while the stick is held hides the buttons a stray thumb could hit;
+   * when it lets go they stay hidden for --ui-dur-2, then fade in over --ui-dur-3 as .t-restoring, still taking no
+   * touches, so the first press they answer is one made after they show. Grabbing the stick again hides them at once.
+   */
+  moving(on) {
+    const body = document.body.classList;
+    clearTimeout(this.fadeTimer);
+    this.fadeTimer = 0;
+    if (on) {
+      body.remove('t-restoring');
+      body.add('t-moving');
+      return;
+    }
+    if (!body.contains('t-moving')) return;
+    const css = getComputedStyle(document.documentElement), ms = (v) => parseFloat(css.getPropertyValue(v)) || 0;
+    this.fadeTimer = setTimeout(() => {
+      body.replace('t-moving', 't-restoring');
+      this.fadeTimer = setTimeout(() => {
+        body.remove('t-restoring');
+        this.fadeTimer = 0;
+      }, ms('--ui-dur-3'));
+    }, ms('--ui-dur-2'));
+  }
+
   startStick(e) {
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+    this.moving(true);
     this.stickEl.classList.add('on');
     this.stickEl.style.left = e.clientX + 'px';
     this.stickEl.style.top = e.clientY + 'px';
@@ -342,6 +368,7 @@ export class TouchControls {
       this.stickEl.classList.remove('on', 'sprint');
       this.stickEl.style.left = this.stickEl.style.top = this.stickEl.style.bottom = this.stickEl.style.right = '';
       this.knob.style.transform = '';
+      this.moving(false);
     }
     this.looks.delete(e.pointerId);
   }
@@ -462,6 +489,8 @@ export class TouchControls {
     this.show('decor', !armed && !!this.ctx.furnish?.shown);
     this.btns.decor.classList.toggle('on', !!this.ctx.furnish?.ctx.decor.editing);
     this.show('chat', !!this.ctx.chatty?.());
+    const extras = ['bike', 'lights', 'home', 'decor', 'leave'].map((act) => this.btns[act]).filter((b) => b && !b.hidden);
+    extras.forEach((b, k) => { if (b.style.getPropertyValue('--k') !== String(k)) b.style.setProperty('--k', k); });
     this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
     if (this.btns.leave) this.show('leave', fighting);

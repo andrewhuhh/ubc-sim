@@ -56,7 +56,7 @@ const GRID = {
 const MAST = [-500, -10, 146.2];
 
 /** The stand-in ground at world (x, z): GRID interpolated on Bartlett's frame o. */
-const groundOn = (o) => (x, z) => {
+export const groundOn = (o) => (x, z) => {
   const [u, v] = o.L(x, z), n = GRID.h[0].length, m = GRID.h.length;
   const fu = Math.min(n - 1.001, Math.max(0, (u - GRID.u0) / GRID.step)), fv = Math.min(m - 1.001, Math.max(0, (v - GRID.v0) / GRID.step));
   const i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j, h = GRID.h;

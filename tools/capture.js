@@ -909,6 +909,10 @@ const UI = {
     await UI.cinematic('hud');
     return (await import('./capture-touchhold.js')).touchhold(arg, window.__cine.touch);
   },
+  /** The touch play HUD as touch.css and ui/touch.js lay it out over a third-person view (tools/capture-touchhud.js): `idle`, `busy` (default: party, waypoint, chat, Talk to Kenji, a friend request) or `timed` (busy with a Courier clock); run with --touch. tools/touchhud-test.mjs drives it. */
+  async touchhud(arg) {
+    return (await import('./capture-touchhud.js')).touchhud(arg || 'busy');
+  },
   /** A venue's HUD mid-run in the club HUD (activities/venues): 'bluechip', a lunch-rush counter shift with one item of
    * a two-item order made (or 'dabao'), or a rhythm venue ('dance', 'spin', 'choir') with its lanes mid-routine. No interior stands behind it; shoot it with a small
    * viewport (--viewport 420x300). */
