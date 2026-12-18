@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from './terrain.js';
-import { colliders, ARCH } from './colliders.js';
+import { colliders, ARCH, POST } from './colliders.js';
 import { kerbPark } from './clear.js';
 import { bake, baking } from './bake.js';
 import { DRIVE, PAINT, PAINTS } from './vehicledata.js';
@@ -353,10 +353,11 @@ const motorboat = () => (paint) => {
 
 const motorCockpit = () => ({ parts: [[box(0.55, 0.04, 0.4), at(0.42, 0.75, 0.55), C.dash]], wheel: [0.42, 0.9, 0.36, 0.5, 0.16] });
 
-const PIER = { top: WATER_LEVEL + 0.6, w: 2.2, back: 1.5, posts: 3 };
+const PIER = { top: WATER_LEVEL + 0.6, w: 2.2, back: 1.5, posts: 3, post: 0.13 };
 
-function piers(list) {
-  const parts = [], shapes = [];
+/** The boat launch piers: their parts, the deck's box ([x, z, ux, uz, hx, hz, y0, y1]) and each post ([x, z, y0, y1], PIER.post wide). */
+export function piers(list) {
+  const parts = [], shapes = [], posts = [];
   for (const { x, z, a, len } of list) {
     const r = (a * Math.PI) / 180, fx = Math.sin(r), fz = Math.cos(r), lx = Math.cos(r), lz = -Math.sin(r), mid = (len - PIER.back) / 2, run = len + PIER.back;
     const pt = (s, l) => [x + fx * s + lx * l, z + fz * s + lz * l];
@@ -370,15 +371,16 @@ function piers(list) {
     for (let s = PIER.posts / 2; s <= len; s += PIER.posts) for (const l of [-1, 1]) {
       const [px, pz] = pt(Math.min(s, len - 0.15), l * (PIER.w / 2 + 0.08)), bottom = heightAt(px, pz) - 0.3, top = PIER.top + 0.4;
       floor = Math.min(floor, bottom);
-      parts.push([new THREE.CylinderGeometry(0.13, 0.13, top - bottom, 7), at(px, (top + bottom) / 2, pz), C.plank]);
+      parts.push([new THREE.CylinderGeometry(PIER.post, PIER.post, top - bottom, 7), at(px, (top + bottom) / 2, pz), C.plank]);
+      posts.push([px, pz, bottom, top]);
     }
     for (const l of [-1, 1]) {
       const [px, pz] = pt(mid, l * (PIER.w / 2 - 0.1));
       parts.push([box(0.14, 0.22, run), at(px, PIER.top - 0.2, pz, r), C.plank]);
     }
-    shapes.push([cx, cz, lx, lz, PIER.w / 2 + 0.2, run / 2, Math.min(floor, WATER_LEVEL - 1), PIER.top]);
+    shapes.push([cx, cz, lx, lz, PIER.w / 2, run / 2, Math.min(floor, WATER_LEVEL - 1), PIER.top]);
   }
-  return { parts, shapes };
+  return { parts, shapes, posts };
 }
 
 const scooterCockpit = ({ wz }) => ({ parts: [[box(0.07, 0.004, 0.05), at(0, 1.081, wz - 0.13), C.winBus]] });
@@ -739,11 +741,12 @@ export function addVehicles(data, group, paint, parking = {}) {
     group.add(rack);
   }
   if (parking.pier?.length) {
-    const { parts, shapes } = piers(parking.pier), pier = new THREE.Mesh(bake(parts), mat);
+    const { parts, shapes, posts } = piers(parking.pier), pier = new THREE.Mesh(bake(parts), mat);
     pier.castShadow = pier.receiveShadow = true;
     pier.name = 'piers';
     group.add(pier);
     for (const [x, z, ux, uz, hx, hz, y0, y1] of shapes) colliders.obb(x, z, ux, uz, hx, hz, y0, y1, ARCH);
+    for (const [x, z, y0, y1] of posts) colliders.cyl(x, z, PIER.post, y0, y1, POST);
   }
   const geos = [], count = (V.car.length + V.bus.length) / 3 + extra.length;
   let verts = 0, gverts = 0;
