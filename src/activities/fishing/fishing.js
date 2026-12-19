@@ -1095,6 +1095,7 @@ export class Fishing {
     const it = c.item;
     if (!r?.ok) return;
     if (r.twin) this.ctx.toast('Double catch', 1800);
+    if (r.rp) this.ctx.toast('Rod point earned · Mastery in your backpack', 4000, 'prize');
     if (Number.isInteger(r.sk)) this.sk = r.sk;
     if (it.fabled && Number.isInteger(r.c) && this.el.card.dataset.id === it.id) this.el.card.querySelector('.fc-price').textContent = money(r.c);
     if (!r.g) return;
