@@ -5,7 +5,7 @@
 export const SEEN_KEY = 'parcelseen';
 
 export class ParcelNudge {
-  /** @param {{ items: () => any[], next: () => number, get: (k: string) => any, set: (k: string, v: any) => void, show: (on: boolean) => void }} ctx */
+  /** @param {{ items: () => any[], next: () => number, get: (k: string) => any, set: (k: string, v: any) => void, show: (on: boolean) => void, unlocked?: () => boolean }} ctx */
   constructor(ctx) {
     this.ctx = ctx;
     this.opened = false;
@@ -33,10 +33,11 @@ export class ParcelNudge {
     return this.ctx.items().some((e) => e.k === 'box' && e.u > mark);
   }
 
-  /** Re-reads the backpack and the save; call it when either changes. While Parcels is open everything in the bag counts as seen. */
+  /** Re-reads the backpack and the save; call it when either changes. While Parcels is open everything in the bag counts as seen, and while parcels are locked (ctx.unlocked) nothing is nudged or seen. */
   refresh() {
-    if (this.opened) this.mark();
-    const on = !this.opened && this.unseen();
+    const open = this.ctx.unlocked?.() !== false;
+    if (this.opened && open) this.mark();
+    const on = open && !this.opened && this.unseen();
     this.on = on;
     this.ctx.show(on);
     for (const fn of this.subs) fn(on);

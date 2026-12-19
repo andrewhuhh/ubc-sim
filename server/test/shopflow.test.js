@@ -4,7 +4,7 @@
 // stays bound everywhere.
 import { env } from 'cloudflare:test';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { client } from './helpers.js';
+import { client, levelUp } from './helpers.js';
 import { LISTINGS } from '../../src/net/protocol.js';
 import { PIECE, CATALOG, POOLS, BOXES, THEMES, listed } from '../../src/player/cosmeticdata.js';
 import { SHOP_OPEN, MARKET_OPEN } from '../../src/core/flags.js';
@@ -35,6 +35,7 @@ const bag = async (id) => (await save(id)).sections.backpack.keys.backpack.items
 async function player(name, c) {
   const p = client();
   p.id = (await p.call('POST', '/api/session')).data.account.id;
+  await levelUp(p.id);
   await p.call('PUT', '/api/profile', { body: { name } });
   await p.call('POST', '/api/econ', { body: { cid: 'seed' + name, acts: [{ n: 1, t: 'earn', src: 'bluechip', c: 100 }] } });
   await env.DB.prepare('UPDATE accounts SET email = ?, created_at = created_at - ? WHERE id = ?').bind(p.id + '@test.ubc', LISTINGS.age + 1000, p.id).run();

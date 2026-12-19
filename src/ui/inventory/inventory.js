@@ -15,6 +15,7 @@ import { buysItem } from '../../economy/actions.js';
 import { TIER_COLORS, BY_ID as FISH } from '../../activities/fishing/fishloot.js';
 import { grouped, wearPiece, takeOff, fitKey } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
+import { parcelGate } from '../../economy/parcelgate.js';
 import { masteryRequest } from '../../activities/fishing/masteryclient.js';
 import { masteryPage } from './mastery.js';
 import { PIECE, BANDS, THEMES, pieceName } from '../../player/cosmeticdata.js';
@@ -149,6 +150,7 @@ export class Inventory {
     if (!TOUCH) this.keys = new InventoryKeys(this);
     const refresh = () => { if (this.open) this.fill(); };
     onBag(refresh);
+    parcelGate.on(refresh);
     let closet = economy().closet;
     let home = economy().home;
     onEconomy((s) => {
@@ -682,8 +684,10 @@ export class Inventory {
     if (locker) acts.push('<button type="button" data-act="stow">Stow</button>' + (g.n > 1 ? '<button type="button" data-act="stowall">Stow all</button>' : ''));
     const free = g.list.filter((e) => !e.lk);
     if (g.kind === 'box') {
+      if (!parcelGate.open) parcelGate.check();
       const why = this.ctx.canOpen?.();
-      acts.push('<button type="button" class="main" data-act="open"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Open</button>');
+      acts.push(parcelGate.open ? '<button type="button" class="main" data-act="open"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Open</button>'
+        : '<button type="button" class="main" data-act="open" disabled>' + icon('lock', 'sm') + 'Level ' + parcelGate.level + '</button>');
     } else {
       const why = this.ctx.canHold?.();
       acts.push('<button type="button" class="main" data-act="hold"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Hold</button>');

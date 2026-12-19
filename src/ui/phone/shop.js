@@ -9,6 +9,7 @@ import { ITEMS, itemTile } from '../inventory/tiledata.js';
 import { sheets, paintCell } from '../../render/thumbsheets.js';
 import { money } from '../../economy/format.js';
 import { economy, request, onEconomy } from '../../net/ledger.js';
+import { parcelGate } from '../../economy/parcelgate.js';
 import { strip } from '../kit/strip.js';
 import { armAttr } from '../kit/arm.js';
 import { icon } from '../kit/icons.js';
@@ -21,7 +22,7 @@ styles.href = new URL('src/ui/phone/shop.css', document.baseURI).href;
 document.head.append(styles);
 
 const SLOT_NAMES = { all: 'All', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyewear', bag: 'Bag', acc: 'Extras', outfit: 'Outfit' };
-const ERR = { funds: 'Not enough on your meal plan', owned: 'You already own that', full: 'Your closet is full', bagfull: 'Your backpack is full', bad_item: 'That has left the Shop', closed: 'The Shop is closed', offline: 'Can\'t reach the Shop right now' };
+const ERR = { funds: 'Not enough on your meal plan', owned: 'You already own that', full: 'Your closet is full', bagfull: 'Your backpack is full', bad_item: 'That has left the Shop', level: 'Parcels unlock at Level ' + parcelGate.level, closed: 'The Shop is closed', offline: 'Can\'t reach the Shop right now' };
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const THEME = Object.fromEntries(THEMES.map((t) => [t.id, t]));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -100,7 +101,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   };
   const list = () => '<div class="ph-shop"><div class="ui-tabs ph-shop-seg" role="tablist"><button type="button" data-tab="today"' + (tab === 'today' ? ' class="on"' : '') + '>Today</button>'
     + '<button type="button" data-tab="catalogue"' + (tab === 'catalogue' ? ' class="on"' : '') + '>Catalogue</button>'
-    + '<button type="button" data-tab="boxes"' + (tab === 'boxes' ? ' class="on"' : '') + '>Boxes</button></div>' + (tab === 'today' ? today() : tab === 'boxes' ? boxes() : cat()) + '</div>';
+    + '<button type="button" data-tab="boxes"' + (tab === 'boxes' ? ' class="on"' : '') + '>' + (parcelGate.open ? '' : icon('lock', 'xs')) + 'Boxes</button></div>' + (tab === 'today' ? today() : tab === 'boxes' ? boxes() : cat()) + '</div>';
 
   /** One gold buy for `price`, or why not: Owned, Not on sale, Need $X. */
   const buyBtn = (act, price, { have, item, sale = true, label = 'Buy' }) => (have ? '<button type="button" class="ph-go" disabled>' + icon('check', 'sm') + 'Owned</button>'
@@ -134,10 +135,12 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
     const mine = new Set((economy().closet?.pieces || []).map((x) => x.id)), all = CATALOG.filter((p) => p.box === theme);
     return all.filter((p) => mine.has(p.id)).length + ' / ' + all.length;
   };
-  const boxes = () => '<ul class="ph-shop-pieces">' + THEMES.map((t) => '<li><button type="button" data-open="b:' + t.id + '"><canvas width="144" height="144" data-box="' + t.id + '"></canvas>'
+  const lockedBoxes = () => '<div class="ui-empty">' + icon('lock') + '<b>Level ' + parcelGate.level + '</b>Boxes unlock at Level ' + parcelGate.level + '.</div>';
+  const boxes = () => !parcelGate.open ? lockedBoxes() : '<ul class="ph-shop-pieces">' + THEMES.map((t) => '<li><button type="button" data-open="b:' + t.id + '"><canvas width="144" height="144" data-box="' + t.id + '"></canvas>'
     + '<span><b>' + esc(t.name) + '</b><small>Collection ' + collected(t.id) + '</small></span>' + icon('chevron-right', 'sm') + '</button></li>').join('') + '</ul>';
 
   const boxPage = (t) => {
+    if (!parcelGate.open) return '<div class="ph-shop ph-shop-page">' + lockedBoxes() + '</div>';
     const k = TIERS.find((x) => x.key === tier), box = BOX[t.id + k.id], cl = economy().closet, sum = box.rates.reduce((a, b) => a + b, 0);
     const hero = POOLS[t.id][5][0], top = box.rates[5] / sum, price = boxPrice(box, cl), left = introLeft(box, cl);
     const n = cl?.pity?.[box.tier] || { e: 0, l: 0 }, rule = box.pity, epic = rule && rule.epic - n.e;
@@ -235,6 +238,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   const buy = (act) => {
     const b = open.startsWith('o:') && BUNDLE[open.slice(2)], p = !b && PIECE[open], c = p && cOf(p, way);
     const box = (act === 'boxbuy' || act === 'boxpack') && BOX[open.slice(2) + TIERS.find((x) => x.key === tier).id];
+    if (box && !parcelGate.open) return toast(parcelGate.why(), 2000);
     busy = true;
     render();
     request(box ? { t: 'boxbuy', shop: 'phone', id: box.id, ...(act === 'boxpack' ? { qty: BOX_PACK } : {}) } : b ? { t: 'outfitbuy', id: b.id } : { t: 'piecebuy', id: p.id, ...(c !== undefined ? { c } : {}) }).then((r) => {
@@ -248,6 +252,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
   };
 
   onEconomy(() => !el?.hidden && !busy && render());
+  parcelGate.on(() => !el?.hidden && !busy && render());
   return {
     id: 'shop', name: 'Shop', icon: icon('shopping-bag'),
     back() {
@@ -277,6 +282,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
         if (b.dataset.tab) {
           tab = b.dataset.tab;
           wishFrom = null;
+          if (tab === 'boxes') parcelGate.check();
           return render();
         }
         if (b.dataset.slot === 'wish' || b.dataset.act === 'wishes') {
@@ -341,6 +347,7 @@ export function shopApp({ toast, sound, tryOn = () => {}, endTryOn = () => {}, s
         open = topic?.id ?? null;
         way = topic?.c ?? 0;
         trail.length = 0;
+        if (topic === 'boxes') parcelGate.check();
         if (topic === 'boxes' || fromCloset) {
           wishFrom = null;
           slot = topic.slot || 'all';

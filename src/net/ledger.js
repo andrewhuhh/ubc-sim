@@ -20,6 +20,7 @@ import { note } from '../core/diag.js';
 import { store } from '../core/store.js';
 import { POSTERS_OPEN } from '../core/flags.js';
 import { apply, cleanState, fresh, retarget, named } from '../economy/actions.js';
+import { parcelGate } from '../economy/parcelgate.js';
 import { seeded } from '../activities/fishing/fishloot.js';
 import { OWNED, ECON, ownedKeys } from './protocol.js';
 import { account, call } from './account.js';
@@ -226,7 +227,7 @@ export function actWithReceipt(action) {
 }
 
 /** What an action would do to the shown economy now, without running or sending it (a sale's total before you confirm it). */
-export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear(), posters });
+export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear(), posters, parcels: parcelGate.open });
 
 /**
  * Like act(), for actions the server rolls (a cast, a mushroom, a harvest): sends at once and resolves with
@@ -254,7 +255,7 @@ function run(action, unpredicted = false, receipt) {
   if (recs.size >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
   const a = retarget({ ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) }, (u) => refOf.get(u) ?? u);
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
-  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear(), posters });
+  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear(), posters, parcels: parcelGate.open });
   if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
   mine.n++;
   recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a, receipt });
@@ -314,6 +315,7 @@ async function send() {
       take(ownedKeys(r.data.sections), q.cid, r.data.seen, r.data.results);
       savedVersion(r.data.from, r.data.version);
       if (q.cid === mine.cid) settle(r.data.results);
+      if (r.data.results.some((x) => x.err === 'level')) parcelGate.refused();
       for (const x of r.data.results) if (x.err && x.err !== 'funds') note('warn', 'economy: server refused ' + (acts.find((a) => a.n === x.n)?.t || '?') + ' (' + x.err + ')');
     } else if (r.status === 400) {
       note('warn', 'economy: dropped a batch the server could not read');

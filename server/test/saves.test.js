@@ -6,6 +6,7 @@ import { mergeSection } from '../../src/net/savemerge.js';
 import { ownedKeys } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { BOX } from '../../src/player/cosmeticdata.js';
+import { levelUp } from './helpers.js';
 
 // The client save module (src/net/saves.js) runs here against the real Worker. Each "device" has its own
 // localStorage and module instance; they share an account by sharing the session cookie.
@@ -450,6 +451,10 @@ describe('ledger: the economy on a device', () => {
   it('plays a server-only move with the queue, and changes nothing without it', async () => {
     const a = await boot(device());
     const box = BOX['tidewater-cloth'];
+    const { parcelGate } = await import('../../src/economy/parcelgate.js');
+    await led(a, ({ act }) => expect(act({ t: 'boxbuy', shop: box.shop, id: box.id, u: 5 })).toEqual({ ok: false, err: 'level' }));
+    parcelGate.set('test', 1);
+    await levelUp(a.acct.account.id);
     await led(a, ({ act }) => {
       act({ t: 'earn', src: 'bluechip', c: 5000 });
       expect(act({ t: 'boxbuy', shop: box.shop, id: box.id, u: 5 }).ok).toBe(true);

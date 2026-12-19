@@ -198,6 +198,7 @@ import { connect, needsOnboarding, saveProfile, rename as renameAccount, account
 import { trackFunnel, funnelLoaded, mark as funnelMark, onboardPath } from './net/funnel.js';
 import { saves, startSaves } from './net/saves.js';
 import { items, onBag } from './economy/inventory.js';
+import { parcelGate } from './economy/parcelgate.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_LOBBIES, NO_UNITS, NO_REALM, NO_DECOR, NO_PAINTER, NO_POSTERS, NO_CABIN } from './activities/absent.js';
 import { Visits } from './activities/residences/visits.js';
@@ -1498,8 +1499,9 @@ parcels = new Parcels({
   shop: SHOP_OPEN || devQuery.has('shop') ? () => openPhone('shop', false, 'boxes') : null,
 });
 held.props.parcels = parcels.prop;
-const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on) });
+const parcelNudge = new ParcelNudge({ items, next: () => economy().backpack.next, get: (k) => saves.get(k), set: (k, v) => saves.set(k, v), show: (on) => showDots(document, on), unlocked: () => parcelGate.open });
 onBag(() => parcelNudge.refresh());
+parcelGate.on(() => parcelNudge.refresh());
 saves.onReplace(SEEN_KEY, () => parcelNudge.refresh());
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e, held.esc), onEsc: () => parcels.onEsc(), onOpen: () => { parcels.show(true); parcelNudge.open(true); }, onClose: () => { parcels.show(false); parcelNudge.open(false); } });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
@@ -1518,7 +1520,7 @@ const inventory = new Inventory({
   wear: (fit) => updateLook({ fit }),
   canHold: handsBusy,
   hold: (e) => { held.close(); carry.hold(e); },
-  canOpen: () => handsBusy() || (parcels.busy ? 'Already opening one' : null),
+  canOpen: () => parcelGate.why() || handsBusy() || (parcels.busy ? 'Already opening one' : null),
   openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
@@ -1680,6 +1682,7 @@ const courier = new Courier({ player: P, marks, tracker, toast, tips, sync: sync
 phone.addApp(courierApp({ courier }));
 const transcript = transcriptApp({ phone, hud: (n, shown) => notices.hud(n, shown) });
 phone.addApp(transcript);
+const syncParcelGate = parcelGate.link({ net, progress: transcript });
 courier.refresh();
 bindHidden($('opt-tops'));
 phone.addApp(aboutApp({ version: versionLabel, toast }));
@@ -2481,7 +2484,7 @@ if (benchFirst) benchOnce();
 remoteLook.then(() => {
   if (!account.online) return;
   study.load();
-  transcript.load();
+  transcript.load().then(syncParcelGate);
   quests.load();
   greetFixed((n) => notices.post(n));
 });
