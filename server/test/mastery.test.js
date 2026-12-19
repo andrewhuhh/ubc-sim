@@ -10,7 +10,7 @@ import { catchOf, newFight, stepFight } from '../../src/activities/fishing/fishl
 import { LAND_XP } from '../../src/activities/fishing/masterydata.js';
 
 async function fixture({ enabled = true, owned = true, rank = 0, xp = 1200, level = 2, hooked = false } = {}) {
-  const c = client(undefined, enabled ? { MASTERY_OPEN: '1' } : {});
+  const c = client(undefined, enabled == null ? {} : { MASTERY_OPEN: enabled ? '1' : '0' });
   const id = (await c.call('POST', '/api/session')).data.account.id;
   const s = fresh(), data = { v: 2, sections: {}, econ: { meter: {}, seen: {}, mastery: { predator: { xp, rank, path: rank ? 'risk' : null } } } };
   if (owned) s.wallet.owned.push('predator');
@@ -35,6 +35,19 @@ it('keeps gate-off lands uncredited and casts unmodified even with a saved build
   expect(cast.ok).toBe(true);
   expect(cast.line.rig).toBeUndefined();
   expect((await send({ op: 'reset', rank: 3 })).err).toBe('closed');
+});
+
+it('opens by default and marks each earned rod point once', async () => {
+  const send = await fixture({ enabled: null, xp: 280, hooked: true });
+  const land = await send({ t: 'land', won: true });
+  expect(land).toMatchObject({ ok: true, rp: 1 });
+  expect(await send({ t: 'land', won: true }, 'rod', 1)).toMatchObject({ dup: true });
+  expect((await send({})).mastery).toMatchObject({ xp: 300, rodPoints: 1, next: 1200 });
+  const rods = { predator: { xp: 300, rank: 0 } };
+  expect(creditLand(rods, { rod: 'predator' })).toBe(false);
+  rods.predator.xp = 1180;
+  expect(creditLand(rods, { rod: 'predator' })).toBe(true);
+  expect(creditLand(rods, { rod: 'predator' })).toBe(false);
 });
 
 it('keeps mastery private and preserves it across ordinary save writes', async () => {

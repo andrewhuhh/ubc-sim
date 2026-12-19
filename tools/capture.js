@@ -2173,7 +2173,7 @@ const UI = {
   },
   /**
    * The Progress app (ui/phone/transcript.js) against a stand-in /api/progress: app (leveled, milestones in progress
-   * and passed) or veteran (all milestones). Its level notice is ui=levelnote.
+   * and passed) veteran (all milestones) or zero (revealed with no XP; the stats carry its summary and whether parcels are open). Its level notice is ui=levelnote.
    */
   async transcript(arg = 'app') {
     localStorage.clear();
@@ -2187,7 +2187,8 @@ const UI = {
     const passed = COURSES.filter((c, i) => (veteran ? true : i % 4 === 0)).slice(0, veteran ? COURSES.length : 10).map((c, i) => [c.id, now - (20 - i) * 86400e3]);
     const xp = milestoneTotal(passed.map(([id]) => id)), got = new Set(passed.map(([id]) => id));
     const have = Object.fromEntries(COURSES.filter((c) => !got.has(c.id)).map((c, i) => [c.id, i % 3 ? Math.floor((c.need * (i % 5)) / 5) : 0]));
-    const body = { revealed: true, xp, level: levelOf(xp), done: passed, fresh: [], have };
+    const zero = arg === 'zero';
+    const body = zero ? { revealed: true, xp: 0, level: levelOf(0), done: [], fresh: [], have: {} } : { revealed: true, xp, level: levelOf(xp), done: passed, fresh: [], have };
     const real = window.fetch;
     window.fetch = async (url, o) => (new URL(url, location.href).pathname.startsWith('/api/progress') ? new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }) : real(url, o));
     document.body.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toast" class="ui-toast" hidden></div></div>');
@@ -2201,6 +2202,10 @@ const UI = {
     phone.openApp('transcript');
     await new Promise((done) => setTimeout(done, 300));
     await frames(6);
+    const { parcelGate } = await import('../src/economy/parcelgate.js');
+    parcelGate.reset();
+    parcelGate.link({ net: { level: 0, on() {} }, progress: app })();
+    return { summary: app.summary(), parcels: parcelGate.open };
   },
   async notes(arg = 'hud') {
     localStorage.clear();

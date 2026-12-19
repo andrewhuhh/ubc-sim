@@ -1,6 +1,6 @@
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
-import { BALLFIGHT_OPEN, POSTERS_OPEN } from '../../core/flags.js';
+import { BALLFIGHT_OPEN, MASTERY_OPEN, POSTERS_OPEN } from '../../core/flags.js';
 import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
@@ -146,6 +146,9 @@ export const groups = [
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
         'Salt water only, and every cast flies half again as far. A live baitfish swims free on the line and never snags.',
         'Ambushes come far more often, mostly Legendaries, and start with the line tight. Small fish come in smaller.'],
+      ['mastery', 'Master the Predator Rig', 'fishing', 'Predator Rig', 'Mastery',
+        'Fish you land on the Predator Rig earn rod XP: a rod point at 300 XP and another at 1,200. Every level past the first gives two account points.',
+        (TOUCH ? 'Pick the rig in your backpack, tap Mastery' : 'Open your backpack with {book}, pick the rig, choose Mastery') + ' and follow one path: Risk, Comfort or Momentum. Its first two skills cost a rod point each, the last two account points. A free reset once a week refunds them.'],
       ['heavy', 'Haul with the Heavy-Line Rod', 'fishing', 'Heavy-Line Rod', 'Strain',
         'The thick line takes twice the strain before it snaps, and tension drains faster between runs.',
         'Legendaries take it three times as often. Other fish shy away from it: bites come slower and casts fall shorter.'],
@@ -275,7 +278,7 @@ function controls(text) {
   });
 }
 
-const indexable = ([id]) => (BALLFIGHT_OPEN || id !== 'ballfight') && (POSTERS_OPEN || id !== 'poster');
+const indexable = ([id]) => (BALLFIGHT_OPEN || id !== 'ballfight') && (POSTERS_OPEN || id !== 'poster') && (MASTERY_OPEN || id !== 'mastery');
 const number = (n) => String(n + 1).padStart(2, '0');
 const readable = (row, shown) => unlocked(row[0], row[7]?.lock, shown);
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';

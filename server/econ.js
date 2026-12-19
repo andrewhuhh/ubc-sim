@@ -13,12 +13,11 @@ import { recordFish } from './fishboard.js';
 import { eventsCatch } from './events.js';
 import { bump, countCatches } from './stats.js';
 import { postersOpen } from './posters.js';
-import { CARS_OPEN, shopOpen } from '../src/core/flags.js';
+import { CARS_OPEN, masteryOpen, shopOpen } from '../src/core/flags.js';
 import { parcelsOpen } from '../src/net/levelrule.js';
 import { forcedSky } from './sky.js';
 import { garageFact, refreshGarage } from './cars.js';
 import { recordLands } from './fishstats.js';
-import { MASTERY_OPEN } from '../src/core/flags.js';
 import { creditLand, masteryAction } from '../src/activities/fishing/mastery.js';
 import { creditedStanding, levelsOf } from './standing.js';
 import { schoolAt, seedOf } from '../src/activities/fishing/schools.js';
@@ -174,7 +173,7 @@ export async function econ(request, env, now = Date.now()) {
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const fix = acts.some((a) => a.t === 'cast' || a.t === 'carkeys' || (a.t === 'mktbuy' && a.car !== undefined)) ? await whereIs(env, body.room, accountId) : null;
   await forcedSky(env, now);
-  const mastery = MASTERY_OPEN || env.MASTERY_OPEN === '1';
+  const mastery = masteryOpen(env);
   const standing = mastery && acts.some((a) => a.t === 'mastery') ? await creditedStanding(env, accountId) : null;
   const parcels = acts.some((a) => a.t === 'boxbuy' || a.t === 'open') ? parcelsOpen((await levelsOf(env, [accountId]).catch(() => null))?.get(accountId)) : true;
   const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
@@ -242,7 +241,7 @@ export async function econ(request, env, now = Date.now()) {
       const found = r.ok && a.t === 'forage' && forageEvent(accountId, a.id, r.kg);
       if (found) news.push(found);
       if (r.ok && a.t === 'land' && r.line) {
-        if (mastery && r.line.rod === 'predator') creditLand(book.mastery ??= {}, r.line);
+        if (mastery && r.line.rod === 'predator' && creditLand(book.mastery ??= {}, r.line)) r.rp = 1;
         landed.push(r.line);
         if (recordable(FISH[r.line.id])) fishReceipts.push(cid + ':' + a.n);
       }
