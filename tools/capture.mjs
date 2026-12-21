@@ -59,13 +59,13 @@ try {
       await page.waitForLoadState('networkidle');
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const result = await page.evaluate(() => window.capture);
-      const shell = /^(shell|orchard)=|^shrm=\w+@before(?:&|$)/.test(target);
+      const shell = /^(shell|orchard)=|^(shrm|angus)=\w+@before(?:&|$)/.test(target);
       const talk = /^talk=/.test(target);
       const diveplay = /^diveplay=/.test(target);
       const bad = loaded.filter((u) => FORBIDDEN.some((re) => re.test(u)) && !((shell || diveplay) && SHELL_OK.test(u)) && !((talk || diveplay) && u === '/src/main.js') && !(/^(dive|diveplay|under)=/.test(target) && DIVE_OK.test(u)));
       if (bad.length) throw new Error('loaded world data: ' + [...new Set(bad)].join(', '));
       if (!result.ok) throw new Error(result.error);
-      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|ship|craft|shell|orchard|shrm|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay|under)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
+      const shot = /^(model|fp|interior|unit|sky|fungi|npcrim|boat|charter|ship|craft|shell|orchard|shrm|angus|avatarlight|portrait|face|closetpose|hairhat|hairsheet|hairmem|garment|garmentperf|dive|diveplay|under)=|^fish=(line|birds)/.test(target) && !/[&?](staff|folk)=/.test(target) ? page.locator('canvas.shot') : page;
       await shot.screenshot({ path: path.join(OUT, name) });
       if (result.stats?.trace) {
         fs.writeFileSync(path.join(OUT, name.replace(/\.png$/, '.csv')), 't_ms,pitch,roll\n' + result.stats.trace.map((r) => r.join(',')).join('\n') + '\n');

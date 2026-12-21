@@ -3632,9 +3632,11 @@ const PLACES = {
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
   sauder: {
     // node tools/place-dump.mjs 9162 'Henry Angus Building'
-    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 89.573, roof: 101.254,
-    frame: { x: -686.4263, z: -506.3088, a: 1.1440621, L: 91.0264, W: 53.4448 },
+    file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 18.32, y: 89.574, roof: 104.974,
+    frame: { x: -686.4263, z: -506.3088, a: 1.0747814, L: 101.2, W: 58 },
     p: [-674.4, -492, -671.5, -486.6, -700, -471.6, -692.5, -457.7, -664.1, -472.8, -660.5, -468.1, -643.7, -476.9, -677.9, -540.1, -675.8, -547.5, -681.6, -558.5, -720.6, -537.9, -714.7, -527, -711, -528.9, -707.1, -521.5, -699.4, -525.6, -697.7, -522.3, -692.2, -525.2, -690.1, -521.4, -708.9, -511.4, -693.2, -482.1],
+    ip: [-693.2, -482.1, -708.9, -511.4, -690.1, -521.4, -692.2, -525.2, -697.7, -522.3, -699.4, -525.6, -707.1, -521.5, -711, -528.9, -714.7, -527, -720.6, -537.9, -681.6, -558.5, -636.8, -475.7, -658.3, -464, -660.5, -468.1, -664.1, -472.8, -692.5, -457.7, -700, -471.6, -671.5, -486.6, -674.4, -492],
+    blocks: [{ p: [-677.9, -540.1, -675.8, -547.5, -670.8, -538.6, -675.7, -536], lo: null, hi: 15.4 }, { p: [-675.7, -536, -670.8, -538.6, -638.1, -478.1, -659.6, -466.5, -660.5, -468.1, -643.7, -476.9], lo: 3.7, hi: 15.4 }, { p: [-638.1, -478.1, -636.8, -475.7, -658.3, -464, -659.6, -466.5], lo: 7.5, hi: 15.4 }],
     doors: [{ x: -658.4, z: -504.1, h: 2.5, leaves: 2, acc: true }, { x: -665, z: -472.3, w: 1.2, h: 2.3, leaves: 1, acc: true }],
     base: 86.65,
   },
@@ -6027,6 +6029,7 @@ try {
   else if (q.has('shell')) stats = await (await import('./capture-shell.js')).shellShot(q.get('shell'), q, SIZE, stage, frames);
   else if (q.has('orchard')) stats = await (await import('./capture-orchard.js')).orchardShot(q.get('orchard'), q, SIZE, stage, frames);
   else if (q.has('shrm')) stats = await (await import('./capture-shrum.js')).shrumShot(q.get('shrm'), q, SIZE, stage);
+  else if (q.has('angus')) stats = await (await import('./capture-angus.js')).angusShot(q.get('angus'), q, SIZE, stage);
   else if (q.has('titlecover')) stats = await (await import('./capture-titlecover.js')).titleCoverShot(q.get('titlecover'), SIZE, stage);
   else if (q.has('under')) stats = await (await import('./capture-underwater.js')).underShot(q.get('under'), SIZE, stage, frames);
   else if (q.has('dive')) stats = await (await import('./capture-dive.js')).diveShot(q.get('dive'), SIZE, stage, frames);
