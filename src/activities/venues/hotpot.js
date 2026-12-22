@@ -125,9 +125,9 @@ export class HotPot {
       return c && ['Chat with ' + c.name, () => this.cast.chat(c)];
     }
     if (r.state === 'fill') {
-      if (this.focus) return roomFor(r.picks, this.focus.id) ? ['Add ' + INGREDIENT[this.focus.id].name, () => this.add(this.focus)] : null;
+      if (this.focus && roomFor(r.picks, this.focus.id)) return ['Add ' + INGREDIENT[this.focus.id].name, () => this.add(this.focus)];
       if (r.picks.length && S.near(S.spot('scale'), NEAR)) return ['Put it on the scale', () => this.call()];
-      return S.near(S.spot('bowls'), NEAR) ? ['Put the bowl back', () => this.quit()] : null;
+      return !this.focus && S.near(S.spot('bowls'), NEAR) ? ['Put the bowl back', () => this.quit()] : null;
     }
     if (r.state === 'call') return [r.guess == null ? 'Weigh it' : 'Call ' + money(r.guess), () => this.weigh()];
     if (r.state === 'broth') return this.focus && [BROTH[this.focus.id].name.replace(/^./, (c) => c.toUpperCase()), () => this.simmer(this.focus)];
@@ -314,7 +314,7 @@ export class HotPot {
     const r = this.run;
     if (r?.state !== 'call') return '';
     const chip = (id) => keyChip(id, (CALLS[id] < 0 ? '−' : '+') + (Math.abs(CALLS[id]) < 100 ? Math.abs(CALLS[id]) + '¢' : '$' + Math.abs(CALLS[id]) / 100));
-    return '<div class="ch-head"><span>Guess the Pot</span><b>' + (r.guess == null ? '–' : money(r.guess)) + '</b></div><div class="vk-row">' + Object.keys(CALLS).map(chip).join('') + '</div>';
+    return '<div class="ch-head"><span>Guess the Pot</span><b>' + (r.guess == null ? '–' : money(r.guess)) + '</b></div><div class="vk-row keys">' + Object.keys(CALLS).map(chip).join('') + '</div>';
   }
 
   /** What the player aims at now: a pan while filling, a pot while choosing the broth. */
@@ -327,6 +327,10 @@ export class HotPot {
       for (const it of near) for (const p of it.at) { const d = off(ray, p); if (d < bd) [best, bd] = [it, d]; }
       return best;
     };
+    // A finger's pick holds until the next tap: walking out of its reach, or up to the scale, lets go of it.
+    const weighing = this.site.near(this.site.spot('scale'), NEAR);
+    if ((weighing && !this.weighing) || (this.aim.held && !near?.includes(this.aim.held.t))) this.aim.held = null;
+    this.weighing = weighing;
     this.focus = this.aim.focus(near?.length ? list : null, at);
     const pan = r?.state === 'fill' && this.focus, pot = r?.state === 'broth' && this.focus, S = this.site;
     this.frame.visible = !!pan;

@@ -4299,7 +4299,7 @@ async function interior(spec) {
     }
   }
   if (q.has('venues')) await standVenues(room, scene, cam);
-  const played = q.has('hotpot') ? await (await import('./capture-hotpot.js')).playHotpot(q.get('hotpot'), q.get('call'), room, scene, cam) : null;
+  const played = q.get('hotpot') === 'live' ? await (await import('./capture-hotpot-live.js')).liveHotpot(room, group, scene, cam, renderer, out) : q.has('hotpot') ? await (await import('./capture-hotpot.js')).playHotpot(q.get('hotpot'), q.get('call'), room, scene, cam) : null;
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
   const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
