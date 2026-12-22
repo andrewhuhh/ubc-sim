@@ -31,6 +31,7 @@ import { prepareBuchanan, addBuchanan } from './buchanan.js';
 import { prepareForestry, addForestry } from './forestry.js';
 import { prepareOrchard, addOrchard } from './orchard.js';
 import { prepareShrum, addShrum } from './shrum.js';
+import { prepareAngus, addAngus } from './angus.js';
 
 export { obb, at, Merge, T };
 import { CAIRN } from '../activities/clubs/clubdata.js';
@@ -167,6 +168,7 @@ addLandmarks.prepare = (data) => {
   plan.forestry = prepareForestry(data);
   plan.orchard = prepareOrchard(data);
   plan.shrum = prepareShrum(data);
+  plan.angus = prepareAngus(data);
 
   plan.chan = prepareChan(data, add);
 
@@ -778,6 +780,7 @@ export function addLandmarks({ data, group, paint }) {
   addForestry(plan.forestry, { group, merge, M, mats, paint });
   const orchard = plan.orchard ? addOrchard(plan.orchard, { group, M }) : null;
   const shrum = plan.shrum ? addShrum(plan.shrum, { group, M }) : null;
+  const angus = plan.angus ? addAngus(plan.angus, { group, M }) : null;
 
   const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   const rec = plan.rec ? addRecCentre(plan.rec, { M, group }) : null;
@@ -802,6 +805,7 @@ export function addLandmarks({ data, group, paint }) {
       brock?.setGlow(v);
       orchard?.setGlow(v);
       shrum?.setGlow(v);
+      angus?.setGlow(v);
 
     },
     fountain: fountain && fountain.physics,

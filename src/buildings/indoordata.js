@@ -23,6 +23,7 @@ export const BUILDINGS = {
   2116: 'inside', // Irving K. Barber Learning Centre: DaBao, in the old Ike's Café on Level 2 (places/ikb.js)
   1060: 'inside', // Orchard Commons: Open Kitchen (places/orchard-commons.js)
   5465: 'inside', // UBC Bookstore: the store is the building, with a Starbucks inside
+  9163: 'inside', // David Lam Management Research Centre: Triple O's, Tim Hortons and Presto in its hall (landmarks/angus.js owns the walls)
   5413: 'inside', // Coquihalla Common Block (Totem Park): Feast and Magda's on level 2
   2794: 'front', // Save-On-Foods: the store is the building
   5980: 'front', // Museum of Anthropology: Cafe MOA is inside, but the landmark owns the walls; needs a place layout

@@ -709,7 +709,8 @@ export class Interiors {
    * own building for its own roof and underside. Every edge a wing shares with the building or another wing is an
    * opening where both stand: from the lowest level (or an overhang's soffit) to a door's height above the lower roof,
    * a doorway in both buildings' outer walls (physics), so the layout's own walls decide where a floor opens. Where one
-   * side is a plain shell its walls are holed too, one cut per straight run of edges.
+   * side is a plain shell its walls are holed too, one cut per straight run of edges; a landmark that draws no wall there
+   * marks the building `seamless` and keeps its facade whole.
    */
   portals(e, room) {
     const out = [], y0 = room.y + room.levels[0] - 1, recs = [e.rec, ...(e.wings || [])];
@@ -732,7 +733,7 @@ export class Interiors {
         if (!o || (o !== e.rec && recs.indexOf(o) < recs.indexOf(w)) || hi - lo < 0.5) { run = null; continue; }
         const ex = (bx - ax) / len, ez = (bz - az) / len, d = { portal: true, x, z, ex, ez, nx: ez, nz: -ex, y: lo, h: hi - lo + DOOR.h, w: len + 0.6, cut: null };
         out.push(d);
-        if (o.src.skip && w.src.skip) { run = null; continue; }
+        if ((o.src.skip || o.src.seamless) && w.src.skip) { run = null; continue; }
         // A straight run of edges (within 0.8 m of one chord) shares one cut: cuts are few (CUT_N) and a wing can wrap a corner.
         const pts = run && run.lo === lo && run.hi === hi && Math.hypot(run.pts.at(-1)[0] - ax, run.pts.at(-1)[1] - az) < 0.05 ? [...run.pts, [bx, bz]] : null;
         const off = ([px, pz]) => Math.abs((px - pts[0][0]) * (bz - pts[0][1]) - (pz - pts[0][1]) * (bx - pts[0][0])) / Math.hypot(bx - pts[0][0], bz - pts[0][1]);
