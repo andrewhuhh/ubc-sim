@@ -256,6 +256,16 @@ export class Phone {
     if (s.textContent !== text) s.textContent = text;
   }
 
+  /** Adds a full-width widget under the Bank and weather (hidden ones take no room); relayout() after it shows or hides. */
+  addWidget(el) {
+    this.widgets.append(el);
+    this.relayout();
+  }
+
+  relayout() {
+    if (this.screen === 'home') this.layout();
+  }
+
   /** Moves an app's tile to the end of the home screen order. */
   moveApp(id) {
     this.order = [...this.order.filter((x) => x !== id), id];

@@ -54,6 +54,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Coin flip answer window and cooldown | `DUEL`, `server/duel.js` | 20 s, 10 s | R |
 | Multiplayer race lobby, countdown, grace, cap | `RACE`, `server/race.js` | 90 s / 10 s, 3 s, 60 s, 10 min | R |
 | Study sessions | `STUDY`, `server/study.js`, `study/study.js` | 25 or 50 min, beat 45 s, gap 3 min, 4 a Vancouver day | R |
+| Weekly check-in | `CHECKIN`, `economy/checkin.js`, `server/checkin.js`, `net/checkin.js` | one visit a Vancouver date, the week Sunday to Saturday; in play within 11 min; asks every 5 s while due, again 30 s after not yet in play, 2 min after a full backpack, up to 60 s spread after midnight | R |
 | Crop tend | `TEND_MS` in `farm/farmloot.js`, `economy/actions.js`, `farm/farming.js` | 5 min | R |
 | Seed restock and wine windows | `farm/farming.js` | 1 h, 6 h | R |
 | Mushroom spawn windows and their rain check | `SPAWN_WINDOW` in `foraging/fungiloot.js`, `foraging/fungi.js`, `economy/actions.js` | 6 h | R |

@@ -1694,6 +1694,8 @@ const UI = {
   },
   /** The phone's home screen and where every app lives (tools/capture-phonehome.js): ui=phonehome&arg=<new|resident|staff>[.<view>]. */
   phonehome: async (arg) => (await import('./capture-phonehome.js')).phonehome(arg, frames),
+  /** The weekly check-in's phone widget and its note (tools/capture-checkin.js): ui=checkin&arg=<case>[.toast]. */
+  checkin: async (arg) => (await import('./capture-checkin.js')).checkin(arg, frames),
   /** The level notice wired as main.js wires it (tools/capture-levelnote.js): ui=levelnote&arg=<seen>[.<level>]. */
   levelnote: async (arg) => (await import('./capture-levelnote.js')).levelnote(arg, frames),
   /** The Closet's backdrop and controls over an avatar under the real sky (tools/capture-closetstudio.js): ui=closetstudio&arg=<backdrop id|none>[.<hour>[.<outfit piece id>]]. */

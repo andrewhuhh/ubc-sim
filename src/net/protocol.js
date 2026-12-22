@@ -77,6 +77,14 @@ export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000, cap: 4 };
 
 /**
+ * The weekly check-in (GET and POST /api/checkin, server/checkin.js). GET answers the week's view, POST claims today's
+ * visit and answers the view with `got: { visit, reward: { c?, boxes? } }`. Refusals carry the view: `level` (shown
+ * level under 1), `play` (not in play now), `device` (a visit was already paid on this device today), `full` (no room
+ * for the box) and `busy`; none of them uses a visit. `play` is how recently a Region must have seen the account in play, in ms.
+ */
+export const CHECKIN = { path: '/checkin', play: 11 * 60e3 };
+
+/**
  * Player feedback (POST /api/feedback, server/feedback.js): the longest message in characters, the kinds a player can
  * pick (`kudos` needs no text), sends allowed per account or IP within `ms`, and the largest request body in bytes.
  * `fixed` is where the game claims the fixed notices for its player's items, each item's text cut to `snip` characters.

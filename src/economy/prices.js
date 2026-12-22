@@ -100,6 +100,12 @@ export const COURIER = { near: { base: 250, perKm: 300 }, mid: { base: 400, perK
 export const COURIER_FARES = { near: { base: 1400, perKm: 400 }, mid: { base: 1600, perKm: 300 }, far: { base: 2000, perKm: 300 }, full: 30, max: 40, after: 0.5 };
 /** Speed pay on a quoted job (server/courier.js, COURIER_QUOTES): a Gold or Silver medal adds this share of the on-time fare. */
 export const COURIER_SPEED = { gold: 0.2, silver: 0.1 };
+/**
+ * The weekly check-in (economy/checkin.js, server/checkin.js): what each visit of a Vancouver Sunday-to-Saturday week pays,
+ * in order. `c` is cents into the wallet from the server-only PAYOUTS.checkin, `box` a box tier (player/boxdata.js TIERS
+ * key) put in the backpack in a random seller's theme. The fifth visit is the week's best.
+ */
+export const CHECKIN = [{ c: 500 }, { box: 'cloth' }, { c: 1000 }, { box: 'style' }, { box: 'reserve', c: 2000 }, { c: 1000 }, { box: 'style' }];
 export const courierPay = (tier, dist) => (COURIER[tier] ? Math.round(COURIER[tier].base + (COURIER[tier].perKm * dist) / 1000) : 0);
 export const courierFare = (tier, dist) => (COURIER_FARES[tier] ? Math.round(COURIER_FARES[tier].base + (COURIER_FARES[tier].perKm * dist) / 1000) : 0);
 

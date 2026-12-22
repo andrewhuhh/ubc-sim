@@ -18,6 +18,7 @@ import { getMarket, postMarket } from './market.js';
 import { adminReverse, adminTrades, marketNotes } from './marketreverse.js';
 import { adminPrints, adminPrintsAct, reportPrint } from './printqueue.js';
 import { getStudy, postStudy } from './study.js';
+import { getCheckin, postCheckin } from './checkin.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
@@ -153,6 +154,8 @@ export const ROUTES = {
   'GET /api/worth': async (request, env) => getWorth(env, (await requireSession(env, request)).accountId),
   'GET /api/study': getStudy,
   'POST /api/study': postStudy,
+  'GET /api/checkin': getCheckin,
+  'POST /api/checkin': postCheckin,
   'GET /api/rt': realtime,
   'GET /api/rt/ice': ice,
   'POST /api/invite': postInvite,
