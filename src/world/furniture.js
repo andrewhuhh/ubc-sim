@@ -362,7 +362,7 @@ export class Seats {
     this.checkedAt = 0;
     addEventListener('keydown', (e) => {
       if (!K.is(e, 'interact') || e.repeat || this.ctx.state() !== 'play' || this.ctx.clubs?.table || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
-      if (this.seat) this.stand();
+      if (this.seat) this.press();
       else if (this.find()) this.sit();
       else return;
       e.stopImmediatePropagation();
@@ -374,7 +374,7 @@ export class Seats {
   }
 
   get prompt() {
-    if (this.seat) return K.hint('interact') + ' Stand up';
+    if (this.seat) return K.hint('interact') + ' ' + (this.seat.use?.prompt() || 'Stand up');
     const now = performance.now();
     if (now - this.checkedAt > 150) {
       this.checkedAt = now;
@@ -404,7 +404,8 @@ export class Seats {
   /**
    * Sits on the nearest seat, or on a given spot: a festival table's stool, which carries `table` and the `rise` point to
    * stand up to, or a residence room's chair or bed (activities/residences/units.js); a `lie` spot lays the player along
-   * `h` with the feet at `feet`, their middle at (x, y, z).
+   * `h` with the feet at `feet`, their middle at (x, y, z). A spot's `use` ({ prompt(), press() }) takes E while its
+   * press answers true (a meal on the table, activities/venues/hotpot.js); moving off always stands.
    */
   sit(spot = this.spot) {
     const { player: P, sound } = this.ctx;
@@ -421,6 +422,11 @@ export class Seats {
     const P = this.ctx.player, st = this.seat;
     if (st.lie) P.pos.set(st.x, st.y, st.z);
     else P.pos.set(st.x + Math.sin(st.h) * 0.06, st.y - 0.45, st.z + Math.cos(st.h) * 0.06);
+  }
+
+  /** E while seated: the seat's own use, else standing up. */
+  press() {
+    if (!this.seat.use?.press()) this.stand();
   }
 
   stand() {

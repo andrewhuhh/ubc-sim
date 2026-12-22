@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxesPrice, BOX_PACK, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxesPrice, BOX_PACK, introLeft, fabledBounty, FARE, POSTER, MERCH, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale, decorPrice, BOUND, vehiclePrice, CAR_PAINTS, pieceBound, pieceShopPrice, HOTPOT, bowlPrice, guessOff } from './prices.js';
 import { onSale, bundlesOnSale, bundlePrice } from './shopdrop.js';
 import { UNIT, BUILDING, LOCKER_MAX, PAINTS, RECALL, buildingFor } from '../activities/residences/homedata.js';
 import { UNIT_PLANS } from '../activities/residences/unitplan.js';
@@ -19,6 +19,7 @@ import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
 import { eventId } from '../activities/events/eventdata.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
+import { INGREDIENT, PICKS_MAX, fillOf } from '../activities/venues/bigwaydata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeParts, temperOf, ambushOf, rangeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
@@ -330,6 +331,9 @@ function remove(bag, us) {
  * `sea`: 0 shore, 1 offshore from a boat, 2 deep sea, set at the cast) and whether it was shiny. A Fabled is released:
  * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
+ * { t: 'hotpot', picks, guess } weighs and pays for a bowl at Big Way (bigwaydata.js): `picks` its tongfuls by ingredient id, whose weights
+ * are rolled here, and `guess` the price called in cents (none: null). Answers `g` grams, `price`, `off` the share the guess took off
+ * and `c` paid; refused `light` under HOTPOT.min grams and `funds` when the full price is past the balance. Nothing goes in the backpack.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
  * Posters: { t: 'posterbuy', shop } buys one blank poster (prices.js POSTER) at the Bookstore into the wallet's `posters`; refused as `closed` unless `posters` (POSTERS_OPEN, or the Worker's POSTERS_OPEN var).
@@ -521,6 +525,17 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= c;
       w.owned.push(a.id);
       return { ok: true, c };
+    }
+    case 'hotpot': {
+      const picks = Array.isArray(a.picks) && a.picks.length <= PICKS_MAX ? a.picks : [], guess = a.guess == null ? null : int(a.guess);
+      if (!picks.length || picks.some((id) => typeof id !== 'string' || !Object.hasOwn(INGREDIENT, id)) || fillOf(picks) > 1 + 1e-9) return { ok: false, err: 'bad_item' };
+      if (guess != null && !(guess > 0)) return { ok: false, err: 'bad_amount' };
+      const g = picks.reduce((sum, id) => sum + Math.round(INGREDIENT[id].g * (1 + HOTPOT.vary * (rand() - rand()))), 0);
+      if (g < HOTPOT.min) return { ok: false, err: 'light', g };
+      const price = bowlPrice(g), off = guessOff(price, guess), c = price - Math.round(price * off);
+      if (price > w.cents) return { ok: false, err: 'funds', price };
+      w.cents -= c;
+      return { ok: true, c, g, price, off };
     }
     case 'fare': {
       if (w.pass > now) return { ok: true, c: 0, free: true, until: w.pass };

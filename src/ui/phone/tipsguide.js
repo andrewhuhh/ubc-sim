@@ -5,7 +5,7 @@ import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
 import { money } from '../../economy/format.js';
-import { FARE, gradeBonus } from '../../economy/prices.js';
+import { FARE, HOTPOT, gradeBonus } from '../../economy/prices.js';
 import { formatDuration } from '../../core/realtime.js';
 import { shownTips, unlocked } from '../tipshown.js';
 import { markTerms } from '../kit/terms.js';
@@ -14,6 +14,8 @@ const styles = document.createElement('link');
 styles.rel = 'stylesheet';
 styles.href = new URL('src/ui/phone/tipsguide.css', document.baseURI).href;
 document.head.append(styles);
+
+const potTerms = 'Within ' + HOTPOT.guess[0][0] + '¢ the bowl’s free, and within ' + HOTPOT.guess.at(-1)[0] + '¢ it’s cheaper.';
 
 export const groups = [
   {
@@ -233,6 +235,9 @@ export const groups = [
       ['liars', 'Bid at liar’s dice', 'dice', 'Liar’s dice', 'Bid: three fours',
         '“Three fours” means at least three dice under all the cups show four, counting ones as wild.',
         'Raise the count, keep it and raise the face, or call Liar with {tableLiar}. Whoever was wrong loses a die.'],
+      ['hotpot', 'Guess the pot', 'hotpot', 'Big Way Hot Pot', 'Called · Weighed',
+        'Take a bowl upstairs at Big Way in University Village. Aim at an ingredient and use {interact} to add a tongful.',
+        TOUCH ? 'Set the bowl on the scale and tap the price up or down to call it. ' + potTerms : 'Set the bowl on the scale and call its price: {left} {right} for cents, {back} {forward} for dollars. ' + potTerms],
       ['horseRace', 'Read a derby ticket', 'derby', 'Wreck Beach Derby', 'Win 1st / Place ≤2 / Show ≤3',
         'Pick a horse. Win needs first place; Place pays for the top two and Show for the top three.',
         'Check the odds before betting. Your ticket keeps those odds even if they change later.'],

@@ -1749,7 +1749,7 @@ function resolveTarget() {
   }
   if (P.driving) return meets.seatTarget() || { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
-  if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
+  if (seats.sitting) return { prompt: seats.prompt, act: () => seats.press() };
   if (engaged.lift()) return { prompt: interiors.prompt };
   if (engaged.helm()) return { prompt: helm.prompt, act: () => helm.act() };
   if (engaged.craft()) return { prompt: cabin.prompt, act: () => cabin.act() };

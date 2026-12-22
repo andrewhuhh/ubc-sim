@@ -23,6 +23,7 @@ export const SKETCH = {
   line: svg('<path d="M10 104V60h40v44M60 104V36h50v68M124 104V50h36v54M172 104V70h48v34"/><path d="M30 60q20-30 45-24M90 36q25-20 52 14M146 50q20-4 40 20" stroke-dasharray="3 5"/><circle cx="196" cy="58" r="6"/><path d="M196 64l-4 10M196 66l8 4"/>'),
   ball: svg(ground + '<circle cx="80" cy="84" r="18"/><path d="M80 66l-8 10 4 12h8l4-12z"/><path d="M150 104V30M150 30h40v26h-40M164 56h26M168 56l4 14h14l4-14" /><circle cx="176" cy="88" r="12"/><path d="M164 88h24M176 76v24"/>'),
   camera: svg(ground + '<path d="M70 40h100a6 6 0 0 1 6 6v44a6 6 0 0 1-6 6H70a6 6 0 0 1-6-6V46a6 6 0 0 1 6-6zM96 40l8-12h32l8 12"/><circle cx="120" cy="68" r="18"/><circle cx="120" cy="68" r="9"/><path d="M156 50h8M30 30l10 10M210 30l-10 10M24 60h12M204 60h12" opacity=".6"/>'),
+  hotpot: svg('<path d="M52 62h136q-6 40-44 42H96Q58 102 52 62z"/><path d="M46 62h148M96 104v6h48v-6"/><path d="M78 62q4-14 16-10t18-4 20 2 16 6 12 6"/><path d="M96 38q-8-8 0-16M120 34q-8-8 0-16M144 38q-8-8 0-16" stroke-dasharray="4 4"/><path d="M160 56l34-40M168 58l34-36"/>'),
   cookie: svg('<circle cx="100" cy="64" r="34"/><circle cx="88" cy="52" r="4"/><circle cx="110" cy="58" r="4"/><circle cx="96" cy="76" r="4"/><circle cx="116" cy="80" r="3"/><path d="M160 98V44h40v54M160 56h40"/><path d="M150 98h60"/>'),
 };
 
