@@ -76,6 +76,16 @@ export const MENU = {
 };
 export const WAGE = 50;
 /**
+ * Big Way Hot Pot (activities/venues/bigwaydata.js, hotpot.js): a bowl costs `per100` cents per 100 g, at least `min`
+ * grams, and each tongful weighs its ingredient's average give or take up to `vary` of it. Guess the Pot, the chain's own
+ * promotion: a price called before the scale shows it, within `guess[k][0]` cents, takes `guess[k][1]` off that bill. It
+ * only ever cuts what the bowl costs, so there is nothing to earn from it.
+ */
+export const HOTPOT = { per100: 389, min: 225, vary: 0.12, guess: [[10, 1], [20, 0.2], [30, 0.1]] };
+export const bowlPrice = (g) => Math.round((g * HOTPOT.per100) / 100);
+/** The share taken off a bill of `price` cents for a called `guess` (null for none). */
+export const guessOff = (price, guess) => (guess == null ? 0 : HOTPOT.guess.find(([w]) => Math.abs(price - guess) <= w)?.[1] ?? 0);
+/**
  * Courier jobs (activities/courier/courierdata.js, server/courier.js), in cents: a tier pays `base` plus `perKm` of the
  * straight-line distance. On time adds a tip the server rolls up to `tip` of that; late pays `late` of it and no tip.
  * The first `full` jobs of a Vancouver day pay in full, the rest up to `max` pay `after` of it; PAYOUTS.courier meters it.

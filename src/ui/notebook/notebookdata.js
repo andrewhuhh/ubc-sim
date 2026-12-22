@@ -3,7 +3,7 @@ import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { ARCHERY_DOOR, CAIRN } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
-import { FEST, BLUECHIP, DABAO, DANCE, SPIN, CHOIR, VENUE_PLACES } from '../../activities/venues/venuedata.js';
+import { FEST, BLUECHIP, DABAO, DANCE, SPIN, CHOIR, BIGWAY, VENUE_PLACES } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
 import { COURSES } from '../../activities/races/coursedata.js';
 import { DEPTH } from '../../activities/fishing/depth.js';
@@ -265,6 +265,12 @@ export const ACTIVITIES = [
   beat(DANCE, 'dance', 'Music thumping somewhere upstairs in the Nest.', 'Hit the floor'),
   beat(SPIN, 'bike', 'The ARC spin instructor lost her voice and needs someone to lead.', 'Lead a class'),
   beat(CHOIR, 'choir', 'UBC Choirs rehearse at the Chan Centre and the podium is empty.', 'Conduct a rehearsal'),
+  {
+    id: BIGWAY.id, venues: true, name: BIGWAY.name, sketch: 'hotpot', at: spot(BIGWAY), r: 25, where: BIGWAY.where + '. Fill a bowl and guess its price.',
+    rumour: 'Someone in University Village guessed their hot pot\u2019s price and ate free.', did: (S) => S.bigway.bowls > 0,
+    bests: (S) => [S.bigway.off != null && ['Closest call', S.bigway.off ? 'off by ' + money(S.bigway.off) : 'to the cent'], S.bigway.free > 0 && ['Free bowls', S.bigway.free]],
+    stamps: [{ id: 'bigway1', label: 'Weigh a bowl', got: (S) => S.bigway.bowls > 0 }, { id: 'bigwayfree', label: 'Guess the pot', got: (S) => S.bigway.free > 0 }],
+  },
   {
     id: 'camera', name: 'Photography', sketch: 'camera', where: 'Anywhere. Your phone has a camera.',
     rumour: 'Your phone has a decent camera.', did: (S) => n(S, 'photo.n') > 0,

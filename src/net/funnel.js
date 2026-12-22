@@ -21,7 +21,7 @@ const STAT_KIND = {
 /** Activity kinds by economy action (economy/actions.js); an earn is a club game's payout. */
 const ACT_KIND = {
   cast: 'fishing', hook: 'fishing', reelin: 'fishing', land: 'fishing', forage: 'foraging', plant: 'farm', tend: 'farm', harvest: 'farm', order: 'farm',
-  buy: 'shops', sell: 'shops', rodbuy: 'shops', bagbuy: 'shops', boxbuy: 'shops', piecesell: 'shops', open: 'boxes', posterbuy: 'posters', fare: 'bus',
+  buy: 'shops', sell: 'shops', rodbuy: 'shops', bagbuy: 'shops', boxbuy: 'shops', piecesell: 'shops', open: 'boxes', hotpot: 'shops', posterbuy: 'posters', fare: 'bus',
   lease: 'residences', homebuy: 'residences', decorbuy: 'residences', decorbuyplace: 'residences', mktbuy: 'residences', decorplace: 'residences', stockaway: 'residences', stockback: 'residences', carkeys: 'drive', earn: 'clubs',
 };
 /** Activity kinds by the engaged table's ids in main.js, read each tick. */

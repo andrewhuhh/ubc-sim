@@ -898,6 +898,7 @@ export class Interiors {
 
   stateAt(x, y, z) {
     for (const st of this.rooms()) {
+      if (this.physics.lent(st.e.rec, x, z, y)) continue;
       const [s, t] = st.room.local(x, z);
       if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.within(s, t, y - st.y)) return [st, s, t];
     }
@@ -1142,6 +1143,7 @@ export class Interiors {
 
   groundAt(x, z, y, h) {
     for (const st of this.rooms()) {
+      if (this.physics.lent(st.e.rec, x, z, y)) continue;
       const R = st.room, [s, t] = R.local(x, z);
       if (R.digs) {
         for (const d of R.digs) if (y < st.y + d.hi && inRing(d.ring, s, t)) { h = Math.min(h, st.y + d.lo); break; }
@@ -1172,6 +1174,7 @@ export class Interiors {
   /** The lowest underside of a slab, or of a ramp with open space under it, at or above y (stairs are solid to the floor). */
   ceilingAt(x, z, y, c) {
     for (const st of this.rooms()) {
+      if (this.physics.lent(st.e.rec, x, z, y)) continue;
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
         const soffit = R.soffitAt(s, t);
@@ -1203,6 +1206,7 @@ export class Interiors {
 
   blocked(x, y, z) {
     for (const st of this.rooms()) {
+      if (this.physics.lent(st.e.rec, x, z, y)) continue;
       const R = st.room, [s, t] = R.local(x, z);
       if (!R.inside(s, t)) continue;
       for (const sl of R.slabs) {

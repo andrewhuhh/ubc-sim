@@ -3549,7 +3549,8 @@ async function fpRun(shot, avatar, scene) {
  * { x, z, w, h, ... }; fallback: 'shell' opens a building with no layout as ?interiors=all does; fronts are its street
  * storefronts, seated as useStorefronts seats them. &seats marks every seat of the level (Room.seats: mint facing a table,
  * blue not); &sit=<i>[,<j>…] sits a player on those seats; &lift=<i>,<j>,<k> stands lift i's car (Room.lifts) at the j-th floor
- * it serves (a fraction: that far on the way to the next) with its doors k open (0 shut, 1 open).
+ * it serves (a fraction: that far on the way to the next) with its doors k open (0 shut, 1 open). &hotpot=<stage> on bigway
+ * plays a bowl through to that stage and shows it as its player sees it (tools/capture-hotpot.js).
  */
 const PLACES = {
   ikb: {
@@ -3630,6 +3631,18 @@ const PLACES = {
     doors: [[-475.0, -325.7], [-454.6, -275.6]], base: 91.945, outside: 'beaty',
   },
   rosegarden: { file: 'places/rosegarden', plan: 'places/rosegarden/plan', doors: [] },
+  bigway: {
+    // node tools/place-dump.mjs 7138
+    file: 'places/bigway', name: '', id: 7138, H: 8, y: 90.232, roof: 98.112,
+    frame: { x: 168.6, z: -638.1, a: 1.0892224, L: 22.45, W: 15.5 },
+    p: [179, -618.2, 168.6, -638.1, 165.8, -636.9, 171.3, -627.2, 170.8, -626.9, 175.4, -618.5, 171.1, -616.3, 171.9, -614.9, 147, -602.2, 142.7, -610.7, 140, -609.5, 139.3, -610.8, 138, -610.1, 139.8, -607, 138.4, -606.3, 142.8, -598.5],
+    ip: [142.8, -598.5, 138.4, -606.3, 139.8, -607, 138, -610.1, 139.3, -610.8, 140, -609.5, 142.7, -610.7, 147, -602.2, 171.9, -614.9, 171.1, -616.3, 164.4, -612.7, 155.8, -629.1, 166.9, -634.9, 165.8, -636.9, 168.6, -638.1, 179, -618.2],
+    /** The upstairs unit over the block behind's shops, as landmarks/village.js adds it. */
+    blocks: [{ p: [166.9, -634.9, 171.3, -627.2, 170.8, -626.9, 175.4, -618.5, 164.4, -612.7, 155.8, -629.1], lo: 3.9, hi: 7.88 }],
+    doors: [[160.9, -608.4]],
+    fronts: [{ shop: { n: 'Big Way Hot Pot', t: 'food', k: 'restaurant', x: 169, z: -633.8, c: 'hotpot' }, bays: 5, door: 0, x: 170.5685, z: -634.3334, ux: -0.4632, uz: -0.8863, nx: 0.8863, nz: -0.4632, w: 7.5, g: 90.112 }],
+    base: 90.11,
+  },
   sauder: {
     // node tools/place-dump.mjs 9162 'Henry Angus Building'
     file: 'places/sauder', name: 'Henry Angus Building', id: 9162, H: 14.6, y: 89.573, roof: 101.254,
@@ -3872,7 +3885,7 @@ async function standVenues(room, scene, camera) {
   const [{ VENUES }, { venues }, { ClubUI }] = await Promise.all([import('../src/activities/venues/venuedata.js'), import('../src/activities/venues/venues.js'), import('../src/activities/kit/clubkit.js')]);
   if (!document.getElementById('hud')) document.body.insertAdjacentHTML('beforeend', '<div id="hud" hidden></div>');
   const it = { frame: { x: 0, z: 0, a: 0 } }, opened = [];
-  const ctx = { scene, camera, interiors: { find: () => it, on: (k, fn) => k === 'open' && opened.push(fn), inside: it }, player: { pos: new THREE.Vector3(1e4, 0, 1e4) }, state: () => 'play', toast() {}, hour: () => 10 };
+  const ctx = { scene, camera, interiors: { find: () => it, on: (k, fn) => k === 'open' && opened.push(fn), inside: it, riders: [] }, player: { pos: new THREE.Vector3(1e4, 0, 1e4) }, state: () => 'play', toast() {}, hour: () => 10 };
   const list = venues(ctx, new ClubUI()).filter((v) => room.spots.some((sp) => sp.tag?.venue === v.V.id));
   const spots = room.spots.map((sp) => ({ ...sp, x: sp.s, z: sp.t, y: sp.y - room.y, heading: sp.heading + room.o.a }));
   for (const fn of opened) fn(it, { spots });
@@ -4284,6 +4297,7 @@ async function interior(spec) {
     }
   }
   if (q.has('venues')) await standVenues(room, scene, cam);
+  const played = q.has('hotpot') ? await (await import('./capture-hotpot.js')).playHotpot(q.get('hotpot'), q.get('call'), room, scene, cam) : null;
   if (q.has('seats')) scene.add(seatMarks(room, level));
   if (q.has('sit')) await seatRun(q.get('sit'), room, scene, renderer, cam);
   const staff = q.has('staff') ? await standStaff(room, scene, cam) : null;
@@ -4296,6 +4310,7 @@ async function interior(spec) {
   stage.append(out);
   if (staff && !q.has('bare')) staff.say();
   if (folk && !q.has('bare')) folk.say();
+  if (played) return { ...played, draws: renderer.info.render.calls, triangles: renderer.info.render.triangles };
   if (lit) return { ...lit.stats, ...staff?.stats, ...folk?.stats, counters: undefined };
   return { draws: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length, ...staff?.stats, ...folk?.stats };
 }
