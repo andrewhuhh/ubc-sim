@@ -107,6 +107,7 @@ export class Notebook {
       trail6: read('ubcsim.trail6') || {},
       trials: read('ubcsim.trials') || {},
       lines: read('ubcsim.lines')?.found || [],
+      bigway: read('ubcsim.bigway') || {},
       bluechip: read('ubcsim.bluechip') || {},
       dabao: read('ubcsim.dabao') || {},
       dance: read('ubcsim.dance') || {},

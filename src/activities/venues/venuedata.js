@@ -153,8 +153,31 @@ export const BOOKSTORE = {
   },
 };
 
+/**
+ * Big Way Hot Pot UBC, upstairs in University Village (interiors/places/bigway.js): fill a bowl from the cooler, call its
+ * price at the scale, choose a broth and eat it at a table. Ingredients and broths are in bigwaydata.js and the price and
+ * the Guess the Pot terms in economy/prices.js HOTPOT. A diner sits on the numbered seat, in the layout's order.
+ */
+export const BIGWAY = {
+  id: 'bigway', kind: 'hotpot', name: 'Big Way Hot Pot', place: { id: 7138 }, where: 'University Village, upstairs',
+  staff: {
+    till: { name: 'Wendy', role: 'Cashier', lines: ['Bowls are at the end of the cooler.', 'Udon is heavy. Tofu puffs weigh next to nothing.', 'Call it close enough and the bowl\u2019s free.'] },
+    cook: { name: 'Leo', role: 'Cook', lines: ['Six broths, all hot.', 'The signature mala is the one with the kick.'] },
+  },
+  diners: [
+    ['Jasmine', 2, ['I always go too heavy on the noodles.']],
+    ['Marcus', 9, ['Forty cents off. So close!']],
+    ['Aiko', 17, ['Tomato broth. Trust me.']],
+    ['Dev', 26, ['One tongful too many. Story of my life.']],
+    ['Lena', 31, ['I got the window seat!']],
+  ],
+  served: { picks: ['bokchoy', 'beef', 'enoki', 'lotus', 'fishball', 'shrimp', 'puff', 'corn'], broth: 'mala' },
+  verdict: { free: ['You guessed the pot! It\u2019s on us.', 'Right on it! This one\u2019s free.'], near: ['So close! That\u2019s money off.'], miss: ['Not this time.', 'Good try.'] },
+  thanks: ['Come back hungry!', 'See you next time!'],
+};
+
 /** Every venue, built by kind (activities/venues/venues.js). */
-export const VENUES = [BLUECHIP, DABAO, DANCE, SPIN, CHOIR, BOOKSTORE];
+export const VENUES = [BLUECHIP, DABAO, DANCE, SPIN, CHOIR, BOOKSTORE, BIGWAY];
 
 /** Where the venues show in the place index (world/places.js), in world metres. */
 export const VENUE_PLACES = [
@@ -163,5 +186,6 @@ export const VENUE_PLACES = [
   { name: DABAO.name + ' · counter shift, IKB level 2', x: -588.2, z: -741.7, kind: 'shop' },
   { name: SPIN.name + ' · spin class, Life Building', x: -383.3, z: -791.5, kind: 'club' },
   { name: CHOIR.name + ' · rehearsal, Chan Centre', x: -766.5, z: -1022.3, kind: 'club' },
+  { name: BIGWAY.name + ' · Guess the Pot, University Village', x: 172, z: -631.7, kind: 'shop' },
   { name: BOOKSTORE.name + ' · UBC apparel', x: -436.9, z: -514.4, kind: 'shop' },
 ];

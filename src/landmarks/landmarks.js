@@ -48,6 +48,7 @@ import { prepareTimeMachine, addTimeMachine } from './timemachine.js';
 import { prepareLookout, addLookout } from './lookout.js';
 import { addPoolCoping } from './poolcoping.js';
 import { prepareRoseGarden, addRoseGarden } from './rosegarden.js';
+import { prepareVillage } from './village.js';
 import { deckAt } from '../interiors/places/rosegarden/plan.js';
 import { artCanvas, uploadOnce } from '../render/canvasart.js';
 
@@ -97,6 +98,7 @@ addLandmarks.prepare = (data) => {
   prepareTimeMachine(data);
   prepareLookout(data);
   prepareRoseGarden(data);
+  prepareVillage(data);
 
   const towers = data.buildings.filter((b) => {
     const [x, z] = mean(b.p);

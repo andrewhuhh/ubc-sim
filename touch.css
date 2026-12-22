@@ -192,6 +192,7 @@ body.touch .race-quit { display: none; }
 body.touch #club-hud { width: min(260px, 60vw); }
 body.touch #club-hud .dz-lane { grid-template-columns: calc(var(--ui-s7) * 2) 1fr; height: var(--ui-hit); pointer-events: auto; touch-action: none; }
 body.touch #club-hud .dz-lane .vk-key { width: auto; height: 100%; }
+body.touch #club-hud .vk-row.keys { display: none; }
 body.touch:has(#club-hud:not([hidden]) .dz) #toast .note-acts { margin-inline-start: 0; }
 body.touch #club-hud .dz-lane kbd, body.touch #race-card[data-lobby] #rc-foot:has(kbd), body.touch #race-card[data-lobby]:not([hidden]) ~ #tracker[data-by="track"] { display: none; }
 body.touch:has(#race-card[data-lobby]:not([hidden])) .t-ctx:has(> :nth-child(2):last-child) { flex-direction: row-reverse; }

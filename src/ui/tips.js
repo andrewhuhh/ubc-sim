@@ -10,7 +10,7 @@ import { stats } from '../core/stats.js';
 import { economy } from '../net/ledger.js';
 import { OUT } from '../world/bounddata.js';
 import { items } from '../economy/inventory.js';
-import { category, sellable, gradeBonus, MARKET } from '../economy/prices.js';
+import { category, sellable, gradeBonus, MARKET, HOTPOT } from '../economy/prices.js';
 import { LISTINGS } from '../net/protocol.js';
 import { FIGHT } from '../activities/ballfight/fightdata.js';
 
@@ -72,6 +72,7 @@ export const nudges = {
   chatscopes: () => (TOUCH ? 'Tap a tab to pick who hears you.' : 'Pick who hears you: everyone, your party or players nearby. <kbd class="ui-key xs">Tab</kbd> switches.'),
   chatcmds: () => 'Type / for commands.',
   shift: () => (TOUCH ? 'Tap each item on the ticket before the customer gives up.' : 'Press each item\u2019s key on the ticket, such as ' + K.hint('weapon1') + ', before the customer gives up.'),
+  hotpot: () => 'Fill a bowl, then call its price at the scale. Within ' + HOTPOT.guess[0][0] + '\u00a2 and it\u2019s free.',
   rhythm: () => (TOUCH ? 'Tap the matching lane as each arrow reaches the line.' : 'Hit each arrow\u2019s key as it reaches the line. On time builds a combo.'),
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
   derby: () => 'The heaviest of each species at the end wins its trophy. Land any fish for a badge.',

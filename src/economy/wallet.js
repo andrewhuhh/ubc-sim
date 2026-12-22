@@ -1,4 +1,4 @@
-import { economy, confirmed, act, actWithReceipt, sync, onEconomy, onConfirmed } from '../net/ledger.js';
+import { economy, confirmed, act, actWithReceipt, request, sync, onEconomy, onConfirmed } from '../net/ledger.js';
 
 const listeners = new Set();
 const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1, lease: -1, homebuy: -1, homesell: 1, homepaint: -1, decorbuy: -1, decorbuyplace: -1, mktbuy: -1 };
@@ -44,6 +44,12 @@ export const buy = (id) => act({ t: 'buy', id }).ok;
 /** Buys a fish buyer's specialty rod (activities/fishing/roddata.js). Returns { ok, c } or { ok: false, err }. */
 export const buyRod = (shop, id) => act({ t: 'rodbuy', shop, id });
 
+/**
+ * Weighs and pays for a bowl at Big Way Hot Pot (economy/actions.js `hotpot`), with the price called for it in cents or
+ * null. Resolves with the server's { ok, g, price, off, c }, or { ok: false, err }.
+ */
+export const weighBowl = (picks, guess) => request({ t: 'hotpot', picks, guess });
+
 /** Pays the bus fare (prices.js FARE) unless a pass is live: { ok, c, fare, card, free, until } or { ok: false, err }. */
 export const fare = () => act({ t: 'fare' });
 
@@ -60,11 +66,11 @@ let heldCents = 0;
 /**
  * Holds the wallet the HUD and the table rail show at its current value while a casino round plays out on screen,
  * so a settled win or loss shows when the spin, roll or deal lands. Returns release(); the shown wallet then counts
- * to the server's value. A hold lets go on its own after ms.
+ * to the server's value. A hold lets go on its own after ms. With `spending`, money going out waits too.
  */
-export function holdWallet(ms = 15000) {
+export function holdWallet(ms = 15000, { spending = false } = {}) {
   if (!holds.size) heldCents = confirmed().wallet.cents;
-  const h = {};
+  const h = { spending };
   holds.add(h);
   const release = () => {
     clearTimeout(h.t);
@@ -76,8 +82,8 @@ export function holdWallet(ms = 15000) {
   return release;
 }
 
-/** The held balance while a hold is on, else null. A hold keeps back only money coming in: stakes taken during it show at once. */
-export const heldBalance = () => (holds.size ? Math.min(heldCents, confirmed().wallet.cents) : null);
+/** The held balance while a hold is on, else null. A hold keeps back only money coming in, unless it is `spending`: stakes taken during it show at once. */
+export const heldBalance = () => (!holds.size ? null : [...holds].some((h) => h.spending) ? heldCents : Math.min(heldCents, confirmed().wallet.cents));
 
 /** Calls fn() when a wallet hold starts or ends. */
 export function onHold(fn) {

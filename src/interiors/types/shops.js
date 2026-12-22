@@ -20,6 +20,11 @@ export function useStorefronts(storefronts) {
   for (const it of storefronts.indoor || []) (INSIDE.get(it.b) || INSIDE.set(it.b, []).get(it.b)).push(it);
 }
 
+/** The street fronts on building b, for a place layout that opens behind one. */
+export function frontsOf(b) {
+  return SITES.get(b)?.fronts || [];
+}
+
 /** The indoor shops ({ shop, kind, look, x, z }) whose counters belong inside building b, for a place layout to seat. */
 export function indoorShops(b) {
   return INSIDE.get(b) || [];
@@ -101,7 +106,8 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     for (let s = -room.o.L / 2 + 3; s < room.o.L / 2 - 2; s += 6) for (let t = -room.o.W / 2 + 3; t < room.o.W / 2 - 2; t += 6) if (room.inside(s, t)) room.light(s, t, 0, { power: (Math.round(s / 6) + Math.round(t / 6)) % 2 ? 0 : 0.5 });
     return;
   }
-  const r = room.ring, n = r.length / 2;
+  // Over the units' ceilings only where nothing above them is lent to a neighbour (Physics.lent).
+  const r = room.ring, n = r.length / 2, top = entry.b.lent ? H : 6;
   for (let k = 0; k < n; k++) {
     if (k % 4 === 3) yield;
     const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
@@ -111,7 +117,7 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     for (const d of gaps) if (d.edge === k) spans = spans.flatMap(([p, q]) => (d.u + d.w / 2 <= p || d.u - d.w / 2 >= q ? [[p, q]] : [[p, d.u - d.w / 2], [d.u + d.w / 2, q]]));
     const m = len / 2, inward = room.inside(r[a] + es * m - et * 0.2, r[a + 1] + et * m + es * 0.2) ? 1 : -1;
     const ns = -et * inward * 0.17, nt = es * inward * 0.17;
-    for (const [p, q] of spans) if (q - p > 0.35) room.solid(r[a] + es * (p + q) / 2 + ns, r[a + 1] + et * (p + q) / 2 + nt, -1, 6, q - p - 0.3, 0.3, rot);
+    for (const [p, q] of spans) if (q - p > 0.35) room.solid(r[a] + es * (p + q) / 2 + ns, r[a + 1] + et * (p + q) / 2 + nt, -1, top, q - p - 0.3, 0.3, rot);
   }
 }, { grade: true });
 

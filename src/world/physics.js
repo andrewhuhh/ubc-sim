@@ -47,6 +47,15 @@ export class Physics {
     // Underground structures (data.under, the Rose Garden Parkade): no shell above ground, so they stay out of the grid
     // (no wall, roof or solid for anything on the surface); only their interior (Interiors) opens them.
     for (const d of data.under || []) this.list.push({ ...this.record(d), top: baseOf(d), m: baseOf(d), under: true });
+    for (const b of this.list) if (b.src.lent) b.lent = b.src.lent.map(({ wing, p }) => ({ ...this.record({ ...wing, p }), wing: this.list.find((r) => r.src === wing) }));
+  }
+
+  /**
+   * Whether (x, z) at y is space building b has lent to a neighbour's wing standing inside it (landmarks/village.js) while
+   * that wing's interior is open: b's own walls, floors and solid don't hold there.
+   */
+  lent(b, x, z, y) {
+    return !!b.lent?.some((r) => r.wing?.open && y > r.m - 0.3 && y < r.top && this.contains(r, x, z));
   }
 
   record(d) {
@@ -213,7 +222,7 @@ export class Physics {
     // neighbour whose footprint overlaps it doesn't throw the walker out to its own nearest wall.
     const host = this.openAt(sx, sz, pos.y);
     const wall = (b) => {
-      if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
+      if (pos.y >= b.top - STEP || pos.y + height <= b.m || this.lent(b, pos.x, pos.z, pos.y)) return false;
       if (host && !b.open && this.contains(host, pos.x, pos.z)) return false;
       const w = b.recess && pos.y < b.recess.top ? b.recess : b.tower && pos.y >= b.ledge - STEP ? b.tower : b;
       const keep = !!b.open && this.contains(w, sx, sz);
@@ -289,7 +298,7 @@ export class Physics {
     if (cell) {
       for (const bd of cell) {
         if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
-        if (this.contains(bd.recess && y < bd.recess.top ? bd.recess : bd, x, z) && y < this.topAt(bd, x, z) + 0.3) return true;
+        if (this.contains(bd.recess && y < bd.recess.top ? bd.recess : bd, x, z) && y < this.topAt(bd, x, z) + 0.3 && !this.lent(bd, x, z, y)) return true;
       }
     }
     for (const e of this.layers) if (e.blocked(x, y, z)) return true;

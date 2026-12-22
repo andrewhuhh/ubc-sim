@@ -50,7 +50,7 @@ for (const run = drawnColliders([marks, fronts], physics); !run.next().done; );
 const interiors = new Interiors(data, world, physics, new THREE.Scene());
 
 const recs = physics.list.filter((r) => String(r.src?.id) === id && !r.under);
-const pick = recs.filter((r) => (name ? r.src.n === name : r.src.n));
+const pick = recs.filter((r) => (name ? r.src.n === name : r.src.n || recs.length === 1));
 if (pick.length !== 1) {
   console.error('place-dump: ' + pick.length + ' buildings match id ' + id + (name ? ' named ' + JSON.stringify(name) : ' with a name') + '; rings with that id: ' + recs.map((r) => JSON.stringify(r.src.n ?? null)).join(', '));
   process.exit(1);
